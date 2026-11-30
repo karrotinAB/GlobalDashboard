@@ -170,7 +170,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
 
   // 고치기: 관리자는 모두 · 조원은 자기 조 주문만 / 팀장님 · 이사님 · 무역사무 · IT 검토용은 보기만
   const canPallet = !access.auditor; // 팔렛트 완료: 모두 (IT 검토용 계정만 빼고)
-  const isAdmin = !access.auditor && (access.role === 'admin' || access.realRole === 'admin' || access.role === null); // '일반 유저로 보기' 중이어도 관리자면
+  const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null); // 실제 완료일 고치기: 관리자 화면일 때만 ('일반 유저로 보기' · 무역사무 · 조원은 보기만)
   const canEdit = (o: T) => !access.auditor && (access.role === 'admin' || access.role === null || (access.role === 'member' && o.team === access.team));
   const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null; palletDoneOn?: string | null }) => {
     const next = { ...o } as T;
