@@ -10107,3 +10107,6 @@ button.big { font-size: 15px; padding: 10px 22px; }
 @keyframes jelly-dot { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
 .pk-title-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pk-title-row .pk-sync { flex-direction: row; align-items: center; gap: 8px; max-width: none; }
+.pk-table td { vertical-align: middle; }
+.pk-table td:not(:first-child) { white-space: nowrap; }
+.pk-api { white-space: normal; min-width: 160px; }

@@ -493,7 +493,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                       {o.packing && !packIso(o) && <span className="warn small"> "{o.packing}"</span>}
                     </td>
                     <td>{shipOf(o) ? `★ ${dot(shipOf(o))}` : '-'}</td>
-                    <td className="pk-api">
+                    <td>
+                      <div className="pk-api">
                       {o.packListDone === undefined ? (
                         <span className="muted small">아직 확인 전</span>
                       ) : (
@@ -503,6 +504,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                           {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
                         </>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))}
