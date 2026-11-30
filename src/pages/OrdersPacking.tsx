@@ -627,7 +627,7 @@ function PackInspect({ o }: { o: Order }) {
       setRes({ rows: r.body?.data ?? [], msg: r.body?.success === false ? r.body?.message || '데이터 없음 (success: false)' : undefined });
     } catch (e) {
       const m = (e as Error).message;
-      setRes({ rows: [], msg: /not.?found/i.test(m) ? `${m} — deploy.bat 확인` : m });
+      setRes({ rows: [], msg: /not.?found/i.test(m) || /^internal\b/i.test(m.trim()) && m.trim().length < 20 ? `서버에 이 기능이 아직 안 올라간 것 같아요 (${m}) — deploy.bat 을 돌린 뒤 다시 눌러 주세요` : m });
     } finally {
       setBusy(false);
     }
