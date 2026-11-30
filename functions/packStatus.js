@@ -1,47 +1,106 @@
-// 관리부 패킹 상태 (회사 API — 아직 못 받음 · 틀만): 주문마다 '패킹리스트 등록여부' · '최종승인 여부'
-//   → 주문 문서의 packListDone / packListAt · finalApproved / finalApprovedAt 을 채움
-//   사이트(주문 관리 › 관리부 패킹)는 이 칸만 보면 바로 ✓ 완료 · ⚠ 지연 · 팔렛트 채운 원을 그림
-//
-// TODO (API 받으면):
-//   1. URL · 요청 파라미터 (EXP_NO? 매장코드 + 주문일자? 기간?) 와 키 (secrets/erp apiKey 로 되는지)
-//   2. 응답 칸 이름 · 값 모양 (O/X · Y/N · 날짜?) → toBool / toDate 고치기
-//   3. 주문 맞추기 기준 (EXP_NO 가 제일 확실) → matchOrder 고치기
-//   4. index.js 에 연결: import { syncPackStatus } from './packStatus.js' + 스케줄 (예: 평일 9~18시 30분마다, 진행중 ERP 등록 주문만)
-//   회사 API 제한: 1분 30번 → 부를 때마다 2.1초 이상 쉼 (skuMissing.js call() 그대로 써도 됨)
+// 관리부 패킹 상태 (회사 API getExportPackingData): 주문마다 '패킹리스트 등록여부' · '최종승인(마감) 여부' · 포장 방식
+//   요청: STORE_ID (6자리) + ORDER_DATE (yyyy.mm.dd) → data[]: { orderDate, expNo, storeId, packingRequest, packingListRegisteredYn, finalApprovalYn }
+//   → 주문 문서의 packListDone / packListAt · finalApproved / finalApprovedAt · packingRequest 를 채움
+//   사이트(주문 관리 › 관리부 패킹)는 이 칸만 보면 ✓ 패킹 완료 · ⚠ 지연 · 팔렛트 원(박스 포장은 팔렛트 작업 없음)을 그림
+//   키: 다른 회사 API 와 같은 키 (secrets/sku · secrets/erp — skuMissing.exCfg 가 맞는 키를 찾아 씀)
+//   회사 API 제한: 같은 키로 1분 20번 (넘으면 429 + Retry-After) → 3.5초에 한 번 (1분 17번) · 429 면 call() 이 쉬었다 다시
+//   같은 매장 + 주문일자는 한 번만 · 다 끝난 주문(등록 + 승인, 박스면 등록만) · 아직 접수 전 주문은 안 부름
+import { call, exCfg } from './skuMissing.js';
 
-const API_URL = ''; // TODO
+const API_URL = 'https://artbox.kr/api_ab/getExportPackingData.asp';
+const DAYS = 90; // 주문일자가 이보다 오래된 건 안 봄
+const PACK_GAP = 3500; // 1분 20번 제한보다 넉넉히
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** 'O' · 'Y' · '1' · true · 날짜 글자 → true */
-export const toBool = (v) => {
-  if (v === true) return true;
-  const s = String(v ?? '').trim().toUpperCase();
-  return s === 'O' || s === 'Y' || s === '1' || s === 'TRUE' || /^\d{4}[-.]?\d{2}[-.]?\d{2}/.test(s);
-};
-/** 날짜처럼 생긴 값 → YYYY-MM-DD (아니면 undefined) */
-export const toDate = (v) => {
-  const m = String(v ?? '').match(/(\d{4})[-.]?(\d{2})[-.]?(\d{2})/);
-  return m ? `${m[1]}-${m[2]}-${m[3]}` : undefined;
-};
+const yn = (v) => (v === null || v === undefined || v === '' ? undefined : String(v).trim().toUpperCase() === 'Y');
+const todayIso = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); // 서울 날짜
 
-/** API 한 줄 → { packListDone, packListAt, finalApproved, finalApprovedAt } — TODO: 실제 칸 이름으로 */
-export function statusOf(row) {
-  const pack = row?.PACKING_LIST_YN ?? row?.packing_list_yn; // TODO
-  const appr = row?.FINAL_APPROVAL_YN ?? row?.final_approval_yn; // TODO
-  return {
-    ...(pack !== undefined ? { packListDone: toBool(pack), packListAt: toDate(pack) } : {}),
-    ...(appr !== undefined ? { finalApproved: toBool(appr), finalApprovedAt: toDate(appr) } : {}),
-  };
+/** 이 주문을 더 확인할 필요가 있나: 패킹리스트 등록 + (팔렛트면 최종승인까지) 끝났으면 그만 */
+export const needsPack = (o, since) =>
+  !!o.erp &&
+  !o.erpArchive &&
+  !o.shipped &&
+  /^\d{6}$/.test(String(o.storeCode ?? '').trim()) &&
+  /^\d{4}-\d{2}-\d{2}/.test(String(o.orderDate ?? '')) &&
+  String(o.orderDate) >= since &&
+  String(o.acceptDate || o.orderDate).slice(0, 10) <= todayIso() && // 아직 관리부로 안 넘어간(접수 전) 주문은 나중에
+  !(o.packListDone && (o.finalApproved || (o.packingRequest && o.packingRequest !== '팔레트')));
+
+/** API 줄(들) → 주문에 넣을 칸 (여러 줄이면: 모두 등록돼야 등록 · 모두 승인돼야 승인) */
+export function statusOf(rows, o, today = todayIso()) {
+  if (!rows.length) return {};
+  const pack = rows.map((r) => yn(r.packingListRegisteredYn));
+  const appr = rows.map((r) => yn(r.finalApprovalYn)).filter((x) => x !== undefined);
+  const req = [...new Set(rows.map((r) => String(r.packingRequest ?? '').trim()).filter(Boolean))];
+  const out = {};
+  if (pack.some((x) => x !== undefined)) {
+    const done = pack.every((x) => x === true);
+    out.packListDone = done;
+    if (done && !o.packListAt) out.packListAt = today; // 처음 등록된 걸 본 날
+  }
+  if (appr.length) {
+    const done = appr.every((x) => x === true);
+    out.finalApproved = done;
+    if (done && !o.finalApprovedAt) out.finalApprovedAt = today;
+  }
+  if (req.length) out.packingRequest = req.includes('팔레트') ? '팔레트' : req[0]; // 하나라도 팔레트면 팔렛트 작업 있음
+  return out;
 }
 
-/** 진행중 ERP 등록 주문들의 상태를 API 로 확인해서 바뀐 것만 저장 — TODO: API 받으면 채우기 */
-export async function syncPackStatus(db, { teams = ['1', '2', '3'] } = {}) {
-  if (!API_URL) return { skipped: '패킹 상태 API 가 아직 없어요' };
-  void db;
-  void teams;
-  // for (const t of teams) {
-  //   const col = t === '2' ? 'orders' : `t${t}_orders`;
-  //   const snap = await db.collection(col).where('erp', '==', true).get();
-  //   for (const d of snap.docs) { ... API 로 확인 → statusOf(row) → 바뀐 칸만 d.ref.update(...) }
-  // }
-  return { updated: 0 };
+/** 진행중 ERP 등록 주문들의 패킹 상태를 API 로 확인해서 바뀐 칸만 저장 */
+export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 270000 } = {}) {
+  const t0 = Date.now();
+  const sec = (await db.doc('secrets/sku').get()).data() ?? {};
+  const cfg = await exCfg(db, sec);
+  const last = { at: 0 };
+  const since = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
+  const result = { called: 0, checked: 0, updated: 0, errors: [], stopped: '' };
+  // 매장 + 주문일자 → 주문들 (여러 조에 걸쳐도 한 번만 부름)
+  const groups = new Map();
+  for (const team of teams) {
+    const snap = await db.collection(colOf(team, 'orders')).where('erp', '==', true).get();
+    for (const d of snap.docs) {
+      const o = d.data();
+      if (!needsPack(o, since)) continue;
+      const k = `${String(o.storeCode).trim()}|${String(o.orderDate).slice(0, 10)}`;
+      groups.set(k, [...(groups.get(k) ?? []), { ref: d.ref, o }]);
+    }
+  }
+  for (const [k, list] of groups) {
+    if (Date.now() - t0 > budgetMs) {
+      result.stopped = '시간이 다 돼서 다음 번에 이어서 해요';
+      break;
+    }
+    const [storeId, date] = k.split('|');
+    let rows;
+    const gap = Date.now() - last.at;
+    if (gap < PACK_GAP) await wait(PACK_GAP - gap);
+    try {
+      const body = await call(API_URL, cfg, { STORE_ID: storeId, ORDER_DATE: date.replace(/-/g, '.') }, fetchImpl, wait, last);
+      result.called++;
+      if (body && body.success === false) continue; // 데이터 없음
+      rows = Array.isArray(body?.data) ? body.data : [];
+    } catch (e) {
+      result.errors.push(`${storeId} ${date}: ${e.message}`);
+      if (/너무 잦다|키 확인/.test(e.message)) {
+        result.stopped = e.message;
+        break;
+      }
+      continue;
+    }
+    for (const { ref, o } of list) {
+      result.checked++;
+      // 수출번호(expNo)가 있으면 그 줄만 · 없으면 그 매장 · 주문일자의 모든 줄
+      const mine = o.expNo ? rows.filter((r) => String(r.expNo ?? '') === String(o.expNo)) : rows;
+      const next = statusOf(mine, o);
+      const changed = Object.fromEntries(Object.entries(next).filter(([key, v]) => o[key] !== v));
+      if (!Object.keys(changed).length) continue;
+      await ref.update({ ...changed, packSyncedAt: new Date().toISOString() });
+      result.updated++;
+    }
+  }
+  result.errors = result.errors.slice(0, 10);
+  result.groups = groups.size;
+  result.at = new Date().toISOString();
+  return result;
 }

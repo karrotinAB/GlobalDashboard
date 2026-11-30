@@ -10098,3 +10098,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pz-kd-bar { position: absolute; left: 0; bottom: 0; height: 4px; background: linear-gradient(90deg, #f6c94e, #e5a43a); border-radius: 0 3px 3px 0; }
 .pz-kd-tag { align-self: flex-start; font-size: 10px; font-style: normal; padding: 0 5px; border-radius: 6px; background: #eef3ff; color: #2f5f9e; }
 .pz-kd-tag.trip { background: #f3ece8; color: #8c2f3c; }
+.pk-sync { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; max-width: 360px; text-align: right; }

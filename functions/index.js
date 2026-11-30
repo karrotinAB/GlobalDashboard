@@ -922,3 +922,29 @@ const reqTrigger = (col, team) =>
 export const pushRequestT2 = reqTrigger('requests', '2');
 export const pushRequestT1 = reqTrigger('t1_requests', '1');
 export const pushRequestT3 = reqTrigger('t3_requests', '3');
+
+// ------------------------------------------------------------------
+// 관리부 패킹 상태 (getExportPackingData): 패킹리스트 등록 · 최종승인 · 포장 방식 → 주문 칸에 저장
+// 평일 9~19시 20분마다 (5 · 25 · 45분 — 금액 갱신 0 · 30분과 안 겹치게) + 토요일(팔렛트 작업) 9~15시 매시 5분 · 관리자 버튼으로 바로
+// ------------------------------------------------------------------
+import { syncPackStatus } from './packStatus.js';
+async function runPackSync() {
+  const r = await syncPackStatus(db, colOf, { teams: TEAMS });
+  for (const t of TEAMS) await db.doc(`${colOf(t, 'config')}/packSync`).set({ id: 'packSync', ...r }, { merge: false }).catch(() => {});
+  logger.info('pack sync', r);
+  return r;
+}
+export const syncPackStatusJob = onSchedule({ schedule: '5,25,45 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+  await runPackSync().catch((e) => logger.warn('pack sync', e.message));
+});
+export const syncPackStatusSat = onSchedule({ schedule: '5 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+  await runPackSync().catch((e) => logger.warn('pack sync', e.message));
+});
+export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 300 }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  try {
+    return await runPackSync();
+  } catch (e) {
+    throw new HttpsError('internal', e.message);
+  }
+});

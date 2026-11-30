@@ -5,7 +5,8 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
-import { db } from '../firebase';
+import { db, functions } from '../firebase';
+import { httpsCallable } from 'firebase/functions';
 import { DATA_MODE, useSpaceData } from '../data/store';
 import { useAccess } from '../components/AuthGate';
 import { physName, TEAMS } from '../lib/team';
@@ -94,13 +95,16 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const delay = known && !done && end < todayIso ? Math.round((Date.parse(todayIso) - Date.parse(end)) / 86400000) : 0;
       const approvedKnown = os.some((x) => x.finalApproved !== undefined);
       const approved = approvedKnown && os.every((x) => x.finalApproved);
-      return { o, os, key, krw, done, delay, approved, approvedKnown, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
+      // 박스 포장(팔레트가 아님)만 있으면 토요일 팔렛트 작업 없음
+      const box = os.every((x) => !!x.packingRequest && x.packingRequest !== '팔레트');
+      return { o, os, key, krw, done, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
   }, [orders, teamF, companies]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
   const palletByDay = useMemo(() => {
     const m = new Map<string, Map<string, typeof bars>>();
     for (const b of bars) {
+      if (b.box) continue; // 박스 포장은 팔렛트 작업 없음
       const dow = new Date(`${b.end}T00:00:00`).getDay();
       const sat = addDays(b.end, 6 - dow);
       const byCo = m.get(sat) ?? new Map<string, typeof bars>();
@@ -177,8 +181,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       <div className="page-head">
         <div>
           <h1>{title}</h1>
-          <p className="muted">1~3조 ERP 등록 주문 (업체 + 실주문 일자별). 위 2주 보드는 날마다 패킹 중인 양 · 그날 패킹 완료 · ★ 관리부 출고 · ○ 토요일 팔렛트 작업, 아래는 업체별 일정이에요. 패킹완료일이 없으면 주문일자 + 14일로 연하게.</p>
+          <p className="muted">1~3조 ERP 등록 주문 (업체 + 실주문 일자별). 위 2주 보드는 날마다 패킹 중인 양 · 그날 패킹 완료 · ★ 관리부 출고 · ○ 토요일 팔렛트 작업 (박스 포장은 빠짐), 아래는 업체별 일정이에요. 패킹완료일이 없으면 주문일자 + 14일로 연하게. 패킹리스트 등록 · 최종승인은 회사 API 로 평일 20분마다 (토요일은 1시간마다) 확인해요.</p>
         </div>
+        {DATA_MODE === 'firestore' && (access.role === 'admin' || access.realRole === 'admin') && !access.auditor && <PackSyncButton />}
       </div>
       {tabs}
       <div className="card toolbar pk-toolbar">
@@ -505,5 +510,32 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
         </Modal>
       )}
     </div>
+  );
+}
+
+/** 관리자: 패킹 상태 지금 불러오기 (회사 API getExportPackingData) */
+function PackSyncButton() {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const run = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const r = (await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })()).data as { called: number; updated: number; errors: string[]; stopped?: string };
+      setMsg(`확인 ${r.called}번 · 바뀐 주문 ${r.updated}건${r.errors?.length ? ` · 오류 ${r.errors.length} (${r.errors[0]})` : ''}${r.stopped ? ` · ${r.stopped}` : ''}`);
+    } catch (e) {
+      const m = (e as Error).message;
+      setMsg(/not.?found|internal/i.test(m) ? `${m} — 서버 함수를 새로 올렸는지 확인해 주세요 (deploy.bat)` : m);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="pk-sync small">
+      <button className="small" disabled={busy} onClick={() => void run()} title="회사 API 로 패킹리스트 등록 · 최종승인을 지금 확인 (관리자만)">
+        {busy ? '불러오는 중…' : '↻ 패킹 상태 불러오기'}
+      </button>
+      {msg && <span className="muted">{msg}</span>}
+    </span>
   );
 }
