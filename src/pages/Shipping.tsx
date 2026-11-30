@@ -75,6 +75,8 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   useEffect(() => {
     if (calPick) setLastSeen(calPick);
   }, [calPick]);
+  // 주문 관리 ⋯ '출고 관리에서 보기' (#/shipping?hl=주문id): 그 주문이 든 줄을 찾아 보이게 · 스크롤 · 반짝
+  const [hl, setHl] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('hl'));
   const [files, setFiles] = useState<{ key: string; step: FileStep } | null>(null);
   const viewKey = trade ? 'gd:shipView:trade' : 'gd:shipView';
   const [view, setView] = useState<'list' | 'cal'>(() => {
@@ -116,6 +118,31 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const when = (g: Group) => g.ship.etd || g.shipDate || g.approved.map((o) => o.outDate ?? o.orderDate ?? '').sort().at(-1) || '';
     return out.sort((a, b) => when(b).localeCompare(when(a)));
   }, [orders]);
+
+  useEffect(() => {
+    if (!hl) return;
+    const g = groups.find((x) => x.orders.some((o) => o.id === hl));
+    if (!g) return; // 아직 불러오는 중이면 다음에
+    setHl(null);
+    history.replaceState(null, '', window.location.hash.split('?')[0]);
+    setTab('all');
+    setCo('');
+    setTeamF('');
+    setQ('');
+    setView('list');
+    setLastSeen(g.key);
+    let n = 0;
+    const t = window.setInterval(() => {
+      const tr = document.querySelector<HTMLElement>(`tr[data-gkey="${CSS.escape(g.key)}"]`);
+      if (tr || ++n > 20) {
+        window.clearInterval(t);
+        if (!tr) return;
+        tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        tr.classList.add('sh-flash');
+        window.setTimeout(() => tr.classList.remove('sh-flash'), 2600);
+      }
+    }, 120);
+  }, [hl, groups]);
 
   const query = q.trim().toLowerCase();
   const hit = (g: Group) =>
@@ -467,7 +494,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   const cur = curOf(g);
                   return (
                     <Fragment key={g.key}>
-                      <tr className={`sh-row ${isDone(g) ? 'done' : ''} ${lastSeen === g.key ? 'last-seen' : ''}`} style={{ '--c': g.color ?? companyById.get(g.companyId ?? '')?.color ?? '#8c2f3c' } as CSSProperties}>
+                      <tr data-gkey={g.key} className={`sh-row ${isDone(g) ? 'done' : ''} ${lastSeen === g.key ? 'last-seen' : ''}`} style={{ '--c': g.color ?? companyById.get(g.companyId ?? '')?.color ?? '#8c2f3c' } as CSSProperties}>
                         <td className="sh-name">
                           <button className="sh-title" onClick={() => setCalPick(g.key)} title="눌러서 상세 (출고 일정 · 안의 주문)">
                             <span className="sh-dot" />

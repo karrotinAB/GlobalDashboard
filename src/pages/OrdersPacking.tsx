@@ -28,6 +28,17 @@ const dot = (s?: string) => (s ? s.replace(/-/g, '.') : '');
 const packIso = (o: Order) => (o.packing ? parseDate(o.packing) : null);
 // 패킹리스트 등록일은 N → Y 로 바뀐 걸 본 날만 믿음 (API 를 처음 연결한 11.30 에 이미 Y 였던 것은 그날로 한꺼번에 찍혀서 빼고, 12.1 부터)
 const PACK_AT_FROM = '2026-12-01';
+// 처음 연결한 날(11.30)에 이미 등록돼 있던 것 = 그 전에 끝난 것 → 지난 토요일(11.28) 완료로 봄 (관리자가 날짜를 고칠 수 있음)
+const FIRST_RUN = '2026-11-30';
+const FIRST_RUN_AS = '2026-11-28';
+/** 이 주문의 실제 패킹 완료일: 관리자가 고친 날 → N→Y 를 본 날 → 처음 본 날 (11.30 이면 11.28) */
+const finOf = (o: Order): string | undefined => {
+  if (!o.packListDone) return undefined;
+  if (o.packDoneOn) return o.packDoneOn;
+  if (o.packListAt && o.packListAt >= PACK_AT_FROM) return o.packListAt;
+  const seen = o.packListAt ?? o.packListSeenAt;
+  return seen === FIRST_RUN ? FIRST_RUN_AS : seen;
+};
 const shipOf = (o: Order) => o.bundle?.shipDate || o.shipDate || '';
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (d: string) => new Date(`${d}T00:00:00`).getDay();
@@ -100,12 +111,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       // 박스 포장(팔레트가 아님)만 있으면 토요일 팔렛트 작업 없음
       const box = os.every((x) => !!x.packingRequest && x.packingRequest !== '팔레트');
       // 실제로 패킹 끝난 날 (패킹리스트가 N → Y 로 바뀐 걸 본 날) — 처음 연결한 11.30 에 한꺼번에 찍힌 날짜는 안 믿음
-      const ats = os.map((x) => (x.packListAt && x.packListAt >= PACK_AT_FROM ? x.packListAt : ''));
+      const ats = os.map((x) => finOf(x) ?? '');
       const doneAt = done && ats.every(Boolean) ? ats.sort().at(-1) : undefined;
       const lateBy = doneAt && doneAt > end ? Math.round((Date.parse(doneAt) - Date.parse(end)) / 86400000) : 0;
       // 간트 줄 끝: 끝난 주문은 끝난 날 (등록일을 모르면 처음 Y 를 본 날 = 늦어도 그날까지는 끝남)
-      const seen = os.map((x) => x.packListAt ?? x.packListSeenAt ?? '');
-      const finBy = done ? doneAt ?? (seen.every(Boolean) ? seen.sort().at(-1) : undefined) : undefined;
+      const finBy = doneAt;
       const gEnd = finBy ? (finBy < start ? start : finBy) : end;
       return { o, os, key, krw, done, doneAt, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
@@ -158,22 +168,25 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const [shipPick, setShipPick] = useState<string | null>(null); // 누른 날짜의 ★ 목록
 
   // 고치기: 관리자는 모두 · 조원은 자기 조 주문만 / 팀장님 · 이사님 · 무역사무 · IT 검토용은 보기만
+  const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null);
   const canEdit = (o: T) => !access.auditor && (access.role === 'admin' || access.role === null || (access.role === 'member' && o.team === access.team));
-  const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null }) => {
+  const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null }) => {
     const next = { ...o } as T;
+    if ('packDoneOn' in patch) next.packDoneOn = patch.packDoneOn || undefined;
     if ('packing' in patch) next.packing = patch.packing || undefined;
     if ('acceptDate' in patch) next.acceptDate = patch.acceptDate || undefined;
     setPatched((p) => ({ ...p, [`${o.team}|${o.id}`]: next }));
     if (DATA_MODE === 'local') {
       const key = o.team === '2' ? 'global-dashboard:v3' : `global-dashboard:v3:t${o.team}`;
       const all = JSON.parse(localStorage.getItem(key) ?? '{}');
-      all.orders = (all.orders ?? []).map((x: Order) => (x.id === o.id ? { ...x, packing: next.packing, acceptDate: next.acceptDate } : x));
+      all.orders = (all.orders ?? []).map((x: Order) => (x.id === o.id ? { ...x, packing: next.packing, acceptDate: next.acceptDate, packDoneOn: next.packDoneOn } : x));
       localStorage.setItem(key, JSON.stringify(all));
       return;
     }
     const upd: Record<string, string | ReturnType<typeof deleteField>> = {};
     if ('packing' in patch) upd.packing = patch.packing || deleteField();
     if ('acceptDate' in patch) upd.acceptDate = patch.acceptDate || deleteField();
+    if ('packDoneOn' in patch) upd.packDoneOn = patch.packDoneOn || deleteField();
     try {
       await updateDoc(doc(db, physName('orders', o.team), o.id), upd);
     } catch (e) {
@@ -537,7 +550,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                         </>
                       ) : (
                         <>
-                          <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? `✓ 패킹리스트 등록${o.packListAt && o.packListAt >= PACK_AT_FROM ? ` ${dot(o.packListAt)}` : ''}` : '✗ 패킹리스트 아직'}</span>
+                          <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? '✓ 패킹리스트 등록' : '✗ 패킹리스트 아직'}</span>
+                          {o.packListDone && (
+                            <span className="pk-fin" title={o.packDoneOn ? '관리자가 고친 날' : '자동 (N→Y 를 본 날 · 11.30 에 이미 등록돼 있던 건 11.28)'}>
+                              완료{' '}
+                              {isAdmin ? <DateCell value={finOf(o)} onSave={(v) => void save(o, { packDoneOn: v || null })} /> : dot(finOf(o) ?? '') || '-'}
+                              {o.packDoneOn && <i className="muted"> (고침)</i>}
+                            </span>
+                          )}
                           {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
                           {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt && o.finalApprovedAt >= PACK_AT_FROM ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
                         </>
@@ -558,6 +578,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
               <label>
                 패킹완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { packing: dot(v) }))} />
               </label>
+              {isAdmin && sel.os.some((o) => o.packListDone) && (
+                <label title="관리자: 실제로 패킹이 끝난 날 (보드 '✓ 패킹 완료' · 간트 줄 끝)">
+                  실제 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.filter((o) => o.packListDone).forEach((o) => void save(o, { packDoneOn: v }))} />
+                </label>
+              )}
             </div>
           )}
           <p className="muted small">주문접수일 = 관리부로 실제 들어간 날 (비우면 주문일자) · 패킹완료일은 주문 리스트와 같이 바뀌어요.{!canEdit(sel.o) && ' 보기만 할 수 있어요.'}</p>

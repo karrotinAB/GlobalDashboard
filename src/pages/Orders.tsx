@@ -4,7 +4,7 @@ import { useOrderUsd, useStoreBranches } from '../lib/sales';
 import { useStoreNames } from '../lib/storeNames';
 import { rectOf } from '../lib/zoom';
 import { useIsMobile } from '../lib/useMobile';
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
@@ -14,7 +14,7 @@ import { LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
 import { isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
-import { EditableText, MoreMenu } from '../components/SheetCells';
+import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
 
 type Tab = 'open' | 'done' | 'all';
@@ -132,6 +132,29 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   // 주문 이름 칸 폭: 머리줄 오른쪽 끝을 끌어서 (사람마다 이 브라우저에 기억 · 두 번 누르면 원래대로)
   // 표가 카드보다 넓어지면 (주문 칸을 늘렸을 때) 아래에 가로 스크롤바 → 옆까지 보기 (그때만: 스크롤 상자는 머리줄 고정을 막음)
   const scrollRef = useRef<HTMLDivElement>(null);
+  // ⋯ 메뉴를 표 밖 오른쪽에: 줄마다 메뉴 항목을 모아 두고 (renderRow) · 줄 위치를 재서 표 옆에 띄움
+  const rowMenus = useRef(new Map<string, MenuItem[]>());
+  rowMenus.current = new Map();
+  const [menuTops, setMenuTops] = useState<{ id: string; top: number; h: number }[]>([]);
+  const [hoverOid, setHoverOid] = useState<string | null>(null); // 마우스가 올라간 줄 → 옆 ⋯ 를 진하게
+  useLayoutEffect(() => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const measure = () => {
+      const base = box.getBoundingClientRect().top;
+      const next = Array.from(box.querySelectorAll<HTMLTableRowElement>('tr[data-oid]:not(.m-row)')).map((tr) => {
+        const r = tr.getBoundingClientRect();
+        return { id: tr.dataset.oid!, top: Math.round(r.top - base + box.offsetTop), h: Math.round(r.height) };
+      });
+      setMenuTops((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    const tbl = box.querySelector('table');
+    if (tbl) ro.observe(tbl);
+    return () => ro.disconnect();
+  });
   const [tableWide, setTableWide] = useState(false);
   useEffect(() => {
     const box = scrollRef.current;
@@ -510,7 +533,13 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           />
         </div>
       ) : (
-      <div className={`table-scroll ${tableWide ? 'is-wide' : ''}`} ref={scrollRef}>
+      <div className="ord-wrap">
+      <div
+        className={`table-scroll ${tableWide ? 'is-wide' : ''}`}
+        ref={scrollRef}
+        onMouseOver={(e) => setHoverOid((e.target as HTMLElement).closest<HTMLElement>('tr[data-oid]')?.dataset.oid ?? null)}
+        onMouseLeave={() => setHoverOid(null)}
+      >
         <table className={`order-table ${rows.some((o) => isOrderDone(o)) ? 'has-done' : ''} ${mobile ? 'm-list' : ''}`}>
           <thead>
             {mobile ? (
@@ -617,6 +646,20 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
             )}
           </tbody>
         </table>
+      </div>
+      {/* 표 밖 오른쪽 ⋯ (넓은 화면) */}
+      {!mobile && (
+        <div className="ord-gutter" aria-label="주문 메뉴">
+          {menuTops.map((m) => {
+            const items = rowMenus.current.get(m.id);
+            return items ? (
+              <div key={m.id} className={`ord-gutter-item ${hoverOid === m.id ? 'hot' : ''}`} style={{ top: m.top, height: m.h }} onMouseEnter={() => setHoverOid(m.id)}>
+                <MoreMenu title="완료 처리 · 출고 관리 · 삭제" items={items} />
+              </div>
+            ) : null;
+          })}
+        </div>
+      )}
       </div>
       )}
 
@@ -890,6 +933,17 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       <EditableText value={o[k] ?? ''} oneLine placeholder={ph} onSave={(v) => patch({ [k]: v || undefined })} />
     );
     const sel = selected.has(o.id);
+    // 출고 관리에 보이는 주문인가 (묶음이면 묶음 안에 출고승인 주문이 있을 때 · 아니면 이 주문이 출고승인)
+    const inShip = bundle ? data.orders.some((x) => x.bundle?.id === bundle.id && x.outStatus === 'approved') : o.outStatus === 'approved';
+    const menuItems: MenuItem[] = [
+      o.closed
+        ? { label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }
+        : { label: '✓ 수동 완료 처리 (출고 없이 끝난 건)', onClick: () => patch({ closed: true }) },
+      ...(inShip ? [{ label: `🚚 출고 관리에서 보기${bundle ? ' (묶음)' : ''}`, onClick: () => (window.location.hash = `/shipping?hl=${o.id}`) }] : []),
+      ...(canInspect ? [{ label: '🔍 ERP 내역 보기', onClick: () => setInspecting(o) }] : []),
+      { label: '🗑 삭제', danger: true, onClick: () => confirm(`"${o.name}" 주문을 삭제할까요?`) && remove('orders', o.id) },
+    ];
+    rowMenus.current.set(o.id, menuItems);
     const step = (k: OrderStepKey, label: string) => (
       <td key={k} className="c-step">
         <input type="checkbox" checked={o[k]} onChange={() => toggle(o, k)} aria-label={label} />
@@ -1005,16 +1059,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                 </span>
               );
             })()}
-            <MoreMenu
-              title="완료 처리 · 삭제"
-              items={[
-                o.closed
-                  ? { label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }
-                  : { label: '✓ 수동 완료 처리 (출고 없이 끝난 건)', onClick: () => patch({ closed: true }) },
-                ...(canInspect ? [{ label: '🔍 ERP 내역 보기', onClick: () => setInspecting(o) }] : []),
-                { label: '🗑 삭제', danger: true, onClick: () => confirm(`"${o.name}" 주문을 삭제할까요?`) && remove('orders', o.id) },
-              ]}
-            />
+            <MoreMenu title="완료 처리 · 출고 관리 · 삭제" items={menuItems} />
           </div>
         </td>
       </tr>
