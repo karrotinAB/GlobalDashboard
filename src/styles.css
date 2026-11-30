@@ -10153,3 +10153,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-fin-edit i { font-style: normal; font-size: 11px; opacity: .7; }
 .pk-pal-done { border: 1px solid #e5b93a; background: #fff6cc; color: #8a6410; border-radius: 999px; padding: 1px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .pk-pal-done:hover { background: #ffeb99; }
+.pk-pal-all { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
