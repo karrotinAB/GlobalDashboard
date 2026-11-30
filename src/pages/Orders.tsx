@@ -906,9 +906,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                   <MoreMenu
                     title="완료 처리 · 삭제"
                     items={[
-                      o.closed
-                        ? { label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }
-                        : { label: '✓ 수동 완료 처리 (출고 없이 끝난 건)', onClick: () => patch({ closed: true }) },
+                      ...(o.closed ? [{ label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }] : []),
                       ...(canInspect ? [{ label: '🔍 ERP 내역 보기', onClick: () => setInspecting(o) }] : []),
                       { label: '🗑 삭제', danger: true, onClick: () => confirm(`"${o.name}" 주문을 삭제할까요?`) && remove('orders', o.id) },
                     ]}
@@ -936,9 +934,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     // 출고 관리에 보이는 주문인가 (묶음이면 묶음 안에 출고승인 주문이 있을 때 · 아니면 이 주문이 출고승인)
     const inShip = bundle ? data.orders.some((x) => x.bundle?.id === bundle.id && x.outStatus === 'approved') : o.outStatus === 'approved';
     const menuItems: MenuItem[] = [
-      o.closed
-        ? { label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }
-        : { label: '✓ 수동 완료 처리 (출고 없이 끝난 건)', onClick: () => patch({ closed: true }) },
+      // 수동 완료 처리는 뺌 — 예전에 수동 완료한 주문만 되돌릴 수 있게
+      ...(o.closed ? [{ label: '↩ 수동 완료 취소', onClick: () => patch({ closed: false }) }] : []),
       ...(inShip ? [{ label: `🚚 출고 관리에서 보기${bundle ? ' (묶음)' : ''}`, onClick: () => (window.location.hash = `/shipping?hl=${o.id}`) }] : []),
       ...(canInspect ? [{ label: '🔍 ERP 내역 보기', onClick: () => setInspecting(o) }] : []),
       { label: '🗑 삭제', danger: true, onClick: () => confirm(`"${o.name}" 주문을 삭제할까요?`) && remove('orders', o.id) },
