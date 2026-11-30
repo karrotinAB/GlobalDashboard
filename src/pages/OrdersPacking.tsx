@@ -529,39 +529,84 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   );
 }
 
-/** 관리자: 패킹 상태 지금 불러오기 (회사 API getExportPackingData) */
+/** 관리자: 패킹 상태 지금 불러오기 (회사 API getExportPackingData) · 진행 상황 · 마지막 결과 */
+type PackRun = { at?: string; called?: number; updated?: number; matched?: number; noRow?: number; groups?: number; changes?: string[]; errors?: string[]; stopped?: string };
+type PackLive = { running?: boolean; done?: number; total?: number; current?: string; called?: number; updated?: number; matched?: number; noRow?: number; changes?: string[]; at?: string };
 function PackSyncButton() {
   const { data } = useStore();
-  const last = data.config.find((c) => c.id === 'packSync') as unknown as { at?: string; called?: number; updated?: number; groups?: number; errors?: string[]; stopped?: string } | undefined;
+  const last = data.config.find((c) => c.id === 'packSync') as unknown as PackRun | undefined;
+  const live0 = data.config.find((c) => c.id === 'packSyncLive') as unknown as PackLive | undefined;
+  // 진행 기록이 5분 넘게 안 바뀌었으면 (서버가 멈춤) 진행 중으로 안 봄
+  const live = live0?.running && live0.at && Date.now() - Date.parse(live0.at) < 5 * 60000 ? live0 : null;
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false);
   const run = async () => {
     setBusy(true);
-    setMsg('');
+    setErr('');
     try {
-      const r = (await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })()).data as { called: number; updated: number; errors: string[]; stopped?: string };
-      setMsg(`확인 ${r.called}번 · 바뀐 주문 ${r.updated}건${r.errors?.length ? ` · 오류 ${r.errors.length} (${r.errors[0]})` : ''}${r.stopped ? ` · ${r.stopped}` : ''}`);
+      await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })();
+      setOpen(true);
     } catch (e) {
       const m = (e as Error).message;
-      setMsg(/not.?found|internal/i.test(m) ? `${m} — 서버 함수를 새로 올렸는지 확인해 주세요 (deploy.bat)` : m);
+      setErr(/not.?found|internal/i.test(m) ? `${m} — 서버 함수를 새로 올렸는지 확인해 주세요 (deploy.bat)` : m);
     } finally {
       setBusy(false);
     }
   };
+  const t = (iso?: string) => (iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+  const running = busy || !!live;
   return (
     <span className="pk-sync small">
-      <button className="small" disabled={busy} onClick={() => void run()} title="회사 API 로 패킹리스트 등록 · 최종승인을 지금 확인 (관리자만)">
-        {busy ? '불러오는 중…' : '↻ 패킹 상태 불러오기'}
+      <button className="small" disabled={running} onClick={() => void run()} title="회사 API 로 패킹리스트 등록 · 팔렛트 작업을 지금 확인 (관리자만)">
+        {running ? '불러오는 중…' : '↻ 패킹 상태 불러오기'}
       </button>
-      {msg ? (
-        <span className="muted">{msg}</span>
-      ) : last?.at ? (
-        <span className={last.errors?.length ? 'warn' : 'muted'} title={last.errors?.join('\n') || undefined}>
-          📡 마지막 확인 {new Date(last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 확인 {last.called ?? 0}번 · 바뀐 주문 {last.updated ?? 0}건
-          {last.errors?.length ? ` · 오류 ${last.errors.length}` : ''}
+      {live ? (
+        <span className="pk-live">
+          <span className="pk-live-bar">
+            <i style={{ width: `${live.total ? ((live.done ?? 0) / live.total) * 100 : 0}%` }} />
+          </span>
+          <span>
+            📡 {live.done ?? 0}/{live.total ?? 0} {live.current ? `· ${live.current} 확인 중` : '· 주문 모으는 중'} · 찾음 {live.matched ?? 0} · 바뀜 {live.updated ?? 0}
+          </span>
         </span>
+      ) : busy ? (
+        <span className="muted">📡 주문 모으는 중…</span>
+      ) : err ? (
+        <span className="warn">{err}</span>
+      ) : last?.at ? (
+        <button className={`link small ${last.errors?.length ? 'warn' : ''}`} onClick={() => setOpen((v) => !v)}>
+          📡 마지막 확인 {t(last.at)} · 확인 {last.called ?? 0}번 · 바뀐 주문 {last.updated ?? 0}건{last.errors?.length ? ` · 오류 ${last.errors.length}` : ''} {open ? '▴' : '▾'}
+        </button>
       ) : (
         <span className="muted">📡 아직 연결 기록 없음</span>
+      )}
+      {open && last?.at && !live && (
+        <div className="pk-sync-pop" onMouseLeave={() => setOpen(false)}>
+          <b>📡 {t(last.at)} 확인 결과</b>
+          <span>
+            매장 · 주문일자 {last.groups ?? last.called ?? 0}곳을 {last.called ?? 0}번 불렀어요
+          </span>
+          <span>
+            ✓ API 에서 찾은 주문 <b>{last.matched ?? 0}</b>건 · 아직 관리부 데이터 없음 <b>{last.noRow ?? 0}</b>건
+          </span>
+          <span>바뀐 주문 {last.updated ?? 0}건{last.updated ? '' : ' (지난번과 같아요)'}</span>
+          {!!last.changes?.length && (
+            <ul>
+              {last.changes.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          )}
+          {last.stopped && <span className="warn">{last.stopped}</span>}
+          {!!last.errors?.length && (
+            <ul className="warn">
+              {last.errors.map((c, i) => (
+                <li key={i}>{c}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
     </span>
   );

@@ -48,13 +48,14 @@ export function statusOf(rows, o, today = todayIso()) {
 }
 
 /** 진행중 ERP 등록 주문들의 패킹 상태를 API 로 확인해서 바뀐 칸만 저장 */
-export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 270000 } = {}) {
+export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 270000, onProgress } = {}) {
   const t0 = Date.now();
   const sec = (await db.doc('secrets/sku').get()).data() ?? {};
   const cfg = await exCfg(db, sec);
   const last = { at: 0 };
   const since = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
-  const result = { called: 0, checked: 0, updated: 0, errors: [], stopped: '' };
+  // matched: API 에 그 주문 줄이 있었음 · noRow: 불렀는데 그 주문 줄이 없음 (아직 관리부 데이터 없음) · changes: 바뀐 주문 이름 (최근 것)
+  const result = { called: 0, checked: 0, updated: 0, matched: 0, noRow: 0, changes: [], errors: [], stopped: '' };
   // 매장 + 주문일자 → 주문들 (여러 조에 걸쳐도 한 번만 부름)
   const groups = new Map();
   for (const team of teams) {
@@ -66,19 +67,27 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
       groups.set(k, [...(groups.get(k) ?? []), { ref: d.ref, o }]);
     }
   }
+  let i = 0;
+  const progress = (current) => onProgress?.({ running: true, done: i, total: groups.size, current, called: result.called, updated: result.updated, matched: result.matched, noRow: result.noRow, changes: result.changes.slice(-5), startedAt: new Date(t0).toISOString() });
+  progress('');
   for (const [k, list] of groups) {
+    i++;
     if (Date.now() - t0 > budgetMs) {
       result.stopped = '시간이 다 돼서 다음 번에 이어서 해요';
       break;
     }
     const [storeId, date] = k.split('|');
+    await progress(`매장 ${storeId} · ${date.replace(/-/g, '.')} (주문 ${list.length}건)`);
     let rows;
     const gap = Date.now() - last.at;
     if (gap < PACK_GAP) await wait(PACK_GAP - gap);
     try {
       const body = await call(API_URL, cfg, { STORE_ID: storeId, ORDER_DATE: date.replace(/-/g, '.') }, fetchImpl, wait, last);
       result.called++;
-      if (body && body.success === false) continue; // 데이터 없음
+      if (body && body.success === false) {
+        result.noRow += list.length; // 데이터 없음
+        continue;
+      }
       rows = Array.isArray(body?.data) ? body.data : [];
     } catch (e) {
       result.errors.push(`${storeId} ${date}: ${e.message}`);
@@ -92,14 +101,21 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
       result.checked++;
       // 수출번호(expNo)가 있으면 그 줄만 · 없으면 그 매장 · 주문일자의 모든 줄
       const mine = o.expNo ? rows.filter((r) => String(r.expNo ?? '') === String(o.expNo)) : rows;
+      if (!mine.length) {
+        result.noRow++;
+        continue;
+      }
+      result.matched++;
       const next = statusOf(mine, o);
       const changed = Object.fromEntries(Object.entries(next).filter(([key, v]) => o[key] !== v));
       if (!Object.keys(changed).length) continue;
       await ref.update({ ...changed, packSyncedAt: new Date().toISOString() });
       result.updated++;
+      result.changes.push(`${o.name ?? ''} (${storeId} ${date.slice(5).replace('-', '.')})${changed.packListDone ? ' · 패킹리스트 등록' : ''}${changed.finalApproved ? ' · 팔렛트 작업 완료' : ''}`);
     }
   }
   result.errors = result.errors.slice(0, 10);
+  result.changes = result.changes.slice(-20);
   result.groups = groups.size;
   result.at = new Date().toISOString();
   return result;

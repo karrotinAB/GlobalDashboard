@@ -929,7 +929,19 @@ export const pushRequestT3 = reqTrigger('t3_requests', '3');
 // ------------------------------------------------------------------
 import { syncPackStatus } from './packStatus.js';
 async function runPackSync() {
-  const r = await syncPackStatus(db, colOf, { teams: TEAMS });
+  // 진행 상황: 각 조 config/packSyncLive 에 (사이트가 실시간으로 보여 줌) — 너무 자주 안 쓰게 3초에 한 번
+  let lastWrite = 0;
+  const onProgress = async (p) => {
+    if (Date.now() - lastWrite < 3000 && p.done > 0) return;
+    lastWrite = Date.now();
+    await Promise.all(TEAMS.map((t) => db.doc(`${colOf(t, 'config')}/packSyncLive`).set({ id: 'packSyncLive', ...p, at: new Date().toISOString() }).catch(() => {})));
+  };
+  let r;
+  try {
+    r = await syncPackStatus(db, colOf, { teams: TEAMS, onProgress });
+  } finally {
+    await Promise.all(TEAMS.map((t) => db.doc(`${colOf(t, 'config')}/packSyncLive`).set({ id: 'packSyncLive', running: false, at: new Date().toISOString() }).catch(() => {})));
+  }
   for (const t of TEAMS) await db.doc(`${colOf(t, 'config')}/packSync`).set({ id: 'packSync', ...r }, { merge: false }).catch(() => {});
   logger.info('pack sync', r);
   return r;
