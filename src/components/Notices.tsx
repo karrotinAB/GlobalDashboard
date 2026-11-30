@@ -216,7 +216,10 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
       return r ? inWeek(r.at) : isOpen(p) && monday >= thisMonday;
     })
     .sort((a, b) => Number(!!myResponse(a, access.email)) - Number(!!myResponse(b, access.email)) || (a.endsAt ?? '9').localeCompare(b.endsAt ?? '9'));
-  if (!rows.length && !pollRows.length) return null;
+  // 내가 이번 주에 올린 공지 · 투표: 할일은 아니지만 몇 명 확인 · 참여했는지 보이게
+  const myNotices = list.filter((n) => mine(n) && inWeek(n.createdAt));
+  const myPolls = (polls ?? []).filter((p) => pollMine(p) && inWeek(p.createdAt));
+  if (!rows.length && !pollRows.length && !myNotices.length && !myPolls.length) return null;
   const left = rows.filter((n) => !isRead(n, access.email)).length;
   const leftPoll = pollRows.filter((p) => !myResponse(p, access.email)).length;
   const cur = open ? list.find((n) => n.id === open) : null;
@@ -280,6 +283,38 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
             </li>
           );
         })}
+        {myNotices.map((n) => (
+          <li key={`mn${n.id}`}>
+            <button className="nt-todo-row mine" onClick={() => setOpen(n.id)} title="내가 올린 공지">
+              <span className="nt-todo-box mine" aria-hidden="true">
+                ✎
+              </span>
+              <span className="nt-title">{n.title}</span>
+              <span className="muted small">내가 올림</span>
+              <span className="nt-todo-state ok">확인 {Object.keys(n.readBy ?? {}).length}명</span>
+            </button>
+            <a className="nt-todo-go" href={`#/plaza?board=notice&id=${n.id}`} title="광장 게시판에서 보기">
+              ↗
+            </a>
+          </li>
+        ))}
+        {myPolls.map((p) => (
+          <li key={`mp${p.id}`}>
+            <button className="nt-todo-row mine" onClick={() => setOpenPoll(p.id)} title="내가 만든 투표 · 설문">
+              <span className="nt-todo-box mine" aria-hidden="true">
+                ✎
+              </span>
+              <span className="nt-title">
+                {p.kind === 'vote' ? '🗳' : '📝'} {p.title}
+              </span>
+              <span className="muted small">내가 만듦</span>
+              <span className="nt-todo-state ok">참여 {Object.keys(p.responses ?? {}).length}명</span>
+            </button>
+            <a className="nt-todo-go" href={`#/plaza?board=vote&id=${p.id}`} title="광장 게시판에서 보기">
+              ↗
+            </a>
+          </li>
+        ))}
       </ul>
       {curPoll && (
         <Modal title={curPoll.kind === 'vote' ? '🗳 투표' : '📝 설문'} onClose={() => setOpenPoll(null)} headExtra={<a className="link small" href={`#/plaza?board=vote&id=${curPoll.id}`}>광장 게시판에서 보기 ›</a>}>
