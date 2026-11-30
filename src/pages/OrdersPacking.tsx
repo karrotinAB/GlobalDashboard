@@ -631,11 +631,6 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   </label>
                 </>
               )}
-              {isAdmin && sel.os.some((o) => o.packListDone) && (
-                <label title="관리자: 패킹이 진짜 끝난 날 (패킹리스트 등록일) — 보드 '✓ 패킹 완료' · 간트 줄 끝 · 틀렸을 때만 고쳐요">
-                  패킹 실제 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.filter((o) => o.packListDone).forEach((o) => void save(o, { packDoneOn: v }))} />
-                </label>
-              )}
             </div>
           )}
           <p className="muted small">주문접수일 = 관리부로 실제 들어간 날 (비우면 주문일자) · 패킹완료일은 주문 리스트와 같이 바뀌어요.{!canEdit(sel.o) && ' 보기만 할 수 있어요.'}</p>
