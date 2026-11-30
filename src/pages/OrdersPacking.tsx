@@ -334,7 +334,10 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           {/* 아래: 업체별 일정 (4주) */}
           {(() => {
             const last = days28[27];
-            const rows = bars.filter((b) => b.start <= last && (b.gEnd >= from || b.delay > 0)) // 지연이면 패킹완료일이 지나도 계속.sort((a, b) => a.coName.localeCompare(b.coName, 'ko') || a.start.localeCompare(b.start));
+            // 지연이면 패킹완료일이 지나도 계속 · 지연된 줄은 맨 위 (많이 늦은 순) → 나머지는 업체 · 주문일 순
+            const rows = bars
+              .filter((b) => b.start <= last && (b.gEnd >= from || b.delay > 0))
+              .sort((a, b) => Number(b.delay > 0) - Number(a.delay > 0) || b.delay - a.delay || a.coName.localeCompare(b.coName, 'ko') || a.start.localeCompare(b.start));
             return (
               <div className="card pg">
                 <div className="pg-title">
