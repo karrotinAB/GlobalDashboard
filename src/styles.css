@@ -10156,3 +10156,7 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-pal-all { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .pk-fin { white-space: nowrap; }
 .pk-search { flex: 1 1 220px; min-width: 180px; max-width: 360px; }
+/* ⭐ 글사부 설명 별표 */
+.pm-bar button.pm-star { font-size: 16px; padding: 4px 11px; }
+.pm-bar button.pm-star.on { background: #f2c200; color: #3b2626; }
+.pm-toc-star, .gp-star { color: #e0a800; font-weight: 800; }

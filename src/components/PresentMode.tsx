@@ -4,7 +4,7 @@
 //   발표 중에도 화면은 그대로 눌러짐 (진짜 데모)
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { PRESENT_DECK, tocOf, type PresentStep, type PresentTarget } from '../lib/presentDeck';
-import { guideDeck } from '../lib/guideDeck';
+import { guideDeck, readStarOnly, readStars, setStarOnly, toggleStar } from '../lib/guideDeck';
 import { rectOf } from '../lib/zoom';
 
 const KEY = 'gd:present';
@@ -65,6 +65,13 @@ export function applyLs(ls?: Record<string, string>) {
     window.dispatchEvent(new CustomEvent('gd-ls', { detail: { key: k, value: v } }));
   }
 }
+/** 글사부 설명 중 '별표만 보기' 켜고 끄기: 지금 보던 장을 유지하며 장 목록을 다시 만듦 */
+function rebuildGuide(starOnly: boolean, keepId?: string) {
+  setStarOnly(starOnly);
+  DECK = guideDeck();
+  const i = keepId ? DECK.findIndex((x) => (x as { id?: string }).id === keepId) : -1;
+  setStep(i >= 0 ? i : 0);
+}
 export const usePresenting = () => useSyncExternalStore(subscribe, () => cur) !== null;
 
 function findTarget(t: PresentTarget): Element | null {
@@ -85,6 +92,18 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
   const [mark, setMark] = useState<Box | null>(null); // 메뉴 안 눌러야 할 줄
   const s: PresentStep | null = step === null ? null : DECK[step] ?? null;
   const TOC = tocOf(DECK);
+  // ⭐ 별표 (글사부 설명만)
+  const isGuide = kind === 'guide';
+  const sid = (s as { id?: string } | null)?.id;
+  const [stars, setStars] = useState<Set<string>>(readStars);
+  const [starOnly, setStarOnlyS] = useState(readStarOnly);
+  const starNow = () => sid && sid !== 'cover' && sid !== 'end' && setStars(new Set(toggleStar(sid)));
+  const flipStarOnly = () => {
+    const next = !starOnly;
+    if (next && !stars.size) return alert('아직 별표 친 장이 없어요. ☆ 를 눌러(또는 S) 장마다 표시해 주세요.');
+    setStarOnlyS(next);
+    rebuildGuide(next, sid);
+  };
 
   // 단계가 바뀌면 그 페이지로
   useEffect(() => {
@@ -180,13 +199,15 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
       else if (k === 'h' || k === 'H') setHideNote((v) => !v);
       else if (k === 'd' || k === 'D') setNoDim((v) => !v);
       else if (k === 't' || k === 'T') setToc((v) => !v);
+      else if ((k === 's' || k === 'S') && isGuide) starNow();
       else return;
       e.preventDefault();
       e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [step, toc]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, toc, sid]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('presenting', step !== null);
@@ -257,6 +278,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
                       {g.steps.map((x) => (
                         <button key={x.i} className={x.i === step ? 'on' : ''} onClick={() => setStep(x.i)}>
                           <span className="pm-toc-n">{x.i + 1}</span> {x.title}
+                          {isGuide && stars.has((DECK[x.i] as { id?: string }).id ?? '') && <span className="pm-toc-star">★</span>}
                         </button>
                       ))}
                     </div>
@@ -280,6 +302,16 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
         <button onClick={() => (last ? setStep(null) : setStep(step + 1))} aria-label={last ? '발표 끝내기' : '다음'}>
           {last ? '끝' : '→'}
         </button>
+        {isGuide && sid !== 'cover' && sid !== 'end' && (
+          <button className={`pm-star ${sid && stars.has(sid) ? 'on' : ''}`} onClick={starNow} title="이 장에 별표 (S)">
+            {sid && stars.has(sid) ? '★' : '☆'}
+          </button>
+        )}
+        {isGuide && (
+          <button className={starOnly ? 'on' : ''} onClick={flipStarOnly} title="별표 친 장만 보기 / 전체 보기">
+            {starOnly ? `★만 (${stars.size})` : '★만 보기'}
+          </button>
+        )}
         {!slide && !over && !s.bare && (
           <button className={hideNote ? 'on' : ''} onClick={() => setHideNote((v) => !v)} title="메모 숨기기/보이기 (H)">
             메모
