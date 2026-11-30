@@ -67,4 +67,29 @@ export function rankKings(recs: MemAttendance[], people: { key: string; label: s
     .filter((x) => x.minutes > 0)
     .sort((a, b) => b.minutes - a.minutes || b.days - a.days);
 }
+export interface DayWork {
+  date: string;
+  minutes: number;
+  start?: string;
+  end?: string;
+  label?: string; // 출장 · 연차 · 시차 … (근무 시간이 0 이거나 시차 · 반차가 있는 날)
+}
+/** 한 사람의 이번 달 날짜별 기록 */
+export function dayDetails(recs: MemAttendance[], names: string[], now = new Date()): Map<string, DayWork> {
+  const today = isoDay(now);
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const set = new Set(names.map((x) => x.trim()).filter(Boolean));
+  const out = new Map<string, DayWork>();
+  for (const r of recs) {
+    if (!set.has(r.name) || r.date > today) continue;
+    const min = workMinutes(r, today, nowMin);
+    const prev = out.get(r.date);
+    if (prev && prev.minutes >= min) continue;
+    const a = adjustLeave(r);
+    const txt = `${r.status} ${r.period ?? ''}`;
+    const label = /출장/.test(txt) ? '출장' : /반차/.test(txt) ? '반차' : /시차/.test(txt) ? '시차' : /외출/.test(txt) ? '외출' : /연차|휴가|병가|경조/.test(txt) ? '휴가' : !min && r.status !== '근무' && !/퇴근/.test(r.status) ? r.status : undefined;
+    out.set(r.date, { date: r.date, minutes: min, start: min ? a.start : undefined, end: min ? (r.date === today && !/퇴근/.test(r.status) ? undefined : a.end) : undefined, label });
+  }
+  return out;
+}
 export const fmtHours = (min: number) => `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}`;

@@ -19,7 +19,7 @@ import { isRead, useNotices, visibleNotices } from '../lib/notices';
 import { NoticeBoard } from '../components/Notices';
 import { PollBoard } from '../components/Polls';
 import { GameBoard } from '../components/Games';
-import { fmtHours, rankKings, useMonthAttendance } from '../lib/attendKing';
+import { dayDetails, fmtHours, rankKings, useMonthAttendance } from '../lib/attendKing';
 import { memKey } from '../lib/mem';
 import { useWeather, weatherFxOf } from '../lib/weather';
 import { BLINKS, isXmas, PALETTES, type LightBlink, type LightPalette } from '../components/LightsFx';
@@ -1170,6 +1170,69 @@ function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice'
 }
 
 /** 동상: 🏆 개근상 (내용은 준비 중) */
+/** 개근왕 › 한 사람: 이번 달 달력에 날마다 몇 시간 일했는지 */
+function KingDetail({ p, recs, row, rank, onBack }: { p: KingPerson; recs: Parameters<typeof dayDetails>[0]; row?: { minutes: number; days: number }; rank: number; onBack: () => void }) {
+  const now = new Date();
+  const days = dayDetails(recs, p.names, now);
+  const y = now.getFullYear();
+  const m = now.getMonth();
+  const first = new Date(y, m, 1).getDay();
+  const last = new Date(y, m + 1, 0).getDate();
+  const cells: (number | null)[] = [...Array(first).fill(null), ...Array.from({ length: last }, (_, i) => i + 1)];
+  while (cells.length % 7) cells.push(null);
+  const max = Math.max(1, ...[...days.values()].map((d) => d.minutes));
+  const todayN = now.getDate();
+  const short = (min: number) => `${Math.floor(min / 60)}h${min % 60 ? ` ${min % 60}m` : ''}`;
+  return (
+    <div className="pz-kd">
+      <button className="link small" onClick={onBack}>
+        ← 순위
+      </button>
+      <div className="pz-kd-head">
+        <KingAvatar p={p} />
+        <div>
+          <b className="pz-kd-name">{p.label}</b>
+          <div className="muted small">
+            {m + 1}월 {rank > 0 ? `${rank}위 · ` : ''}
+            {row ? `${fmtHours(row.minutes)} · ${row.days}일 출근` : '출근 기록 없음'}
+          </div>
+        </div>
+      </div>
+      <div className="pz-kd-cal">
+        {['일', '월', '화', '수', '목', '금', '토'].map((d, i) => (
+          <span key={d} className={`pz-kd-dow ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>
+            {d}
+          </span>
+        ))}
+        {cells.map((n, i) => {
+          if (!n) return <span key={i} className="pz-kd-cell empty" />;
+          const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}`;
+          const d = days.get(iso);
+          const dow = i % 7;
+          return (
+            <span key={i} className={`pz-kd-cell ${n > todayN ? 'future' : ''} ${n === todayN ? 'today' : ''} ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}`} title={d?.start ? `${d.start} ~ ${d.end ?? '근무 중'}` : undefined}>
+              <span className="pz-kd-n">{n}</span>
+              {d && d.minutes > 0 && (
+                <>
+                  <b className="pz-kd-h">{short(d.minutes)}</b>
+                  <span className="pz-kd-t">
+                    {d.start}~{d.end ?? ''}
+                  </span>
+                  <i className="pz-kd-bar" style={{ width: `${(d.minutes / max) * 100}%` }} />
+                </>
+              )}
+              {d?.label && <span className={`pz-kd-tag ${d.label === '출장' ? 'trip' : ''}`}>{d.label}</span>}
+            </span>
+          );
+        })}
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        칸에 올려 보면 출근 ~ 퇴근 시각 · 출장 날은 시간에 안 들어가요
+      </p>
+    </div>
+  );
+}
+
 /** 🏆 이번달 개근왕: 이번 달 근무 시간 합 1등 (시차·반차 빼고 · 출장은 안 침) + 순위 */
 type KingPerson = { key: string; label: string; names: string[]; src?: string; leader?: { email: string; name: string; space?: string } };
 /** 팀장님 · 이사님 캐릭터: 집과 같은 방식 (개인 공간 담당자 → 프로필) */
@@ -1193,6 +1256,16 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: KingPer
   const personOf = (k: string) => people.find((p) => p.key === k);
   const top = rows?.[0];
   const kings = rows && top ? rows.filter((r) => r.minutes === top.minutes) : [];
+  const [who, setWho] = useState<string | null>(null);
+  const cur = who ? people.find((p) => p.key === who) : null;
+  if (cur && recs)
+    return (
+      <div onClick={(e) => e.stopPropagation()}>
+        <Modal title="🏆 개근상" onClose={onClose}>
+          <KingDetail p={cur} recs={recs} row={rows?.find((r) => r.key === cur.key)} rank={rows ? rows.findIndex((r) => r.key === cur.key) + 1 : 0} onBack={() => setWho(null)} />
+        </Modal>
+      </div>
+    );
   return (
     <div onClick={(e) => e.stopPropagation()}>
       <Modal title="🏆 개근상" onClose={onClose}>
@@ -1221,7 +1294,7 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: KingPer
               </p>
               <ol className="pz-rank small">
                 {rows.slice(0, 10).map((r, i) => (
-                  <li key={r.key} className={r.minutes === top.minutes ? 'top' : ''}>
+                  <li key={r.key} className={`${r.minutes === top.minutes ? 'top' : ''} pz-rank-click`} role="button" tabIndex={0} title="눌러서 날짜별로 보기" onClick={() => setWho(r.key)} onKeyDown={(e) => e.key === 'Enter' && setWho(r.key)}>
                     <span className="pz-rank-n">{rows.findIndex((x) => x.minutes === r.minutes) + 1}</span>
                     <KingAvatar p={personOf(r.key)} />
                     <span className="pz-rank-name">{r.label}</span>
