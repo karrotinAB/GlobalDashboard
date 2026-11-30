@@ -10099,3 +10099,6 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pz-kd-tag { align-self: flex-start; font-size: 10px; font-style: normal; padding: 0 5px; border-radius: 6px; background: #eef3ff; color: #2f5f9e; }
 .pz-kd-tag.trip { background: #f3ece8; color: #8c2f3c; }
 .pk-sync { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-left: auto; max-width: 360px; text-align: right; }
+.pk-api { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 12px; }
+.pk-api .ok { color: #2f6b47; font-weight: 700; }
+.pk-api .no { color: #a05a2c; }

@@ -7,7 +7,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
 import { db, functions } from '../firebase';
 import { httpsCallable } from 'firebase/functions';
-import { DATA_MODE, useSpaceData } from '../data/store';
+import { DATA_MODE, useSpaceData, useStore } from '../data/store';
 import { useAccess } from '../components/AuthGate';
 import { physName, TEAMS } from '../lib/team';
 import { parseDate } from '../components/DateInput';
@@ -467,6 +467,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   <th title="관리부로 실제 들어간 날 · 비우면 = 주문일자">주문접수일</th>
                   <th title="주문 리스트 패킹 완료일과 같이 바뀌어요 · 비우면 달력엔 주문일자 + 14일">패킹완료일</th>
                   <th>관리부 출고일</th>
+                  <th title="회사 API (getExportPackingData) 로 확인한 값">관리부 상태 (API)</th>
                 </tr>
               </thead>
               <tbody>
@@ -490,6 +491,17 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                       {o.packing && !packIso(o) && <span className="warn small"> "{o.packing}"</span>}
                     </td>
                     <td>{shipOf(o) ? `★ ${dot(shipOf(o))}` : '-'}</td>
+                    <td className="pk-api">
+                      {o.packListDone === undefined ? (
+                        <span className="muted small">아직 확인 전</span>
+                      ) : (
+                        <>
+                          <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? `✓ 패킹리스트 등록${o.packListAt ? ` ${dot(o.packListAt)}` : ''}` : '✗ 패킹리스트 아직'}</span>
+                          {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
+                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 최종승인${o.finalApprovedAt ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 최종승인 아직'}</span>}
+                        </>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -515,6 +527,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
 
 /** 관리자: 패킹 상태 지금 불러오기 (회사 API getExportPackingData) */
 function PackSyncButton() {
+  const { data } = useStore();
+  const last = data.config.find((c) => c.id === 'packSync') as unknown as { at?: string; called?: number; updated?: number; groups?: number; errors?: string[]; stopped?: string } | undefined;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const run = async () => {
@@ -535,7 +549,16 @@ function PackSyncButton() {
       <button className="small" disabled={busy} onClick={() => void run()} title="회사 API 로 패킹리스트 등록 · 최종승인을 지금 확인 (관리자만)">
         {busy ? '불러오는 중…' : '↻ 패킹 상태 불러오기'}
       </button>
-      {msg && <span className="muted">{msg}</span>}
+      {msg ? (
+        <span className="muted">{msg}</span>
+      ) : last?.at ? (
+        <span className={last.errors?.length ? 'warn' : 'muted'} title={last.errors?.join('\n') || undefined}>
+          📡 마지막 확인 {new Date(last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · 확인 {last.called ?? 0}번 · 바뀐 주문 {last.updated ?? 0}건
+          {last.errors?.length ? ` · 오류 ${last.errors.length}` : ''}
+        </span>
+      ) : (
+        <span className="muted">📡 아직 연결 기록 없음</span>
+      )}
     </span>
   );
 }
