@@ -241,6 +241,24 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
   const polls = usePolls();
   const [open, setOpen] = useState<string | null>(null);
   const [openPoll, setOpenPoll] = useState<string | null>(null);
+  // 관리자 미리보기: 내가 올린 공지 · 투표도 다른 사람에게 보이는 모습 그대로 ('확인 전' · '참여 전')
+  const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null);
+  const [pv, setPvState] = useState(() => {
+    try {
+      return localStorage.getItem('gd:ntPreview') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setPv = (v: boolean) => {
+    setPvState(v);
+    try {
+      localStorage.setItem('gd:ntPreview', v ? '1' : '0');
+    } catch {
+      /* 무시 */
+    }
+  };
+  const preview = isAdmin && pv;
   if (!list) return null;
   const me = (access.email ?? '').toLowerCase() || 'local';
   const who = { email: access.email, role: access.role, team: access.team };
@@ -250,23 +268,30 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   })();
   const inWeek = (iso?: string) => !!iso && iso.slice(0, 10) >= monday && iso.slice(0, 10) <= sunday;
-  const mine = (n: Notice) => !!access.email && n.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const authored = (n: Notice) => !!access.email && n.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const mine = (n: Notice) => !preview && authored(n);
+  // 미리보기: 내가 쓴 공지는 '확인 전' 으로 (쓴 사람은 원래 확인한 걸로 침)
+  const readOf = (n: Notice) => (preview && authored(n) ? false : isRead(n, access.email));
   const rows = list
     .filter((n) => !mine(n))
-    .filter((n) => (isRead(n, access.email) ? inWeek(n.readBy?.[me]) : monday >= thisMonday))
-    .sort((a, b) => Number(isRead(a, access.email)) - Number(isRead(b, access.email)) || (a.due ?? '9').localeCompare(b.due ?? '9') || b.createdAt.localeCompare(a.createdAt));
+    .filter((n) => (readOf(n) ? inWeek(n.readBy?.[me]) : monday >= thisMonday))
+    .sort((a, b) => Number(readOf(a)) - Number(readOf(b)) || (a.due ?? '9').localeCompare(b.due ?? '9') || b.createdAt.localeCompare(a.createdAt));
   // 투표·설문: 참여할 사람인데 아직 안 한 것 (마감 전) · 이번 주에 참여한 것
-  const pollMine = (p: Poll) => !!access.email && p.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const pollAuthored = (p: Poll) => !!access.email && p.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const pollMine = (p: Poll) => !preview && pollAuthored(p);
+  const answered = (p: Poll) => (preview && pollAuthored(p) ? undefined : myResponse(p, access.email));
   const pollRows = (polls ?? [])
     .filter((p) => canSeePoll(p, who) && canVote(p, who) && !pollMine(p))
     .filter((p) => {
-      const r = myResponse(p, access.email);
+      const r = answered(p);
       return r ? inWeek(r.at) : isOpen(p) && monday >= thisMonday;
     })
-    .sort((a, b) => Number(!!myResponse(a, access.email)) - Number(!!myResponse(b, access.email)) || (a.endsAt ?? '9').localeCompare(b.endsAt ?? '9'));
-  if (!rows.length && !pollRows.length) return null;
-  const left = rows.filter((n) => !isRead(n, access.email)).length;
-  const leftPoll = pollRows.filter((p) => !myResponse(p, access.email)).length;
+    .sort((a, b) => Number(!!answered(a)) - Number(!!answered(b)) || (a.endsAt ?? '9').localeCompare(b.endsAt ?? '9'));
+  // 관리자: 미리보기를 켤 수 있게 (내가 올린 게 있으면 칸을 보여줌)
+  const hasMine = isAdmin && (list.some((n) => authored(n) && monday >= thisMonday) || (polls ?? []).some((p) => pollAuthored(p) && isOpen(p) && monday >= thisMonday));
+  if (!rows.length && !pollRows.length && !hasMine) return null;
+  const left = rows.filter((n) => !readOf(n)).length;
+  const leftPoll = pollRows.filter((p) => !answered(p)).length;
   const cur = open ? list.find((n) => n.id === open) : null;
   const curPoll = openPoll ? (polls ?? []).find((p) => p.id === openPoll) : null;
   const endTxt = (p: Poll) => {
@@ -283,13 +308,19 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
             ? [left ? `확인 안 한 공지 ${left}개` : '', leftPoll ? `참여 안 한 투표·설문 ${leftPoll}개` : ''].filter(Boolean).join(' · ') + ' · 눌러서 확인 · 참여하면 완료돼요'
             : '이번 주 게시판 할 일을 다 했어요 ✓'}
         </span>
+        {isAdmin && (
+          <button className={`nt-pv ${preview ? 'on' : ''}`} onClick={() => setPv(!pv)} title="내가 올린 공지 · 투표도 다른 사람에게 보이는 모습으로 (관리자만)">
+            👁 {preview ? '미리보기 중' : '미리보기'}
+          </button>
+        )}
         <a className="link small" href={`#/plaza?board=${!left && leftPoll ? 'vote' : 'notice'}`}>
           광장 게시판 ›
         </a>
       </div>
+      {preview && <p className="nt-pv-note small">👁 다른 사람 화면 미리보기 — 내가 올린 공지 · 투표도 '확인 전 · 참여 전' 으로 보여요 (관리자에게만 보이는 버튼)</p>}
       <ul className="nt-todo-list">
         {rows.map((n) => {
-          const read = isRead(n, access.email);
+          const read = readOf(n);
           return (
             <li key={n.id}>
               <button className={`nt-todo-row ${read ? 'done' : ''}`} onClick={() => setOpen(n.id)} title={read ? '확인 완료' : '눌러서 읽고 확인해요'}>
@@ -308,7 +339,7 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
           );
         })}
         {pollRows.map((p) => {
-          const done = !!myResponse(p, access.email);
+          const done = !!answered(p);
           return (
             <li key={`p${p.id}`}>
               <button className={`nt-todo-row ${done ? 'done' : ''}`} onClick={() => setOpenPoll(p.id)} title={done ? '참여 완료' : '눌러서 참여해요'}>

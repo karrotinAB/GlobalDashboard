@@ -10059,3 +10059,7 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .nt-reads-pop { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 30; display: grid; grid-template-columns: 1fr 1fr; gap: 14px; min-width: 300px; max-height: 280px; overflow: auto; padding: 10px 12px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 16px rgba(0,0,0,.12); }
 .nt-reads-pop > div { display: flex; flex-direction: column; gap: 3px; }
 .nt-reads-row { white-space: nowrap; }
+.nt-pv { margin-left: auto; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); }
+.nt-pv.on { background: #eef3ff; border-color: #8eb6e8; color: #2f5f9e; font-weight: 700; }
+.nt-pv-note { margin: 6px 0 4px; padding: 5px 10px; border-radius: 8px; background: #eef3ff; color: #2f5f9e; }
+.nt-todo-h .nt-pv + .link { margin-left: 0; }
