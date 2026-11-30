@@ -15,6 +15,8 @@ import { attOf } from '../components/DeptRoster';
 import { characterSrc, charOf, Modal } from '../components/ui';
 import { parseDate } from '../components/DateInput';
 import { useProfiles, withProfile } from '../lib/profiles';
+import { isRead, useNotices, visibleNotices } from '../lib/notices';
+import { NoticeBoard } from '../components/Notices';
 import { useWeather, weatherFxOf } from '../lib/weather';
 import { BLINKS, isXmas, PALETTES, type LightBlink, type LightPalette } from '../components/LightsFx';
 import { TEAMS, teamLabel } from '../lib/team';
@@ -427,6 +429,9 @@ export default function Plaza() {
   const [truckOpen, setTruckOpen] = useState(false);
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
   const [boardOpen, setBoardOpen] = useState(false); // 가운데 게시판 → 공지사항 · 투표 · 게임
+  const acc = useAccess();
+  const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
+  const unreadNotices = (notices ?? []).filter((n) => !isRead(n, acc.email)).length;
   const [statueOpen, setStatueOpen] = useState(false); // 동상 → 개근상
 
   // 광장은 화면 전체 (위 메뉴 · 탭 없이) — 스크롤 막기
@@ -533,6 +538,7 @@ export default function Plaza() {
           onKeyDown={(e) => e.key === 'Enter' && setBoardOpen(true)}
         >
           <img src="./plaza/board.png" alt="" draggable={false} />
+          {unreadNotices > 0 && <span className="pz-board-dot" title={`안 본 공지 ${unreadNotices}개`}>{unreadNotices}</span>}
           <img className="pz-snowcap" src="./plaza/board-snow.png" alt="" draggable={false} />
           <div className="pz-board-paper">
             <span className="pz-note n1">
@@ -1086,11 +1092,15 @@ function BoardModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <div className="pz-board-body">
-          <p className="pz-soon">{cur.label}</p>
-          <p className="muted">{cur.soon}</p>
-          <p className="muted small">준비 중이에요</p>
-        </div>
+        {tab === 'notice' ? (
+          <NoticeBoard />
+        ) : (
+          <div className="pz-board-body">
+            <p className="pz-soon">{cur.label}</p>
+            <p className="muted">{cur.soon}</p>
+            <p className="muted small">준비 중이에요</p>
+          </div>
+        )}
       </Modal>
     </div>
   );

@@ -13,6 +13,7 @@ import type { Company, Member, Task } from '../types';
 import { characterSrc, charOf, CompanyDot, Empty, Modal, Ring } from '../components/ui';
 import { useAccess } from '../components/AuthGate';
 import OrderLinkPicker from '../components/OrderLinkPicker';
+import { NoticeTodo } from '../components/Notices';
 import { AddCompany, AddTaskRow, AssigneeCell, CompanyMemo, DueCell, EditableText, NumCell, RowMenu } from '../components/SheetCells';
 
 type GroupBy = 'company' | 'member' | 'due';
@@ -365,6 +366,9 @@ export default function Todos() {
       </div>
 
       <SummaryTable summary={summary} selected={memberFilter} onSelect={(id) => setMemberFilter(id === memberFilter ? null : id)} />
+
+      {/* 📋 게시판: 내가 확인 안 한 공지 = 내 할일 (확인해야 완료) */}
+      <NoticeTodo monday={monday} thisMonday={thisMonday} />
 
       <div className="toolbar todo-toolbar">
         <div className="seg hide-m">

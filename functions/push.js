@@ -134,3 +134,18 @@ export async function onStatusChanged(db, email, before, after) {
     { title: `💭 ${name}님이 상태메세지를 업데이트 했어요`, body: '', link: './#/home', tag: `st-${me}` },
   );
 }
+
+/** 새 공지 (광장 게시판) → 볼 사람 (전체 / 조 / 개인) 에게 · 쓴 사람 빼고
+ *  audience: { groups: ['1'·'2'·'3'·'trade'·'leaders'], people: [이메일] } · 없으면 전체 */
+export async function onNoticeCreated(db, id, n) {
+  const roles = (await db.collection('roles').get()).docs.map((d) => ({ email: low(d.id), level: d.get('level'), team: String(d.get('team') ?? '2') }));
+  const a = n.audience;
+  const all = !a || (!(a.groups ?? []).length && !(a.people ?? []).length);
+  const groupOf = (r) => (r.level === 'trade' ? 'trade' : r.level === 'lead' || r.level === 'director' ? 'leaders' : r.level === 'member' || r.level === 'admin' ? r.team : '');
+  const to = roles
+    .filter((r) => r.level !== 'auditor')
+    .filter((r) => all || (a.groups ?? []).includes(groupOf(r)) || (a.people ?? []).map(low).includes(r.email))
+    .map((r) => r.email)
+    .filter((e) => e !== low(n.authorEmail));
+  return sendPush(db, to, { title: `📢 ${n.authorName ?? ''}님이 공지를 올렸어요`, body: n.title ?? '', link: './#/todos', tag: `nt-${id}` });
+}

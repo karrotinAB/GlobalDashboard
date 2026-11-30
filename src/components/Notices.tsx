@@ -1,0 +1,230 @@
+// 📢 공지사항 화면 조각: 목록 (검색 · 안 본 것 굵게 + 빨간 점) · 쓰기 · 열기 (제목 · 글쓴이 · 내용 · '확인했어요')
+//   광장 게시판 창과 주간 할일 '📋 게시판' 칸이 같이 씀
+import { useState } from 'react';
+import { useAccess } from './AuthGate';
+import { useNameOf } from './AddressBook';
+import { uid } from '../lib/date';
+import { deleteNotice, isRead, markNoticeRead, saveNotice, useNotices, visibleNotices, type Notice } from '../lib/notices';
+import AudiencePicker from './AudiencePicker';
+import { Modal } from './ui';
+import { audienceLabel, type Audience } from '../lib/audience';
+
+const when = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const dotDate = (s?: string) => (s ? s.replace(/-/g, '.') : '');
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** 기한 표시: '~12.5까지 확인' · 지났으면 '기한 지남' */
+export function DueTag({ n, read }: { n: Notice; read: boolean }) {
+  if (!n.due) return null;
+  const late = !read && n.due < todayIso();
+  return <span className={`nt-due ${late ? 'late' : ''} ${read ? 'done' : ''}`}>{late ? `⚠ ${dotDate(n.due)}까지였어요` : `~${dotDate(n.due)}까지 확인`}</span>;
+}
+
+/** 공지 하나 열기: 제목 · 글쓴이 · 내용 · 확인했어요 */
+export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const read = isRead(n, access.email);
+  const mine = !!access.email && n.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const canDelete = mine || access.role === 'admin' || access.role === null;
+  const readers = Object.keys(n.readBy ?? {});
+  return (
+    <div className="nt-view">
+      {onBack && (
+        <button className="link small" onClick={onBack}>
+          ← 목록
+        </button>
+      )}
+      <h3 className="nt-view-title">{n.title}</h3>
+      <div className="nt-view-meta muted small">
+        {nameOf(n.authorEmail, n.authorName)} · {when(n.createdAt)} · 👥 {audienceLabel(n.audience)} <DueTag n={n} read={read} />
+      </div>
+      <div className="nt-view-body">{n.body}</div>
+      <div className="nt-view-foot">
+        {read ? (
+          <span className="nt-ok">✓ 확인했어요{n.readBy?.[(access.email ?? '').toLowerCase() || 'local'] ? ` · ${when(n.readBy[(access.email ?? '').toLowerCase() || 'local'])}` : ''}</span>
+        ) : (
+          <button className="primary" onClick={() => void markNoticeRead(n, access.email)}>
+            ✓ 확인했어요
+          </button>
+        )}
+        <span className="muted small" title={readers.map((e) => nameOf(e)).join(', ')}>
+          확인 {readers.length}명
+        </span>
+        {canDelete && (
+          <button className="link small danger-text" onClick={() => confirm(`'${n.title}' 공지를 지울까요?`) && void deleteNotice(n.id).then(() => onBack?.())}>
+            지우기
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** 공지 쓰기 */
+function NoticeForm({ onDone }: { onDone: () => void }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [due, setDue] = useState('');
+  const [aud, setAud] = useState<Audience>({ all: true });
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    if (!title.trim() || busy) return;
+    setBusy(true);
+    try {
+      await saveNotice({
+        id: uid(),
+        title: title.trim(),
+        body: body.trim(),
+        authorEmail: access.email || undefined,
+        authorName: access.accountName || nameOf(access.email) || undefined,
+        createdAt: new Date().toISOString(),
+        readBy: {},
+        ...(due ? { due } : {}),
+        ...(aud.all !== false || !(aud.groups?.length || aud.people?.length) ? {} : { audience: { groups: aud.groups ?? [], people: aud.people ?? [] } }),
+      });
+      onDone();
+    } catch (e) {
+      alert(`올리지 못했어요: ${(e as Error).message}\n(서버 규칙을 새로 올렸는지 확인해 주세요 — deploy.bat)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="nt-form">
+      <input autoFocus placeholder="제목" value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea rows={6} placeholder="내용" value={body} onChange={(e) => setBody(e.target.value)} />
+      <AudiencePicker value={aud} onChange={setAud} />
+      <label className="nt-due-pick small">
+        <span>이 날까지 꼭 확인</span>
+        <input type="date" value={due} min={todayIso()} onChange={(e) => setDue(e.target.value)} />
+        <span className="muted">(비우면 기한 없음 · 주간 할일 마감일로 들어가요)</span>
+      </label>
+      <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+        <button onClick={onDone}>취소</button>
+        <button className="primary" disabled={!title.trim() || busy} onClick={() => void submit()}>
+          {busy ? '올리는 중…' : '올리기'}
+        </button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        올리면 볼 사람에게 알림이 가고, 각자 주간 할일 '📋 게시판' 칸에 '확인했어요' 를 누를 때까지 남아요.
+      </p>
+    </div>
+  );
+}
+
+/** 공지사항 탭: 쓰기 · 검색 · 목록 (안 본 것 굵게 + 빨간 점) · 열기 */
+export function NoticeBoard({ openId }: { openId?: string | null }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const list = visibleNotices(useNotices(), { email: access.email, role: access.role, team: access.team });
+  const [writing, setWriting] = useState(false);
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState<string | null>(openId ?? null);
+  if (writing) return <NoticeForm onDone={() => setWriting(false)} />;
+  const cur = open ? list?.find((n) => n.id === open) : null;
+  if (cur) return <NoticeView n={cur} onBack={() => setOpen(null)} />;
+  const nq = q.trim().toLowerCase();
+  const shown = (list ?? []).filter((n) => !nq || `${n.title} ${n.body} ${nameOf(n.authorEmail, n.authorName)} ${n.createdAt.slice(0, 10)}`.toLowerCase().includes(nq));
+  const unread = (list ?? []).filter((n) => !isRead(n, access.email)).length;
+  return (
+    <div className="nt-board">
+      <div className="nt-tools">
+        <button className="primary" onClick={() => setWriting(true)}>
+          ✏️ 공지사항 쓰기
+        </button>
+        <input className="search" placeholder="🔍 제목 · 내용 · 글쓴이" value={q} onChange={(e) => setQ(e.target.value)} />
+        {unread > 0 && <span className="nt-unread small">안 본 공지 {unread}개</span>}
+      </div>
+      {list === null ? (
+        <p className="muted small">불러오는 중…</p>
+      ) : shown.length === 0 ? (
+        <p className="muted small">{list.length ? '맞는 공지가 없어요.' : '아직 공지가 없어요. 처음으로 써 보세요!'}</p>
+      ) : (
+        <ul className="nt-list">
+          {shown.map((n) => {
+            const read = isRead(n, access.email);
+            return (
+              <li key={n.id}>
+                <button className={`nt-row ${read ? '' : 'unread'}`} onClick={() => setOpen(n.id)}>
+                  {!read && <i className="nt-dot" aria-label="안 봄" />}
+                  <span className="nt-title">{n.title}</span>
+                  <DueTag n={n} read={read} />
+                  <span className="nt-meta muted small">
+                    {nameOf(n.authorEmail, n.authorName)} · {when(n.createdAt).slice(0, 10)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** 주간 할일 '📋 게시판' 칸: 내가 아직 확인 안 한 공지 = 내 할일 (직접 체크는 못 함 — 열어서 '확인했어요' 를 눌러야 완료)
+ *  이번 주(이후)에는 안 본 공지 전부 + 이번 주에 확인한 것은 완료로 · 지난주에는 그 주에 확인한 것만 */
+export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday: string }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const list = visibleNotices(useNotices(), { email: access.email, role: access.role, team: access.team });
+  const [open, setOpen] = useState<string | null>(null);
+  if (!list) return null;
+  const me = (access.email ?? '').toLowerCase() || 'local';
+  const sunday = (() => {
+    const d = new Date(`${monday}T00:00:00`);
+    d.setDate(d.getDate() + 6);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  })();
+  const inWeek = (iso?: string) => !!iso && iso.slice(0, 10) >= monday && iso.slice(0, 10) <= sunday;
+  const mine = (n: Notice) => !!access.email && n.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const rows = list
+    .filter((n) => !mine(n))
+    .filter((n) => (isRead(n, access.email) ? inWeek(n.readBy?.[me]) : monday >= thisMonday))
+    .sort((a, b) => Number(isRead(a, access.email)) - Number(isRead(b, access.email)) || (a.due ?? '9').localeCompare(b.due ?? '9') || b.createdAt.localeCompare(a.createdAt));
+  if (!rows.length) return null;
+  const left = rows.filter((n) => !isRead(n, access.email)).length;
+  const cur = open ? list.find((n) => n.id === open) : null;
+  return (
+    <section className="card nt-todo">
+      <div className="nt-todo-h">
+        <b>📋 게시판</b>
+        <span className="muted small">{left ? `확인 안 한 공지 ${left}개 · 눌러서 읽고 '확인했어요' 를 누르면 완료돼요` : '이번 주 공지를 다 확인했어요 ✓'}</span>
+        <a className="link small" href="#/plaza">
+          광장 게시판 ›
+        </a>
+      </div>
+      <ul className="nt-todo-list">
+        {rows.map((n) => {
+          const read = isRead(n, access.email);
+          return (
+            <li key={n.id}>
+              <button className={`nt-todo-row ${read ? 'done' : ''}`} onClick={() => setOpen(n.id)} title={read ? '확인 완료' : '눌러서 읽고 확인해요'}>
+                <span className={`nt-todo-box ${read ? 'on' : ''}`} aria-hidden="true">
+                  {read ? '✓' : ''}
+                </span>
+                <span className="nt-title">{n.title}</span>
+                <DueTag n={n} read={read} />
+                <span className="muted small">{nameOf(n.authorEmail, n.authorName)}</span>
+                <span className={`nt-todo-state ${read ? 'ok' : ''}`}>{read ? '완료' : '확인 전'}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {cur && (
+        <Modal title="📢 공지사항" onClose={() => setOpen(null)}>
+          <NoticeView n={cur} />
+        </Modal>
+      )}
+    </section>
+  );
+}

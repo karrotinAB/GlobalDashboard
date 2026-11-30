@@ -86,6 +86,16 @@ service cloud.firestore {
       allow delete: if isAdmin() || ((isTeam() || isTrade()) && resource.data.get('authorEmail', '') == myEmail());
     }
 
+    // 광장 게시판 공지: 모두 읽고 씀 (볼 사람은 사이트에서 거름) · 고치기 · 지우기는 쓴 사람 · 관리자 · 다른 사람은 '확인했어요'(readBy 의 자기 칸)만
+    match /notices/{id} {
+      allow read: if isAny();
+      allow create: if isAny() && request.resource.data.authorEmail == myEmail();
+      allow update: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail())
+        || (isAny() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy'])
+            && request.resource.data.readBy.diff(resource.data.get('readBy', {})).affectedKeys().hasOnly([myEmail()]));
+      allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
+    }
+
     // 무역사무 업체 메모 (체크박스 메모 · 홈에 보일 순서): 모두 읽고, 무역사무·관리자가 씀
     match /tradeMemos/{id} {
       allow read: if isAny();

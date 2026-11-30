@@ -870,6 +870,12 @@ export const pushReportUpdated = onDocumentUpdated({ document: 'reports/{id}', r
   const after = e.data?.after.data();
   if (before && after) await onReportUpdated(db, e.params.id, before, after).catch((err) => logger.warn('push reply', err.message));
 });
+// 광장 게시판 새 공지 → 볼 사람에게
+import { onNoticeCreated } from './push.js';
+export const pushNoticeCreated = onDocumentCreated({ document: 'notices/{id}', region: REGION }, async (e) => {
+  const n = e.data?.data();
+  if (n) await onNoticeCreated(db, e.params.id, n).catch((err) => logger.warn('push notice', err.message));
+});
 // 상태 메시지(말풍선) 바꾸면 → 같은 조 사람들 (본인 빼고)
 import { onStatusChanged } from './push.js';
 export const pushStatusChanged = onDocumentWritten({ document: 'profiles/{email}', region: REGION }, async (e) => {
