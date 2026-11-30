@@ -184,7 +184,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
             <h1>{title}</h1>
             {DATA_MODE === 'firestore' && (access.role === 'admin' || access.realRole === 'admin') && !access.auditor && <PackSyncButton />}
           </div>
-          <p className="muted">1~3조 ERP 등록 주문 (업체 + 실주문 일자별). 위 2주 보드는 날마다 패킹 중인 양 · 그날 패킹 완료 · ★ 관리부 출고 · ○ 토요일 팔렛트 작업 (박스 포장은 빠짐), 아래는 업체별 일정이에요. 패킹완료일이 없으면 주문일자 + 14일로 연하게. 패킹리스트 등록 · 최종승인은 회사 API 로 평일 20분마다 (토요일은 1시간마다) 확인해요.</p>
+          <p className="muted">1~3조 ERP 등록 주문 (업체 + 실주문 일자별). 위 2주 보드는 날마다 패킹 중인 양 · 그날 패킹 완료 · ★ 관리부 출고 · ○ 토요일 팔렛트 작업 (박스 포장은 빠짐), 아래는 업체별 일정이에요. 패킹완료일이 없으면 주문일자 + 14일로 연하게. 패킹리스트 등록 · 최종승인은 회사 API 로 평일 · 토요일 1시간마다 확인해요.</p>
         </div>
       </div>
       {tabs}
