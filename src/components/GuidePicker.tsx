@@ -1,6 +1,6 @@
 // 📘 글사부 설명 모드: 목차에서 보여줄 장 고르기 (저장) → 설명 시작하면 고른 장만
-import { useState } from 'react';
-import { GUIDE_DECK, readGuidePick, saveGuidePick } from '../lib/guideDeck';
+import { useEffect, useState } from 'react';
+import { GUIDE_DECK, readGuidePick, readStars, saveGuidePick, setStarOnly } from '../lib/guideDeck';
 import { tocOf } from '../lib/presentDeck';
 import { startPresent } from './PresentMode';
 
@@ -11,6 +11,18 @@ export default function GuidePicker() {
   const [pick, setPick] = useState<Set<string>>(() => new Set(readGuidePick() ?? allIds));
   const [saved, setSaved] = useState(true);
   const [open, setOpen] = useState<string | null>(null);
+  // ⭐ 발표하며 별표 친 장
+  const [stars, setStars] = useState(readStars);
+  useEffect(() => {
+    const f = () => setStars(readStars());
+    window.addEventListener('gd-guide-stars', f);
+    window.addEventListener('focus', f);
+    return () => {
+      window.removeEventListener('gd-guide-stars', f);
+      window.removeEventListener('focus', f);
+    };
+  }, []);
+  const starIds = allIds.filter((id) => stars.has(id));
   const flip = (ids: string[], on: boolean) => {
     const n = new Set(pick);
     ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
@@ -34,6 +46,17 @@ export default function GuidePicker() {
         <button className="link small" onClick={() => flip(allIds, false)}>
           전체 해제
         </button>
+        <button
+          className="link small"
+          disabled={!starIds.length}
+          onClick={() => {
+            setPick(new Set(starIds));
+            setSaved(false);
+          }}
+          title="발표하며 ☆ 를 눌러 표시한 장만 고르기"
+        >
+          ★ 별표만 고르기 ({starIds.length})
+        </button>
       </div>
       <div className="gp-toc">
         {toc.map((g) => {
@@ -55,7 +78,7 @@ export default function GuidePicker() {
                   <b>{g.section}</b>
                 </label>
                 <button className="link small" onClick={() => setOpen(open === g.section ? null : g.section)}>
-                  {on}/{ids.length}장 {open === g.section ? '▴' : '▾'}
+                  {ids.some((id) => stars.has(id)) && <span className="gp-star">★{ids.filter((id) => stars.has(id)).length}</span>} {on}/{ids.length}장 {open === g.section ? '▴' : '▾'}
                 </button>
               </div>
               {open === g.section && (
@@ -67,6 +90,7 @@ export default function GuidePicker() {
                       return (
                         <label key={id} className="small">
                           <input type="checkbox" checked={pick.has(id)} onChange={(e) => flip([id], e.target.checked)} /> {x.title}
+                          {stars.has(id) && <span className="gp-star"> ★</span>}
                         </label>
                       );
                     })}
@@ -85,6 +109,7 @@ export default function GuidePicker() {
           disabled={!n}
           onClick={() => {
             save();
+            setStarOnly(false); // 고른 장 전체로 시작 (발표 중 '★만 보기' 로 바꿀 수 있음)
             startPresent('guide');
           }}
         >
@@ -92,7 +117,7 @@ export default function GuidePicker() {
         </button>
       </div>
       <p className="muted small" style={{ margin: 0 }}>
-        ← → 로 넘기고 · T 목차 · Esc 끝내기. 선택은 이 컴퓨터에 저장돼요.
+        ← → 로 넘기고 · T 목차 · S 또는 ☆ 로 별표 · '★만 보기'로 별표 친 장만 · Esc 끝내기. 선택 · 별표는 이 컴퓨터에 저장돼요.
       </p>
     </div>
   );

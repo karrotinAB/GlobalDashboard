@@ -24,17 +24,44 @@ const CE = '마무리';
 export const GUIDE_DECK: GuideStep[] = [
   // ───────── 시작
   { id: 'cover', section: C0, kicker: '글로벌사업부 설명회', title: 'Global Dashboard 사용 설명', body: ['우리 부서 업무를 한 곳에서 — 같이 둘러봐요'] },
+  // 한눈에: 실제 홈 화면에서 구간마다 밝게 ('map' 을 고르면 map-* 도 같이)
   {
     id: 'map',
     section: C0,
-    kicker: '한눈에',
-    title: '어디에 무엇이 있나요',
-    flow: [
-      { label: '위 탭', arrows: false, items: [{ t: '홈' }, { t: '주간 할일' }, { t: '주문 관리' }, { t: '출고 관리' }, { t: '클레임' }] },
-      { label: '오른쪽', arrows: false, items: [{ t: '📑 보고방' }, { t: '📨 무역사무요청' }, { t: '🧰 도구함' }, { t: '👤 내 계정' }] },
-      { label: '숨은 곳', arrows: false, items: [{ t: '🪼 해파리 → 광장', s: '홈 제목 옆 해파리' }, { t: '📅 달력', s: '홈 제목 줄 오른쪽' }] },
-    ],
-    foot: '로그인한 사람에 맞게 화면이 달라요 — 조원 · 무역사무 · 팀장님 · 이사님',
+    page: 'home',
+    target: { sel: '.tabs' },
+    kicker: '한눈에 · 위 탭',
+    title: '위 탭 = 매일 쓰는 업무',
+    body: ['홈 · 주간 할일 · 주문 관리 · 출고 관리 · 클레임', '오른쪽 끝: 📑 보고방 · 📨 무역사무요청'],
+    note: 'bottom',
+  },
+  {
+    id: 'map-top',
+    section: C0,
+    page: 'home',
+    target: { sel: '.top-actions' },
+    kicker: '한눈에 · 오른쪽 위',
+    title: '도구 · 내 계정',
+    body: ['🧰 도구함: 제품번역 · 출장신청서 · 계약서', '👤 내 계정: 전도금 · 설정 · 로그아웃', '주소록 · 무역사무 페이지 오가기도 여기'],
+    note: 'bottom',
+  },
+  {
+    id: 'map-jelly',
+    section: C0,
+    page: 'home',
+    target: { sel: '.page-icon img' },
+    kicker: '한눈에 · 숨은 곳',
+    title: '🪼 해파리를 누르면 광장',
+    body: ['홈 제목 옆 해파리 — 부서 마을로 놀러 가기'],
+  },
+  {
+    id: 'map-cal',
+    section: C0,
+    page: 'home',
+    target: { sel: 'a.hero-cal' },
+    kicker: '한눈에 · 숨은 곳',
+    title: '📅 달력',
+    body: ['홈 제목 줄 오른쪽 — 부서 구글 캘린더 · 나라별 공휴일', '로그인한 사람에 맞게 화면이 달라요 (조원 · 무역사무 · 팀장님 · 이사님)'],
   },
 
   // ───────── 1. 홈
@@ -123,11 +150,53 @@ export function saveGuidePick(ids: string[] | null) {
     /* 무시 */
   }
 }
-/** 발표할 장: 고른 것만 (표지 · 마무리는 늘) */
+// ⭐ 별표: 발표하며 훑다가 표시해 둔 장 (이 컴퓨터에 저장) → '별표만 보기' · 설정의 고르기에도 표시
+const STARS = 'gd:guideStars';
+const STAR_ONLY = 'gd:guideStarOnly';
+export function readStars(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(STARS) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+}
+export function toggleStar(id: string): Set<string> {
+  const s = readStars();
+  if (s.has(id)) s.delete(id);
+  else s.add(id);
+  try {
+    localStorage.setItem(STARS, JSON.stringify([...s]));
+  } catch {
+    /* 무시 */
+  }
+  window.dispatchEvent(new Event('gd-guide-stars'));
+  return s;
+}
+export function readStarOnly(): boolean {
+  try {
+    return localStorage.getItem(STAR_ONLY) === '1';
+  } catch {
+    return false;
+  }
+}
+export function setStarOnly(on: boolean) {
+  try {
+    if (on) localStorage.setItem(STAR_ONLY, '1');
+    else localStorage.removeItem(STAR_ONLY);
+  } catch {
+    /* 무시 */
+  }
+}
+/** 발표할 장: 고른 것만 (표지 · 마무리는 늘) · '별표만 보기'면 별표 친 장만 */
 export function guideDeck(): PresentStep[] {
+  if (readStarOnly()) {
+    const st = readStars();
+    const out = GUIDE_DECK.filter((s) => s.id === 'cover' || s.id === 'end' || st.has(s.id));
+    if (out.length > 2) return out;
+  }
   const pick = readGuidePick();
   if (!pick) return GUIDE_DECK;
   const set = new Set(pick);
-  const out = GUIDE_DECK.filter((s) => s.id === 'cover' || s.id === 'end' || set.has(s.id));
+  const out = GUIDE_DECK.filter((s) => s.id === 'cover' || s.id === 'end' || set.has(s.id) || (s.id.startsWith('map-') && set.has('map')));
   return out.length > 2 ? out : GUIDE_DECK;
 }
