@@ -498,7 +498,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                         <>
                           <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? `✓ 패킹리스트 등록${o.packListAt ? ` ${dot(o.packListAt)}` : ''}` : '✗ 패킹리스트 아직'}</span>
                           {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
-                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 최종승인${o.finalApprovedAt ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 최종승인 아직'}</span>}
+                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
                         </>
                       )}
                     </td>
