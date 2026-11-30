@@ -498,7 +498,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                       {o.packListDone === undefined ? (
                         <>
                           <span className="muted small">아직 확인 전</span>
-                          {DATA_MODE === 'firestore' && (access.role === 'admin' || access.realRole === 'admin') && !access.auditor && <PackInspect o={o} />}
+                          {DATA_MODE === 'firestore' && (access.role === 'admin' || access.realRole === 'admin') && !access.auditor && <PackOne o={o} />}
                         </>
                       ) : (
                         <>
@@ -548,7 +548,7 @@ function PackSyncButton() {
     setBusy(true);
     setErr('');
     try {
-      const r = (await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })()).data as { skipped?: string };
+      const r = (await httpsCallable(functions, 'syncPackStatusNow', { timeout: 540000 })()).data as { skipped?: string };
       if (r?.skipped) setErr(r.skipped);
       else setOpen(true);
     } catch (e) {
@@ -616,45 +616,30 @@ function PackSyncButton() {
   );
 }
 
-/** 관리자: 이 주문의 매장 + 주문일자로 API 를 직접 불러서 왜 안 맞는지 보기 (저장 안 함) */
-function PackInspect({ o }: { o: Order }) {
+/** 관리자: 이 주문만 지금 회사 API 에서 불러와 저장 */
+function PackOne({ o }: { o: Order & { team?: string } }) {
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<{ rows: Record<string, unknown>[]; msg?: string } | null>(null);
+  const [msg, setMsg] = useState('');
+  const ok6 = /^\d{6}$/.test(String(o.storeCode ?? '').trim());
   const run = async () => {
     setBusy(true);
+    setMsg('');
     try {
-      const r = (await httpsCallable(functions, 'inspectPackApi')({ storeId: String(o.storeCode ?? '').trim(), orderDate: o.orderDate })).data as { body?: { success?: boolean; data?: Record<string, unknown>[]; message?: string } };
-      setRes({ rows: r.body?.data ?? [], msg: r.body?.success === false ? r.body?.message || '데이터 없음 (success: false)' : undefined });
+      const r = (await httpsCallable(functions, 'syncPackOrder')({ team: o.team, orderId: o.id })).data as { found: boolean; msg?: string; how?: string; changed?: number };
+      setMsg(r.found ? `✓ 불러왔어요 (${r.how})` : `✗ ${r.msg}`);
     } catch (e) {
       const m = (e as Error).message;
-      setRes({ rows: [], msg: /not.?found/i.test(m) || /^internal\b/i.test(m.trim()) && m.trim().length < 20 ? `서버에 이 기능이 아직 안 올라간 것 같아요 (${m}) — deploy.bat 을 돌린 뒤 다시 눌러 주세요` : m });
+      setMsg(/not.?found/i.test(m) || (/^internal\b/i.test(m.trim()) && m.trim().length < 20) ? '서버에 이 기능이 아직 안 올라간 것 같아요 — deploy.bat 을 돌린 뒤 다시 눌러 주세요' : m);
     } finally {
       setBusy(false);
     }
   };
-  if (!res)
-    return (
-      <button className="link small" disabled={busy || !o.storeCode || !o.orderDate} onClick={() => void run()} title="이 주문의 매장코드 + 주문일자로 회사 API 를 한 번 불러 봐요 (저장 안 함)">
-        {busy ? '확인 중…' : !/^\d{6}$/.test(String(o.storeCode ?? '').trim()) ? '매장코드가 6자리가 아니에요' : '🔍 API 직접 확인'}
-      </button>
-    );
-  const exp = String(o.expNo ?? '');
   return (
-    <div className="pk-inspect small">
-      <span className="muted">
-        보낸 값: 매장 {o.storeCode} · {String(o.orderDate ?? '').replace(/-/g, '.')} · 우리 수출번호 {exp || '없음'}
-      </span>
-      {res.msg && <span className="warn">{res.msg}</span>}
-      {!res.msg && !res.rows.length && <span className="warn">API 응답이 비어 있어요 (이 매장 · 날짜에 관리부 패킹 데이터가 아직 없음)</span>}
-      {res.rows.map((r, i) => (
-        <span key={i} className={String(r.expNo ?? '') === exp ? 'ok' : ''}>
-          {String(r.expNo ?? '') === exp ? '✓ ' : '· '}수출번호 {String(r.expNo ?? '-')} · 패킹리스트 {String(r.packingListRegisteredYn ?? '-')} · 승인 {String(r.finalApprovalYn ?? '-')} · {String(r.packingRequest ?? '')}
-        </span>
-      ))}
-      {!!res.rows.length && exp && !res.rows.some((r) => String(r.expNo ?? '') === exp) && <span className="warn">우리 수출번호와 같은 줄이 없어요 — 주문 리스트의 수출번호를 확인해 주세요</span>}
-      <button className="link small" onClick={() => setRes(null)}>
-        닫기
+    <span className="pk-one small">
+      <button className="link small" disabled={busy || !ok6 || !o.orderDate} onClick={() => void run()} title="이 주문의 매장코드 + 주문일자로 회사 API 를 불러서 바로 저장 (관리자만)">
+        {busy ? '불러오는 중…' : !ok6 ? '매장코드가 6자리가 아니에요' : '↻ 이 주문 불러오기'}
       </button>
-    </div>
+      {msg && <span className={msg.startsWith('✓') ? 'ok' : 'warn'}>{msg}</span>}
+    </span>
   );
 }

@@ -48,7 +48,7 @@ export function statusOf(rows, o, today = todayIso()) {
 }
 
 /** 진행중 ERP 등록 주문들의 패킹 상태를 API 로 확인해서 바뀐 칸만 저장 */
-export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 270000, onProgress } = {}) {
+export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 480000, onProgress } = {}) {
   const t0 = Date.now();
   const sec = (await db.doc('secrets/sku').get()).data() ?? {};
   const cfg = await exCfg(db, sec);
@@ -67,10 +67,15 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
       groups.set(k, [...(groups.get(k) ?? []), { ref: d.ref, o }]);
     }
   }
+  // 오래전에 확인한 매장 · 날짜부터 (시간이 모자라 중간에 멈춰도 다음 번엔 못 한 것부터 — 늘 같은 데서 끊기지 않게)
+  const cursorRef = db.doc('apiImports/_packCursor');
+  const cursor = (await cursorRef.get()).data()?.checked ?? {};
+  const ordered = [...groups.entries()].sort((a, b) => String(cursor[a[0]] ?? '').localeCompare(String(cursor[b[0]] ?? '')));
+  const checkedNow = {};
   let i = 0;
   const progress = (current) => onProgress?.({ running: true, done: i, total: groups.size, current, called: result.called, updated: result.updated, matched: result.matched, noRow: result.noRow, changes: result.changes.slice(-5), startedAt: new Date(t0).toISOString() });
   progress('');
-  for (const [k, list] of groups) {
+  for (const [k, list] of ordered) {
     i++;
     if (Date.now() - t0 > budgetMs) {
       result.stopped = '시간이 다 돼서 다음 번에 이어서 해요';
@@ -84,6 +89,7 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
     try {
       const body = await call(API_URL, cfg, { STORE_ID: storeId, ORDER_DATE: date.replace(/-/g, '.') }, fetchImpl, wait, last);
       result.called++;
+      checkedNow[k] = new Date().toISOString();
       if (body && body.success === false) {
         result.noRow += list.length; // 데이터 없음
         continue;
@@ -119,6 +125,9 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
       result.changes.push(`${o.name ?? ''} (${storeId} ${date.slice(5).replace('-', '.')})${changed.packListDone ? ' · 패킹리스트 등록' : ''}${changed.finalApproved ? ' · 팔렛트 작업 완료' : ''}`);
     }
   }
+  // 확인한 때 기록 (지금 대상인 것만 남김 — 끝난 주문 것은 버림)
+  const nextCursor = Object.fromEntries([...groups.keys()].map((k) => [k, checkedNow[k] ?? cursor[k] ?? '']).filter(([, v]) => v));
+  await cursorRef.set({ checked: nextCursor, at: new Date().toISOString() }).catch(() => {});
   result.errors = result.errors.slice(0, 10);
   result.changes = result.changes.slice(-20);
   result.groups = groups.size;
@@ -126,13 +135,29 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
   return result;
 }
 
-/** 관리자 확인용: 매장 + 주문일자로 API 를 한 번 불러 받은 그대로 (아무것도 저장 안 함) */
-export async function inspectPack(db, storeId, orderDate, { fetchImpl = fetch } = {}) {
-  if (!/^\d{6}$/.test(String(storeId ?? ''))) throw new Error('매장코드가 6자리 숫자가 아니에요');
-  if (!/^\d{4}-\d{2}-\d{2}/.test(String(orderDate ?? ''))) throw new Error('주문일자가 없어요');
+/** 주문 하나만 지금 불러와서 저장 (관리부 패킹 상세의 '↻ 이 주문 불러오기')
+ *  수출번호가 같은 줄 → 없으면 (응답이 한 줄뿐이면) 그 줄 · 수출번호가 없는 주문은 그 매장 · 날짜 전체 */
+export async function syncPackOne(db, colOf, team, orderId, { fetchImpl = fetch } = {}) {
+  const ref = db.doc(`${colOf(team, 'orders')}/${orderId}`);
+  const o = (await ref.get()).data();
+  if (!o) throw new Error('주문을 찾지 못했어요');
+  const storeId = String(o.storeCode ?? '').trim();
+  if (!/^\d{6}$/.test(storeId)) throw new Error('매장코드가 6자리 숫자가 아니에요');
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(o.orderDate ?? ''))) throw new Error('주문일자가 없어요');
   const sec = (await db.doc('secrets/sku').get()).data() ?? {};
   const cfg = await exCfg(db, sec);
-  const params = { STORE_ID: storeId, ORDER_DATE: String(orderDate).slice(0, 10).replace(/-/g, '.') };
-  const body = await call(API_URL, cfg, params, fetchImpl, sleep, { at: 0 });
-  return { params, body };
+  const body = await call(API_URL, cfg, { STORE_ID: storeId, ORDER_DATE: String(o.orderDate).slice(0, 10).replace(/-/g, '.') }, fetchImpl, sleep, { at: 0 });
+  const rows = body?.success === false ? [] : Array.isArray(body?.data) ? body.data : [];
+  const exp = String(o.expNo ?? '');
+  let mine = exp ? rows.filter((r) => String(r.expNo ?? '') === exp) : rows;
+  let how = exp ? '수출번호로 찾음' : '매장 · 날짜 전체';
+  if (!mine.length && exp && rows.length === 1) {
+    mine = rows;
+    how = '수출번호는 다르지만 그 매장 · 날짜에 한 줄뿐이라 그 줄로';
+  }
+  if (!mine.length) return { found: false, rows: rows.length, msg: rows.length ? `응답 ${rows.length}줄 중 수출번호 ${exp} 줄이 없어요` : '회사 API 에 이 매장 · 날짜 관리부 데이터가 아직 없어요' };
+  const next = statusOf(mine, o);
+  const changed = Object.fromEntries(Object.entries(next).filter(([key, v]) => o[key] !== v));
+  if (Object.keys(changed).length) await ref.update({ ...changed, packSyncedAt: new Date().toISOString() });
+  return { found: true, how, changed: Object.keys(changed).length, row: mine[0] };
 }

@@ -927,21 +927,24 @@ export const pushRequestT3 = reqTrigger('t3_requests', '3');
 // 관리부 패킹 상태 (getExportPackingData): 패킹리스트 등록 · 최종승인 · 포장 방식 → 주문 칸에 저장
 // 평일 9~19시 20분마다 (5 · 25 · 45분 — 금액 갱신 0 · 30분과 안 겹치게) + 토요일(팔렛트 작업) 9~15시 매시 5분 · 관리자 버튼으로 바로
 // ------------------------------------------------------------------
-import { syncPackStatus, inspectPack } from './packStatus.js';
-export const inspectPackApi = onCall({ region: REGION }, async (req) => {
+import { syncPackStatus, syncPackOne } from './packStatus.js';
+// 주문 하나만 지금 불러오기 (관리자)
+export const syncPackOrder = onCall({ region: REGION }, async (req) => {
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  const team = String(req.data?.team ?? '');
+  if (!TEAMS.includes(team)) throw new HttpsError('invalid-argument', '조가 없어요');
   try {
-    return await inspectPack(db, String(req.data?.storeId ?? '').trim(), String(req.data?.orderDate ?? ''));
+    return await syncPackOne(db, colOf, team, String(req.data?.orderId ?? ''));
   } catch (e) {
     throw new HttpsError('internal', e.message);
   }
 });
 async function runPackSync() {
-  // 한 번에 하나만: 이미 돌고 있으면 (6분 안에 시작한 게 있으면) 안 돌림 — 버튼 · 자동이 겹치면 API 를 두 배로 부르고 진행 표시가 섞임
+  // 한 번에 하나만: 이미 돌고 있으면 (10분 안에 시작한 게 있으면) 안 돌림 — 버튼 · 자동이 겹치면 API 를 두 배로 부르고 진행 표시가 섞임
   const lock = db.doc('apiImports/_packLock');
   const got = await db.runTransaction(async (tx) => {
     const cur = (await tx.get(lock)).data();
-    if (cur?.startedAt && Date.now() - Date.parse(cur.startedAt) < 6 * 60000) return false;
+    if (cur?.startedAt && Date.now() - Date.parse(cur.startedAt) < 10 * 60000) return false;
     tx.set(lock, { startedAt: new Date().toISOString() });
     return true;
   });
@@ -970,13 +973,13 @@ async function runPackSyncLocked() {
   logger.info('pack sync', r);
   return r;
 }
-export const syncPackStatusJob = onSchedule({ schedule: '5,25,45 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+export const syncPackStatusJob = onSchedule({ schedule: '5,25,45 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
   await runPackSync().catch((e) => logger.warn('pack sync', e.message));
 });
-export const syncPackStatusSat = onSchedule({ schedule: '5 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+export const syncPackStatusSat = onSchedule({ schedule: '5 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
   await runPackSync().catch((e) => logger.warn('pack sync', e.message));
 });
-export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 300 }, async (req) => {
+export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 540 }, async (req) => {
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
   try {
     return await runPackSync();
