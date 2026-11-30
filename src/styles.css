@@ -9871,3 +9871,10 @@ html.pz-open .mcal-btn, html.pz-open .mcal-pop { display: none; }
 /* 게시판 왼쪽 앞 · 동상 오른쪽 뒤 */
 .pz-field > .pz-statue { transform: translate(-22%, -88%); }
 .pz-field > .pz-board { transform: translate(-88%, -26%); }
+/* 광장 (노트북 · 넓은 화면): 집은 조금 작게 · 가운데 동상 · 게시판은 크게 */
+@media (min-aspect-ratio: 4/5) {
+  .pz-house { width: clamp(92px, 15.5vmin, 176px); }
+  .pz-house.big { width: clamp(104px, 17.5vmin, 198px); }
+  .pz-field > .pz-statue { width: clamp(90px, 13vmin, 165px); }
+  .pz-field > .pz-board { width: clamp(132px, 17.5vmin, 220px); }
+}

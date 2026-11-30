@@ -130,7 +130,7 @@ function Ground({ w, h, tall, short }: { w: number; h: number; tall: boolean; sh
   const cy = (h * g.y0) / 100;
   const rx = (w * g.rx) / 100;
   const ry = (h * g.ry) / 100;
-  const plazaR = Math.min(w, h) * 0.12;
+  const plazaR = Math.min(w, h) * (tall ? 0.12 : 0.155); // 넓은 화면: 동상 · 게시판을 키워서 흙 광장도 같이
   // 꾸미기: 길 · 광장 · 물류센터 · 위 줄을 피해서
   const deco = useMemo(() => {
     const rand = rng(Math.round(w) * 7 + Math.round(h));
