@@ -16,7 +16,7 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(d.title || 'Dashboard', {
       body: d.body || '',
       icon: 'icon-192.png',
-      badge: 'icon-192.png',
+      badge: 'badge-96.png', // 안드로이드 알림바: 흰 실루엣만 보여서 투명 배경 해파리 모양 (꽉 찬 아이콘이면 흰 네모)
       tag: d.tag || undefined,
       data: { link: d.link || './#/home' },
     }),
