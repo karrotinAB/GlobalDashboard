@@ -559,7 +559,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                           <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? '✓ 패킹리스트 등록' : '✗ 패킹리스트 아직'}</span>
                           {o.packListDone && (
                             <span className="pk-fin" title={o.packDoneOn ? '관리자가 고친 날' : '자동 (N→Y 를 본 날 · 11.30 에 이미 등록돼 있던 건 11.28)'}>
-                              완료{' '}
+                              실제 완료{' '}
                               {isAdmin ? (
                                 <span className="pk-fin-edit" title="눌러서 실제 완료일 고치기 (관리자)">
                                   <DateCell value={finOf(o)} onSave={(v) => void save(o, { packDoneOn: v || null })} />
@@ -632,8 +632,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                 </>
               )}
               {isAdmin && sel.os.some((o) => o.packListDone) && (
-                <label title="관리자: 실제로 패킹이 끝난 날 (보드 '✓ 패킹 완료' · 간트 줄 끝)">
-                  실제 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.filter((o) => o.packListDone).forEach((o) => void save(o, { packDoneOn: v }))} />
+                <label title="관리자: 패킹이 진짜 끝난 날 (패킹리스트 등록일) — 보드 '✓ 패킹 완료' · 간트 줄 끝 · 틀렸을 때만 고쳐요">
+                  패킹 실제 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.filter((o) => o.packListDone).forEach((o) => void save(o, { packDoneOn: v }))} />
                 </label>
               )}
             </div>
