@@ -10148,3 +10148,6 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-fin { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #2f6b47; }
 .ord-gutter .more-btn { opacity: .35; }
 .ord-gutter-item.hot .more-btn, .ord-gutter .more-btn:hover, .ord-gutter .more-btn.open { opacity: 1; }
+.pk-fin-edit { display: inline-flex; align-items: center; gap: 2px; border: 1px dashed #9cc7ad; border-radius: 6px; padding: 0 4px; background: #f3faf5; cursor: pointer; }
+.pk-fin-edit .cell-view { padding: 0 2px; min-height: 0; line-height: 20px; }
+.pk-fin-edit i { font-style: normal; font-size: 11px; opacity: .7; }

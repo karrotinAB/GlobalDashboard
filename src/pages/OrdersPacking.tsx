@@ -168,7 +168,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const [shipPick, setShipPick] = useState<string | null>(null); // 누른 날짜의 ★ 목록
 
   // 고치기: 관리자는 모두 · 조원은 자기 조 주문만 / 팀장님 · 이사님 · 무역사무 · IT 검토용은 보기만
-  const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null);
+  const isAdmin = !access.auditor && (access.role === 'admin' || access.realRole === 'admin' || access.role === null); // '일반 유저로 보기' 중이어도 관리자면
   const canEdit = (o: T) => !access.auditor && (access.role === 'admin' || access.role === null || (access.role === 'member' && o.team === access.team));
   const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null }) => {
     const next = { ...o } as T;
@@ -554,7 +554,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                           {o.packListDone && (
                             <span className="pk-fin" title={o.packDoneOn ? '관리자가 고친 날' : '자동 (N→Y 를 본 날 · 11.30 에 이미 등록돼 있던 건 11.28)'}>
                               완료{' '}
-                              {isAdmin ? <DateCell value={finOf(o)} onSave={(v) => void save(o, { packDoneOn: v || null })} /> : dot(finOf(o) ?? '') || '-'}
+                              {isAdmin ? (
+                                <span className="pk-fin-edit" title="눌러서 실제 완료일 고치기 (관리자)">
+                                  <DateCell value={finOf(o)} onSave={(v) => void save(o, { packDoneOn: v || null })} />
+                                  <i aria-hidden="true">✎</i>
+                                </span>
+                              ) : (
+                                dot(finOf(o) ?? '') || '-'
+                              )}
                               {o.packDoneOn && <i className="muted"> (고침)</i>}
                             </span>
                           )}
