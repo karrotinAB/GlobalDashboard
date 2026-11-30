@@ -453,14 +453,28 @@ export default function Plaza() {
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
   // 가운데 게시판 → 공지사항 · 투표 · 게임 (주간 할일 · 알림에서 '#/plaza?board=notice&id=…' 로 바로 열림)
   const [boardOpen, setBoardOpen] = useState(() => /[?&](board|game)=/.test(window.location.hash));
-  const [boardGo] = useState(() => {
+  const readGo = () => {
     const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
     if (q.get('game')) return { tab: 'game' as const, id: q.get('game') }; // 공유받은 게임 결과
     const b = q.get('board');
     return b === 'notice' || b === 'vote' || b === 'game' ? { tab: b as 'notice' | 'vote' | 'game', id: q.get('id') } : null;
-  });
+  };
+  const [boardGo, setBoardGo] = useState(readGo);
+  const [boardKey, setBoardKey] = useState(0);
   useEffect(() => {
     if (/[?&](board|game)=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
+    // 광장에 있는 채로 공지의 '바로 가기' 등으로 '#/plaza?board=…' 가 오면 그 탭으로 다시 열기
+    const on = () => {
+      const g = readGo();
+      if (!g) return;
+      setBoardGo(g);
+      setBoardKey((k) => k + 1);
+      setBoardOpen(true);
+      history.replaceState(null, '', '#/plaza');
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const acc = useAccess();
   const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
@@ -545,7 +559,7 @@ export default function Plaza() {
         )}
       </div>
 
-      {boardOpen && <BoardModal go={boardGo} onClose={() => setBoardOpen(false)} />}
+      {boardOpen && <BoardModal key={boardKey} go={boardGo} onClose={() => setBoardOpen(false)} />}
       {statueOpen && (
         <StatueModal
           onClose={() => setStatueOpen(false)}

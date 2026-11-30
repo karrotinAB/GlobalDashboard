@@ -17,6 +17,7 @@ export interface Notice {
   readBy?: Record<string, string>; // 이메일 → 확인한 때 (ISO)
   audience?: Audience; // 볼 사람 (없으면 전체)
   files?: { name: string; url: string; path?: string }[]; // 사진 · 파일
+  link?: string; // 연결한 기능 · 페이지 (lib/features 의 key) — 관리자만 고름 · 보는 사람마다 자기 화면 위치로
   due?: string; // 이 날(YYYY-MM-DD)까지 꼭 확인 — 주간 할일 마감 · 지나면 빨갛게 (없으면 기한 없음)
 }
 

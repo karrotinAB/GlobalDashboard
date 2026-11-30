@@ -10063,3 +10063,17 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .nt-pv.on { background: #eef3ff; border-color: #8eb6e8; color: #2f5f9e; font-weight: 700; }
 .nt-pv-note { margin: 6px 0 4px; padding: 5px 10px; border-radius: 8px; background: #eef3ff; color: #2f5f9e; }
 .nt-todo-h .nt-pv + .link { margin-left: 0; }
+/* 공지 › 기능 연결 */
+.ft-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; padding: 9px 12px; border-radius: 10px; background: #eef6f0; border: 1px solid #bfdcc8; }
+.ft-link.none { background: #f6f2ef; border-color: var(--line); }
+.ft-path { flex: 1; min-width: 0; font-weight: 700; color: #2f6b47; }
+.ft-sep { font-style: normal; margin: 0 6px; opacity: .55; }
+.ft-pick { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 10px; background: #f3f8f4; }
+.ft-pick label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ft-pick select { font: inherit; max-width: 100%; }
+.ft-where { display: flex; flex-direction: column; gap: 2px; padding-left: 2px; }
+.ft-where b { display: inline-block; min-width: 96px; }
+.ft-body-line { margin-top: -4px; padding: 5px 10px; border-radius: 8px; background: #eef6f0; color: #2f6b47; }
+.ft-flash { animation: ft-flash 2.4s ease-out; }
+@keyframes ft-flash { 0%, 30% { box-shadow: 0 0 0 4px rgba(63, 125, 90, .45); } 100% { box-shadow: 0 0 0 0 rgba(63, 125, 90, 0); } }
+.nt-view-body .ft-link { white-space: normal; margin-top: 14px; }

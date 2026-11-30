@@ -13,6 +13,75 @@ import { Media, PollView } from './Polls';
 import { FileBox } from './RequestParts';
 import { uploadBoardFile } from '../lib/polls';
 import type { RequestFile } from '../types';
+import { destFor, featureOf, FEATURES, goFeature, pathText, sideOf, type Side } from '../lib/features';
+
+const SIDE_LABEL: Record<Side, string> = { team: '조원', trade: '무역사무', leader: '팀장님 · 이사님' };
+/** 공지에 연결한 기능: 보는 사람 화면 기준 '어디 > 어디' + 바로 가기 */
+function FeatureLink({ link, onGo }: { link?: string; onGo?: () => void }) {
+  const access = useAccess();
+  const f = featureOf(link);
+  if (!f) return null;
+  const side = sideOf(access.role);
+  const d = destFor(f, side);
+  if (!d)
+    return (
+      <div className="ft-link none small">
+        📍 <b>{f.label}</b> — {SIDE_LABEL[side]} 화면에는 없는 기능이에요
+      </div>
+    );
+  return (
+    <div className="ft-link">
+      <span className="ft-path">
+        📍 {d.path.map((x, i) => (
+          <span key={i}>
+            {i > 0 && <i className="ft-sep">›</i>}
+            {x}
+          </span>
+        ))}
+      </span>
+      <button className="primary small" onClick={() => (onGo?.(), goFeature(d))}>
+        바로 가기 ›
+      </button>
+    </div>
+  );
+}
+/** 관리자: 공지에 기능 연결하기 (역할마다 어디인지 미리 보여 줌) */
+function FeaturePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const f = featureOf(value);
+  const groups = [...new Set(FEATURES.map((x) => x.group))];
+  return (
+    <div className="ft-pick small">
+      <label>
+        <span className="aud-h">🔗 기능 연결</span>
+        <select value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">연결 안 함</option>
+          {groups.map((g) => (
+            <optgroup key={g} label={g}>
+              {FEATURES.filter((x) => x.group === g).map((x) => (
+                <option key={x.key} value={x.key}>
+                  {x.label}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <span className="tag gray small">관리자만</span>
+      </label>
+      {f && (
+        <div className="ft-where">
+          {(['team', 'trade', 'leader'] as Side[]).map((s) => {
+            const d = destFor(f, s);
+            return (
+              <span key={s} className={d ? '' : 'muted'}>
+                <b>{SIDE_LABEL[s]}</b> {d ? pathText(d) : '— 이 화면에는 없어요'}
+              </span>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -31,7 +100,7 @@ export function DueTag({ n, read }: { n: Notice; read: boolean }) {
 }
 
 /** 공지 하나 열기: 제목 · 글쓴이 · 내용 · 확인했어요 */
-export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
+export function NoticeView({ n, onBack, onGo }: { n: Notice; onBack?: () => void; onGo?: () => void }) {
   const access = useAccess();
   const nameOf = useNameOf();
   const read = isRead(n, access.email);
@@ -48,7 +117,10 @@ export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
       <div className="nt-view-meta muted small">
         {nameOf(n.authorEmail, n.authorName)} · {when(n.createdAt)} · 👥 {audienceLabel(n.audience)} <DueTag n={n} read={read} />
       </div>
-      <div className="nt-view-body">{n.body}</div>
+      <div className="nt-view-body">
+        {n.body}
+        <FeatureLink link={n.link} onGo={onGo} />
+      </div>
       <Media files={n.files} />
       <div className="nt-view-foot">
         {read ? (
@@ -131,6 +203,10 @@ function NoticeForm({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [id] = useState(() => uid());
   const [files, setFiles] = useState<RequestFile[]>([]);
+  const [link, setLink] = useState('');
+  const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null);
+  const linkF = featureOf(link);
+  const linkD = linkF ? destFor(linkF, 'team') ?? destFor(linkF, 'trade') ?? destFor(linkF, 'leader') : null;
   const submit = async () => {
     if (!title.trim() || busy) return;
     setBusy(true);
@@ -138,6 +214,7 @@ function NoticeForm({ onDone }: { onDone: () => void }) {
       await saveNotice({
         id,
         ...(files.length ? { files } : {}),
+        ...(link ? { link } : {}),
         title: title.trim(),
         body: body.trim(),
         authorEmail: access.email || undefined,
@@ -158,10 +235,16 @@ function NoticeForm({ onDone }: { onDone: () => void }) {
     <div className="nt-form">
       <input autoFocus placeholder="제목" value={title} onChange={(e) => setTitle(e.target.value)} />
       <textarea rows={6} placeholder="내용" value={body} onChange={(e) => setBody(e.target.value)} />
+      {linkD && (
+        <div className="ft-body-line small">
+          본문 끝에 이렇게 붙어요 → 📍 {pathText(linkD)} <span className="muted">(보는 사람마다 자기 화면 위치로 바뀌어요)</span>
+        </div>
+      )}
       <div className="nt-files">
         <span className="muted small">📎 사진 · 파일 — 끌어다 놓거나 Ctrl+V 로 붙여 넣어도 돼요</span>
         <FileBox reqId={id} files={files} onChange={setFiles} uploader={(f) => uploadBoardFile('notices', id, f)} />
       </div>
+      {isAdmin && <FeaturePicker value={link} onChange={setLink} />}
       <AudiencePicker value={aud} onChange={setAud} />
       <label className="nt-due-pick small">
         <span>이 날까지 꼭 확인</span>
@@ -367,7 +450,7 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
       )}
       {cur && (
         <Modal title="📢 공지사항" onClose={() => setOpen(null)} headExtra={<a className="link small" href={`#/plaza?board=notice&id=${cur.id}`}>광장 게시판에서 보기 ›</a>}>
-          <NoticeView n={cur} />
+          <NoticeView n={cur} onGo={() => setOpen(null)} />
         </Modal>
       )}
     </section>
