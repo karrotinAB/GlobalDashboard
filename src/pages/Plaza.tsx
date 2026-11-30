@@ -90,6 +90,7 @@ function lightOf(r: Attendance | undefined, nowMin: number, todayIso = ''): { on
   const txt = `${r.status} ${r.period ?? ''}`;
   if (r.status.includes('퇴근')) return { on: false, sign: '퇴근', icon: '🌙', msg: '오늘 영업 끝났습니다 🌙' };
   if (/출장/.test(txt)) return { on: false, sign: '출장', icon: '✈️', msg: '집에만 없을 뿐.. 여전히 일하는 중 💼' };
+  if (/훈련/.test(txt)) return { on: false, sign: '훈련', icon: '🪖', msg: `나라 지키러 갔습니다 🪖 ${backDay(r.period, todayIso)} 돌아옴` };
   // 대체시차 · 반차 · 외출: 그 시간 안이면 꺼짐
   const tm = r.period?.match(/(\d{1,2}):(\d{2})\s*[~\-–]\s*(\d{1,2}):(\d{2})/);
   if (tm && /시차|반차|외출/.test(txt)) {

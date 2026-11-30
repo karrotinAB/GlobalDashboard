@@ -87,7 +87,7 @@ export function dayDetails(recs: MemAttendance[], names: string[], now = new Dat
     if (prev && prev.minutes >= min) continue;
     const a = adjustLeave(r);
     const txt = `${r.status} ${r.period ?? ''}`;
-    const label = /출장/.test(txt) ? '출장' : /반차/.test(txt) ? '반차' : /시차/.test(txt) ? '시차' : /외출/.test(txt) ? '외출' : /연차|휴가|병가|경조/.test(txt) ? '휴가' : !min && r.status !== '근무' && !/퇴근/.test(r.status) ? r.status : undefined;
+    const label = /출장/.test(txt) ? '출장' : /훈련/.test(txt) ? '훈련' : /반차/.test(txt) ? '반차' : /시차/.test(txt) ? '시차' : /외출/.test(txt) ? '외출' : /연차|휴가|병가|경조/.test(txt) ? '휴가' : !min && r.status !== '근무' && !/퇴근/.test(r.status) ? r.status : undefined;
     out.set(r.date, { date: r.date, minutes: min, start: min ? a.start : undefined, end: min ? (r.date === today && !/퇴근/.test(r.status) ? undefined : a.end) : undefined, label });
   }
   return out;
