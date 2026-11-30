@@ -10,7 +10,7 @@ import PeoplePicker, { type PersonOpt } from '../components/PeoplePicker';
 import { FileBox, ImageZoom, isImageFile } from '../components/RequestParts';
 import { memoHtml } from '../lib/richtext';
 import type { RequestFile } from '../types';
-import { downloadFile, isUnseenLeader, needsCheck, uploadReportFile, CHECK_LABEL, deleteReport, isLeaderRole, isUnseen, markSeen, saveReport, seenBefore, useReports, type CheckRole, type Report, type ReportReply, REACTIONS } from '../lib/reports';
+import { downloadFile, isUnseenLeader, needsCheck, uploadReportFile, CHECK_LABEL, deleteReport, isLeaderRole, isUnseen, markSeen, saveReport, seenBefore, useReports, lastActivity, markReportRead, readersOf, type CheckRole, type Report, type ReportReply, REACTIONS } from '../lib/reports';
 
 const when = (iso?: string) => {
   if (!iso) return '';
@@ -349,6 +349,12 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
   const [prevSeen] = useState(() => seenBefore(r.id));
   const me = (access.email ?? '').toLowerCase();
   const [zoom, setZoom] = useState<RequestFile | null>(null);
+  // 열어 보면 '읽음' (열어 둔 채 새 답글이 오면 그것도 읽음)
+  const last = lastActivity(r);
+  useEffect(() => {
+    if (!access.auditor) void markReportRead(r, access.email).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r.id, last, access.email]);
   if (editing)
     return (
       <ReportForm
@@ -403,6 +409,8 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
             {/* 내 답글에 새로 달린 대댓글 */}
             {x.parentId && parentMine(x) && x.at > prevSeen && (x.email ?? '').toLowerCase() !== me && <span className="rp-new-dot" title="내 답글에 새 답글" />}
             <span className="muted small">{when(x.at)}</span>
+            {/* 내 답글: 누가 읽었는지 */}
+            {!!me && (x.email ?? '').toLowerCase() === me && <ReadersChip list={readersOf(r, x.at, x.email)} nameOf={nameOf} />}
             {/* 이모지 반응: 누구나 (다시 누르면 취소) · 올려 보면 누가 눌렀는지 */}
             <Reactions
               x={x}
@@ -476,6 +484,8 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
             ↳ 답글쓰기
           </button>
           {r.updatedAt && <span className="muted small">고침 {when(r.updatedAt)}</span>}
+          {/* 내 글: 누가 읽었는지 */}
+          {!!me && (r.authorEmail ?? '').toLowerCase() === me && <ReadersChip list={readersOf(r, r.createdAt, r.authorEmail)} nameOf={nameOf} big />}
           {/* 고치기 · 지우기는 맨 오른쪽 */}
           <span className="rp-actions-right">
             {canEdit && (
@@ -540,6 +550,31 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
 
       </div>
     </div>
+  );
+}
+
+/** 👀 읽음 N명 — 누르면 누가 언제 읽었는지 */
+function ReadersChip({ list, nameOf, big }: { list: [string, string][]; nameOf: (email?: string, fallback?: string) => string; big?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="rp-read">
+      <button className={`rp-read-btn ${big ? 'big' : ''} ${list.length ? '' : 'none'}`} onClick={() => setOpen((v) => !v)} title={list.map(([e]) => nameOf(e)).join(', ') || '아직 아무도 안 읽었어요'}>
+        👀 {big ? `읽음 ${list.length}명` : list.length}
+      </button>
+      {open && (
+        <span className="rp-read-pop" onMouseLeave={() => setOpen(false)}>
+          {list.length ? (
+            list.map(([e, t]) => (
+              <span key={e}>
+                <b>{nameOf(e)}</b> <span className="muted">{when(t)}</span>
+              </span>
+            ))
+          ) : (
+            <span className="muted">아직 아무도 안 읽었어요</span>
+          )}
+        </span>
+      )}
+    </span>
   );
 }
 

@@ -10049,3 +10049,9 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .gm-share-link { display: flex; gap: 6px; }
 .gm-share-link input { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
 .gm-shared-by { margin-left: auto; }
+/* 보고방 👀 읽음 */
+.rp-read { position: relative; display: inline-flex; }
+.rp-read-btn { border: 0; background: #f3ece8; border-radius: 999px; padding: 1px 8px; font: inherit; font-size: 11px; cursor: pointer; color: var(--ink); }
+.rp-read-btn.big { font-size: 12px; padding: 2px 10px; }
+.rp-read-btn.none { opacity: .55; }
+.rp-read-pop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; display: flex; flex-direction: column; gap: 3px; min-width: 150px; padding: 8px 10px; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 16px rgba(0,0,0,.12); font-size: 12px; white-space: nowrap; }

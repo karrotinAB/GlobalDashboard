@@ -553,7 +553,7 @@ export default function Plaza() {
             if (x.leader) {
               const full = contacts[x.leader.email]?.name || x.leader.name || x.leader.email.split('@')[0];
               const short = /^[가-힣]{3}$/.test(full) ? full.slice(1) : full;
-              return { key: x.key, label: `${short} ${x.leader.role === 'director' ? '이사님' : '팀장님'}`, names: [full, nameOf(x.email), x.leader.name ?? ''], leader: { email: x.leader.email, name: full, space: x.leader.space } };
+              return { key: x.key, label: short, names: [full, nameOf(x.email), x.leader.name ?? ''], leader: { email: x.leader.email, name: full, space: x.leader.space } };
             }
             const m = withProfile(x.m!, profiles);
             return { key: x.key, label: m.name, names: [memKey(m), m.name, nameOf(x.email)], src: characterSrc(charOf(m)) };

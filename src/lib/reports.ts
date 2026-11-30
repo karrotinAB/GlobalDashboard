@@ -1,7 +1,7 @@
 // 보고방: 각 조원이 쓰는 보고 → 그 조 · 팀장님 · 이사님이 봄. 팀장님·이사님은 확인 체크 + 답변
 //   reports/{id}: { team, title, body, authorEmail, authorName, createdAt, checks: { lead?, director? }, replies: [] }
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, FieldPath, onSnapshot, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -92,6 +92,7 @@ export interface Report {
   files?: RequestFile[]; // 사진 · 파일
   sharePeople?: string[]; // 공유: 같이 보게 추가한 다른 조 · 무역사무 사람 (이메일) — 그 사람에게 알림
   shareTeams?: string[]; // 공유받은 조 ('1'·'2'·'3'·'trade') — 그 조 보고방에도 보임
+  readBy?: Record<string, string>; // 읽음: 이메일 → 마지막으로 열어 본 때 (그때까지 올라온 글 · 답글은 읽은 것)
 }
 
 export const CHECK_LABEL: Record<CheckRole, string> = { lead: '팀장님', director: '이사님' };
@@ -173,6 +174,24 @@ export async function saveReport(r: Report) {
   const { id, ...rest } = clean;
   await setDoc(doc(db, 'reports', id), rest);
 }
+
+/** 이 보고에서 가장 최근 일 (글 · 고침 · 답글) */
+export const lastActivity = (r: Report) => [r.createdAt, r.updatedAt ?? '', ...(r.replies ?? []).map((x) => x.at)].sort().pop() ?? r.createdAt;
+/** 열어 봤어요: readBy 의 내 칸만 고침 (이미 최근 것까지 읽었으면 안 씀) */
+export async function markReportRead(r: Report, email?: string) {
+  const me = (email ?? '').toLowerCase();
+  if (!me) return;
+  const last = lastActivity(r);
+  if ((r.readBy?.[me] ?? '') >= last) return;
+  const at = new Date().toISOString() > last ? new Date().toISOString() : last;
+  if (DATA_MODE === 'local') return writeLocal(readLocal().map((x) => (x.id === r.id ? { ...x, readBy: { ...(x.readBy ?? {}), [me]: at } } : x)));
+  await updateDoc(doc(db, 'reports', r.id), new FieldPath('readBy', me), at);
+}
+/** 이 글(at 에 올라온)을 읽은 사람: 그 뒤에 열어 본 사람 (쓴 사람 빼고) */
+export const readersOf = (r: Report, at: string, authorEmail?: string) =>
+  Object.entries(r.readBy ?? {})
+    .filter(([e, t]) => t >= at && e !== (authorEmail ?? '').toLowerCase())
+    .sort((a, b) => a[1].localeCompare(b[1]));
 
 export async function deleteReport(id: string) {
   if (DATA_MODE === 'local') return writeLocal(readLocal().filter((x) => x.id !== id));

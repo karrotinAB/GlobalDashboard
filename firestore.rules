@@ -82,17 +82,17 @@ service cloud.firestore {
         || (isTrade() && resource.data.team == 'trade' && request.resource.data.team == 'trade')
         // 공유받은 조: 댓글 · 반응만 (replies 칸만)
         || (((isTeam() && myTeam() in resource.data.get('shareTeams', [])) || (isTrade() && 'trade' in resource.data.get('shareTeams', [])))
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies']));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replies', 'readBy']));
       allow delete: if isAdmin() || ((isTeam() || isTrade()) && resource.data.get('authorEmail', '') == myEmail());
     }
 
-    // 광장 게시판 공지: 모두 읽고 씀 (볼 사람은 사이트에서 거름) · 고치기 · 지우기는 쓴 사람 · 관리자 · 다른 사람은 '확인했어요'(readBy 의 자기 칸)만
     // 광장 게임 결과 공유 (누구나 만듦 · 만든 사람 · 관리자만 지움)
     match /gameShares/{id} {
       allow read: if isAny();
       allow create: if isAny() && request.resource.data.authorEmail == myEmail();
       allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
     }
+    // 광장 게시판 공지: 모두 읽고 씀 (볼 사람은 사이트에서 거름) · 고치기 · 지우기는 쓴 사람 · 관리자 · 다른 사람은 '확인했어요'(readBy 의 자기 칸)만
     match /notices/{id} {
       allow read: if isAny();
       allow create: if isAny() && request.resource.data.authorEmail == myEmail();

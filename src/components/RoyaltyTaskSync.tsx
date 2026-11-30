@@ -1,4 +1,5 @@
-// 로열티 업체: 매달 첫 주(1~7일)에 주간 할일 'N월 로열티 받기' 를 한 번 만듦 (N = 지난달 — 지난달 판매분 로열티)
+// 로열티 업체: 매달 1일이 낀 주의 월요일부터 (~7일까지) 주간 할일 'N월 로열티 받기' 를 한 번 만듦 (N = 1일 기준 지난달 — 지난달 판매분 로열티)
+//   예: 12/1 이 화요일이면 11/30(월) 주간 할일에 '11월 로열티 받기' 가 들어감 · 마감 12/7
 //   조 대시보드에서만 (팀장님 · 이사님 개인 공간 · IT팀 · 무역사무는 안 만듦) · 한 번 만든 건 지워도 다시 안 만듦 (config 'royaltyTasks')
 //   로열티 시작한 달(royaltyFrom) 전 달 것은 안 만듦 · 구분 '그외' 업체는 안 만듦
 import { useEffect, useRef } from 'react';
@@ -16,10 +17,21 @@ export default function RoyaltyTaskSync() {
   useEffect(() => {
     if (!on || loading) return;
     const t = today(); // YYYY-MM-DD
-    if (Number(t.slice(8, 10)) > 7) return; // 첫 주 (1~7일)에만
-    const y = Number(t.slice(0, 4));
-    const m = Number(t.slice(5, 7));
-    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; // 지난달
+    const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const now = new Date(`${t}T00:00:00`);
+    // 이번 달 1일 · 다음 달 1일 중 '그 1일이 낀 주 월요일 ~ 7일' 안에 오늘이 드는 것
+    const firsts = [new Date(now.getFullYear(), now.getMonth(), 1), new Date(now.getFullYear(), now.getMonth() + 1, 1)];
+    const hit = firsts
+      .map((f) => {
+        const mon = new Date(f);
+        mon.setDate(f.getDate() - ((f.getDay() + 6) % 7)); // 그 주 월요일
+        return { f, from: iso(mon), to: iso(new Date(f.getFullYear(), f.getMonth(), 7)) };
+      })
+      .find((w) => t >= w.from && t <= w.to);
+    if (!hit) return;
+    const y = hit.f.getFullYear();
+    const m = hit.f.getMonth() + 1;
+    const prev = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; // 1일 기준 지난달
     const label = `${Number(prev.slice(5))}월 로열티 받기`;
     const cfg = data.config.find((c) => c.id === 'royaltyTasks');
     const handled = new Set(cfg?.royaltyKeys ?? []);
@@ -39,9 +51,9 @@ export default function RoyaltyTaskSync() {
         title: label,
         assigneeIds: [],
         done: false,
-        dueDate: `${t.slice(0, 8)}07`, // 그 달 7일까지
+        dueDate: hit.to, // 그 달 7일까지
         order: ++order,
-        createdAt: t,
+        createdAt: hit.from, // 1일이 낀 주 월요일부터 주간 할일에 보임
       };
       save('tasks', task);
     }
