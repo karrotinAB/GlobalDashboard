@@ -9878,3 +9878,12 @@ html.pz-open .mcal-btn, html.pz-open .mcal-pop { display: none; }
   .pz-field > .pz-statue { width: clamp(90px, 13vmin, 165px); }
   .pz-field > .pz-board { width: clamp(132px, 17.5vmin, 220px); }
 }
+/* 광장: 게시판 · 동상 누르기 */
+.pz-field > .pz-statue { pointer-events: auto; cursor: pointer; }
+.pz-field > .pz-board { cursor: pointer; }
+.pz-field > .pz-statue:hover img:first-child, .pz-field > .pz-board:hover > img:first-child { filter: brightness(1.08) drop-shadow(0 0 6px rgba(255, 230, 150, 0.9)); }
+.pz-board-tabs { margin-bottom: 12px; }
+.pz-board-body { min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: #fffaf2; border: 1px dashed #e2cfa8; border-radius: 14px; padding: 20px; }
+.pz-soon { font-size: 18px; font-weight: 700; margin: 0 0 6px; }
+.pz-award { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 4px; }
+.pz-award img { width: 120px; filter: drop-shadow(0 4px 4px rgba(0,0,0,.2)); }

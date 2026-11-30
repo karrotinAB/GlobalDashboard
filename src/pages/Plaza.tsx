@@ -426,6 +426,8 @@ export default function Plaza() {
   const boxSize = (krw: number) => Math.round(34 + 52 * Math.sqrt(krw / maxKrw));
   const [truckOpen, setTruckOpen] = useState(false);
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
+  const [boardOpen, setBoardOpen] = useState(false); // 가운데 게시판 → 공지사항 · 투표 · 게임
+  const [statueOpen, setStatueOpen] = useState(false); // 동상 → 개근상
 
   // 광장은 화면 전체 (위 메뉴 · 탭 없이) — 스크롤 막기
   useEffect(() => {
@@ -505,15 +507,31 @@ export default function Plaza() {
         )}
       </div>
 
+      {boardOpen && <BoardModal onClose={() => setBoardOpen(false)} />}
+      {statueOpen && <StatueModal onClose={() => setStatueOpen(false)} />}
       <div className="pz-field" ref={fieldRef} style={{ '--box-k': boxK } as CSSProperties} onClick={() => setPickBox(null)}>
         {fieldSize && <Ground w={fieldSize.w} h={fieldSize.h} tall={tall} short={short} />}
         {/* 가운데: 게시판 */}
         {/* 게시판 뒤: 동상 */}
-        <span className="pz-statue">
+        <span
+          className="pz-statue"
+          role="button"
+          tabIndex={0}
+          title="🏆 개근상"
+          onClick={(e) => (e.stopPropagation(), setStatueOpen(true))}
+          onKeyDown={(e) => e.key === 'Enter' && setStatueOpen(true)}
+        >
           <img src="./plaza/statue.png" alt="" draggable={false} />
           <img className="pz-snowcap" src="./plaza/statue-snow.png" alt="" draggable={false} />
         </span>
-        <div className="pz-board" title="마을 게시판 · 투표 · 공지 (준비 중)">
+        <div
+          className="pz-board"
+          role="button"
+          tabIndex={0}
+          title="마을 게시판 · 공지사항 · 투표 · 게임"
+          onClick={(e) => (e.stopPropagation(), setBoardOpen(true))}
+          onKeyDown={(e) => e.key === 'Enter' && setBoardOpen(true)}
+        >
           <img src="./plaza/board.png" alt="" draggable={false} />
           <img className="pz-snowcap" src="./plaza/board-snow.png" alt="" draggable={false} />
           <div className="pz-board-paper">
@@ -1032,4 +1050,63 @@ function PlazaWeather({ mode, level }: { mode: 'rain' | 'snow'; level: 1 | 2 | 3
     };
   }, [mode, level]);
   return <canvas ref={ref} className={`pz-wx pz-wx-${mode}`} aria-hidden="true" />;
+}
+
+/** 가운데 게시판: 📢 공지사항 · 🗳 투표 · 🎮 게임 (탭만 · 내용은 준비 중) */
+function BoardModal({ onClose }: { onClose: () => void }) {
+  const TABS = [
+    { key: 'notice', label: '📢 공지사항', soon: '마을 공지가 여기에 올라와요.' },
+    { key: 'vote', label: '🗳 투표', soon: '점심 메뉴 · 회식 장소 같은 투표를 여기서 해요.' },
+    { key: 'game', label: '🎮 게임', soon: '잠깐 쉬어 가는 작은 게임이 들어올 거예요.' },
+  ] as const;
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() => {
+    try {
+      const t = localStorage.getItem('gd:pzBoardTab');
+      return t === 'vote' || t === 'game' ? t : 'notice';
+    } catch {
+      return 'notice';
+    }
+  });
+  const pick = (k: (typeof TABS)[number]['key']) => {
+    setTab(k);
+    try {
+      localStorage.setItem('gd:pzBoardTab', k);
+    } catch {
+      /* 무시 */
+    }
+  };
+  const cur = TABS.find((t) => t.key === tab) ?? TABS[0];
+  return (
+    <div onClick={(e) => e.stopPropagation()}>
+      <Modal title="📋 마을 게시판" onClose={onClose} wide>
+        <div className="seg pz-board-tabs">
+          {TABS.map((t) => (
+            <button key={t.key} className={tab === t.key ? 'on' : ''} onClick={() => pick(t.key)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="pz-board-body">
+          <p className="pz-soon">{cur.label}</p>
+          <p className="muted">{cur.soon}</p>
+          <p className="muted small">준비 중이에요</p>
+        </div>
+      </Modal>
+    </div>
+  );
+}
+
+/** 동상: 🏆 개근상 (내용은 준비 중) */
+function StatueModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div onClick={(e) => e.stopPropagation()}>
+      <Modal title="🏆 개근상" onClose={onClose}>
+        <div className="pz-award">
+          <img src="./plaza/statue.png" alt="" draggable={false} />
+          <p className="pz-soon">이달의 개근상</p>
+          <p className="muted small">준비 중이에요</p>
+        </div>
+      </Modal>
+    </div>
+  );
 }
