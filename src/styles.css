@@ -10134,3 +10134,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .gp-sec-h label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .gp-steps { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; padding-left: 22px; }
 .gp-steps label { cursor: pointer; }
+.pb-late { font-size: 10px; opacity: .8; }

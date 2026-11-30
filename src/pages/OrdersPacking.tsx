@@ -26,6 +26,8 @@ const addDays = (s: string, n: number) => {
 const dot = (s?: string) => (s ? s.replace(/-/g, '.') : '');
 /** 패킹완료일 (자유 글자) → YYYY-MM-DD */
 const packIso = (o: Order) => (o.packing ? parseDate(o.packing) : null);
+// 패킹리스트 등록일은 N → Y 로 바뀐 걸 본 날만 믿음 (API 를 처음 연결한 11.30 에 이미 Y 였던 것은 그날로 한꺼번에 찍혀서 빼고, 12.1 부터)
+const PACK_AT_FROM = '2026-12-01';
 const shipOf = (o: Order) => o.bundle?.shipDate || o.shipDate || '';
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (d: string) => new Date(`${d}T00:00:00`).getDay();
@@ -97,7 +99,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const approved = approvedKnown && os.every((x) => x.finalApproved);
       // 박스 포장(팔레트가 아님)만 있으면 토요일 팔렛트 작업 없음
       const box = os.every((x) => !!x.packingRequest && x.packingRequest !== '팔레트');
-      return { o, os, key, krw, done, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
+      // 실제로 패킹 끝난 날 (패킹리스트가 N → Y 로 바뀐 걸 본 날) — 처음 연결한 11.30 에 한꺼번에 찍힌 날짜는 안 믿음
+      const ats = os.map((x) => (x.packListAt && x.packListAt >= PACK_AT_FROM ? x.packListAt : ''));
+      const doneAt = done && ats.every(Boolean) ? ats.sort().at(-1) : undefined;
+      const lateBy = doneAt && doneAt > end ? Math.round((Date.parse(doneAt) - Date.parse(end)) / 86400000) : 0;
+      return { o, os, key, krw, done, doneAt, lateBy, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
   }, [orders, teamF, companies]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
@@ -105,8 +111,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     const m = new Map<string, Map<string, typeof bars>>();
     for (const b of bars) {
       if (b.box) continue; // 박스 포장은 팔렛트 작업 없음
-      const dow = new Date(`${b.end}T00:00:00`).getDay();
-      const sat = addDays(b.end, 6 - dow);
+      const fin = b.doneAt ?? b.end; // 실제로 끝난 날이 있으면 그 주 토요일
+      const dow = new Date(`${fin}T00:00:00`).getDay();
+      const sat = addDays(fin, 6 - dow);
       const byCo = m.get(sat) ?? new Map<string, typeof bars>();
       const ck = `${b.o.team}|${b.o.companyId ?? ''}`;
       byCo.set(ck, [...(byCo.get(ck) ?? []), b]);
@@ -231,7 +238,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   {days14.slice(w * 7, w * 7 + 7).map((d) => {
                     const load = loadOf(d);
                     const krw = load.reduce((a, b) => a + b.krw, 0);
-                    const ends = bars.filter((b) => b.end === d);
+                    // ✓ 패킹 완료: 실제로 끝난 날(지연됐던 것도 그날로) · 아직이면 패킹완료일
+                    const ends = bars.filter((b) => (b.doneAt ?? b.end) === d);
                     const ships = shipByDay.get(d) ?? [];
                     const pals = dowOf(d) === 6 ? [...(palletByDay.get(d)?.values() ?? [])] : [];
                     const dow = dowOf(d);
@@ -280,6 +288,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                               <button key={b.key} className={`pb-chip ${b.guess ? 'guess' : ''} ${b.done ? 'ok' : ''} ${b.delay ? 'late' : ''}`} style={{ '--c': b.color } as CSSProperties} onClick={() => setPick(b.key)} title={`${b.o.team}조 · ${b.coName} · ${dot(b.start)} 주문 ${b.os.length}건${b.krw ? ` · ₩${b.krw.toLocaleString()}` : ''}${b.guess ? '\n패킹완료일 없음 (예상)' : ''}${b.done ? '\n✓ 패킹리스트 등록됨' : ''}${b.delay ? `\n⚠ ${b.delay}일 지연` : ''}`}>
                                 {b.done ? '✓ ' : b.delay ? '⚠ ' : ''}
                                 {b.coName} {b.os.length}건
+                                {b.lateBy > 0 && <small className="pb-late"> +{b.lateBy}일 늦게</small>}
                               </button>
                             ))}
                           </div>
@@ -523,9 +532,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                         </>
                       ) : (
                         <>
-                          <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? `✓ 패킹리스트 등록${o.packListAt ? ` ${dot(o.packListAt)}` : ''}` : '✗ 패킹리스트 아직'}</span>
+                          <span className={o.packListDone ? 'ok' : 'no'}>{o.packListDone ? `✓ 패킹리스트 등록${o.packListAt && o.packListAt >= PACK_AT_FROM ? ` ${dot(o.packListAt)}` : ''}` : '✗ 패킹리스트 아직'}</span>
                           {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
-                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
+                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt && o.finalApprovedAt >= PACK_AT_FROM ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
                         </>
                       )}
                       </div>

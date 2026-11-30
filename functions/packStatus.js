@@ -36,12 +36,13 @@ export function statusOf(rows, o, today = todayIso()) {
   if (pack.some((x) => x !== undefined)) {
     const done = pack.every((x) => x === true);
     out.packListDone = done;
-    if (done && !o.packListAt) out.packListAt = today; // 처음 등록된 걸 본 날
+    // 등록한 날: API 는 Y/N 만 줌 → N 이었다가 Y 로 바뀐 걸 본 날 (1시간마다 보니까 거의 그날) · 처음부터 Y 면 날짜 모름
+    if (done && !o.packListAt && o.packListDone === false) out.packListAt = today;
   }
   if (appr.length) {
     const done = appr.every((x) => x === true);
     out.finalApproved = done;
-    if (done && !o.finalApprovedAt) out.finalApprovedAt = today;
+    if (done && !o.finalApprovedAt && o.finalApproved === false) out.finalApprovedAt = today;
   }
   if (req.length) out.packingRequest = req.includes('팔레트') ? '팔레트' : req[0]; // 하나라도 팔레트면 팔렛트 작업 있음
   return out;
