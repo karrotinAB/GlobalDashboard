@@ -927,7 +927,15 @@ export const pushRequestT3 = reqTrigger('t3_requests', '3');
 // 관리부 패킹 상태 (getExportPackingData): 패킹리스트 등록 · 최종승인 · 포장 방식 → 주문 칸에 저장
 // 평일 9~19시 20분마다 (5 · 25 · 45분 — 금액 갱신 0 · 30분과 안 겹치게) + 토요일(팔렛트 작업) 9~15시 매시 5분 · 관리자 버튼으로 바로
 // ------------------------------------------------------------------
-import { syncPackStatus } from './packStatus.js';
+import { syncPackStatus, inspectPack } from './packStatus.js';
+export const inspectPackApi = onCall({ region: REGION }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  try {
+    return await inspectPack(db, String(req.data?.storeId ?? '').trim(), String(req.data?.orderDate ?? ''));
+  } catch (e) {
+    throw new HttpsError('internal', e.message);
+  }
+});
 async function runPackSync() {
   // 한 번에 하나만: 이미 돌고 있으면 (6분 안에 시작한 게 있으면) 안 돌림 — 버튼 · 자동이 겹치면 API 를 두 배로 부르고 진행 표시가 섞임
   const lock = db.doc('apiImports/_packLock');

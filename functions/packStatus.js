@@ -97,10 +97,15 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
       }
       continue;
     }
+    // 수출번호가 안 맞는 줄 · 주문이 하나씩만 남으면 (예: 수출번호를 나중에 다시 딴 경우) 그 둘을 짝지음
+    const ourExp = new Set(list.map((x) => String(x.o.expNo ?? '')).filter(Boolean));
+    const freeRows = rows.filter((r) => !ourExp.has(String(r.expNo ?? '')));
+    const freeOrders = list.filter((x) => x.o.expNo && !rows.some((r) => String(r.expNo ?? '') === String(x.o.expNo)));
+    const pair = freeRows.length === 1 && freeOrders.length === 1 ? { o: freeOrders[0].o, row: freeRows[0] } : null;
     for (const { ref, o } of list) {
       result.checked++;
       // 수출번호(expNo)가 있으면 그 줄만 · 없으면 그 매장 · 주문일자의 모든 줄
-      const mine = o.expNo ? rows.filter((r) => String(r.expNo ?? '') === String(o.expNo)) : rows;
+      const mine = pair && pair.o === o ? [pair.row] : o.expNo ? rows.filter((r) => String(r.expNo ?? '') === String(o.expNo)) : rows;
       if (!mine.length) {
         result.noRow++;
         continue;
@@ -119,4 +124,15 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
   result.groups = groups.size;
   result.at = new Date().toISOString();
   return result;
+}
+
+/** 관리자 확인용: 매장 + 주문일자로 API 를 한 번 불러 받은 그대로 (아무것도 저장 안 함) */
+export async function inspectPack(db, storeId, orderDate, { fetchImpl = fetch } = {}) {
+  if (!/^\d{6}$/.test(String(storeId ?? ''))) throw new Error('매장코드가 6자리 숫자가 아니에요');
+  if (!/^\d{4}-\d{2}-\d{2}/.test(String(orderDate ?? ''))) throw new Error('주문일자가 없어요');
+  const sec = (await db.doc('secrets/sku').get()).data() ?? {};
+  const cfg = await exCfg(db, sec);
+  const params = { STORE_ID: storeId, ORDER_DATE: String(orderDate).slice(0, 10).replace(/-/g, '.') };
+  const body = await call(API_URL, cfg, params, fetchImpl, sleep, { at: 0 });
+  return { params, body };
 }
