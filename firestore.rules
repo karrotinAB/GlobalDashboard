@@ -383,6 +383,9 @@ service cloud.firestore {
 
       // 무역사무: 1~3조 주문의 출고 관리 칸만 (출고 관리 페이지)
       allow update: if teamCol(col) && baseOf(col) == 'orders' && teamTag(col).matches('t[0-9]+') && isTrade() && tradeShipOnly();
+      // 모두 (조원 · 팀장님 · 이사님 · 무역사무): 1~3조 주문의 팔렛트 완료일만 (관리부 패킹 '✓ 팔렛트 완료')
+      allow update: if teamCol(col) && baseOf(col) == 'orders' && teamTag(col).matches('t[0-9]+') && isAny() && !isAuditor()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['palletDoneOn']);
 
       // 담당자 카드: 말풍선(status)·시계(clocks)는 카드 주인(email)만, 캐릭터는 주인 또는 관리자
       // 카드 주인 이메일: 관리자는 언제나, 본인은 '주인 없는 카드'를 자기 이메일로 연결할 때만 ("이 카드가 나예요")
