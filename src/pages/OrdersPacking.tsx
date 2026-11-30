@@ -459,7 +459,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           <ul className="pk-ships">
             {[...(palletByDay.get(palPick)?.values() ?? [])].map((g) => (
               <li key={g[0].key}>
-                <span className="pk-pal-dot" style={{ borderColor: g[0].color }} />
+                {/* 팔렛트 작업 끝났으면(최종승인 · 직접 완료) 칠한 원 */}
+                <span className="pk-pal-dot" style={{ borderColor: g[0].color, background: g.every((b) => b.approved) ? g[0].color : undefined }} title={g.every((b) => b.approved) ? '팔렛트 작업 완료' : '팔렛트 작업 전'} />
                 <div>
                   <b>
                     {g[0].o.team}조 · {g[0].coName}
@@ -469,6 +470,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                       <button className="link small" onClick={() => (setBackTo({ kind: 'pal', d: palPick }), setPalPick(null), setPick(b.key))}>
                         {dot(b.start)} 주문 {b.os.length}건 → 패킹 {dot(b.end)}
                         {b.guess ? ' (예상)' : ''}
+                        {b.approved ? ' · ✓ 팔렛트 완료' : ''}
                       </button>
                     </div>
                   ))}
