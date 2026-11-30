@@ -8,6 +8,8 @@ import { deleteNotice, isRead, markNoticeRead, saveNotice, useNotices, visibleNo
 import AudiencePicker from './AudiencePicker';
 import { Modal } from './ui';
 import { audienceLabel, type Audience } from '../lib/audience';
+import { canSeePoll, canVote, isOpen, myResponse, usePolls, type Poll } from '../lib/polls';
+import { PollView } from './Polls';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -170,15 +172,19 @@ export function NoticeBoard({ openId }: { openId?: string | null }) {
   );
 }
 
-/** 주간 할일 '📋 게시판' 칸: 내가 아직 확인 안 한 공지 = 내 할일 (직접 체크는 못 함 — 열어서 '확인했어요' 를 눌러야 완료)
- *  이번 주(이후)에는 안 본 공지 전부 + 이번 주에 확인한 것은 완료로 · 지난주에는 그 주에 확인한 것만 */
+/** 주간 할일 '📋 게시판' 칸: 내가 아직 확인 안 한 공지 · 아직 참여 안 한 투표·설문 = 내 할일
+ *  (직접 체크는 못 함 — 열어서 '확인했어요' / 참여해야 완료)
+ *  이번 주(이후)에는 남은 것 전부 + 이번 주에 끝낸 것은 완료로 · 지난주에는 그 주에 끝낸 것만 */
 export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday: string }) {
   const access = useAccess();
   const nameOf = useNameOf();
   const list = visibleNotices(useNotices(), { email: access.email, role: access.role, team: access.team });
+  const polls = usePolls();
   const [open, setOpen] = useState<string | null>(null);
+  const [openPoll, setOpenPoll] = useState<string | null>(null);
   if (!list) return null;
   const me = (access.email ?? '').toLowerCase() || 'local';
+  const who = { email: access.email, role: access.role, team: access.team };
   const sunday = (() => {
     const d = new Date(`${monday}T00:00:00`);
     d.setDate(d.getDate() + 6);
@@ -190,14 +196,34 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
     .filter((n) => !mine(n))
     .filter((n) => (isRead(n, access.email) ? inWeek(n.readBy?.[me]) : monday >= thisMonday))
     .sort((a, b) => Number(isRead(a, access.email)) - Number(isRead(b, access.email)) || (a.due ?? '9').localeCompare(b.due ?? '9') || b.createdAt.localeCompare(a.createdAt));
-  if (!rows.length) return null;
+  // 투표·설문: 참여할 사람인데 아직 안 한 것 (마감 전) · 이번 주에 참여한 것
+  const pollMine = (p: Poll) => !!access.email && p.authorEmail?.toLowerCase() === access.email.toLowerCase();
+  const pollRows = (polls ?? [])
+    .filter((p) => canSeePoll(p, who) && canVote(p, who) && !pollMine(p))
+    .filter((p) => {
+      const r = myResponse(p, access.email);
+      return r ? inWeek(r.at) : isOpen(p) && monday >= thisMonday;
+    })
+    .sort((a, b) => Number(!!myResponse(a, access.email)) - Number(!!myResponse(b, access.email)) || (a.endsAt ?? '9').localeCompare(b.endsAt ?? '9'));
+  if (!rows.length && !pollRows.length) return null;
   const left = rows.filter((n) => !isRead(n, access.email)).length;
+  const leftPoll = pollRows.filter((p) => !myResponse(p, access.email)).length;
   const cur = open ? list.find((n) => n.id === open) : null;
+  const curPoll = openPoll ? (polls ?? []).find((p) => p.id === openPoll) : null;
+  const endTxt = (p: Poll) => {
+    if (!p.endsAt) return '';
+    const d = new Date(p.endsAt);
+    return `~${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}까지`;
+  };
   return (
     <section className="card nt-todo">
       <div className="nt-todo-h">
         <b>📋 게시판</b>
-        <span className="muted small">{left ? `확인 안 한 공지 ${left}개 · 눌러서 읽고 '확인했어요' 를 누르면 완료돼요` : '이번 주 공지를 다 확인했어요 ✓'}</span>
+        <span className="muted small">
+          {left || leftPoll
+            ? [left ? `확인 안 한 공지 ${left}개` : '', leftPoll ? `참여 안 한 투표·설문 ${leftPoll}개` : ''].filter(Boolean).join(' · ') + ' · 눌러서 확인 · 참여하면 완료돼요'
+            : '이번 주 게시판 할 일을 다 했어요 ✓'}
+        </span>
         <a className="link small" href="#/plaza">
           광장 게시판 ›
         </a>
@@ -219,7 +245,30 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
             </li>
           );
         })}
+        {pollRows.map((p) => {
+          const done = !!myResponse(p, access.email);
+          return (
+            <li key={`p${p.id}`}>
+              <button className={`nt-todo-row ${done ? 'done' : ''}`} onClick={() => setOpenPoll(p.id)} title={done ? '참여 완료' : '눌러서 참여해요'}>
+                <span className={`nt-todo-box ${done ? 'on' : ''}`} aria-hidden="true">
+                  {done ? '✓' : ''}
+                </span>
+                <span className="nt-title">
+                  {p.kind === 'vote' ? '🗳' : '📝'} {p.title}
+                </span>
+                {p.endsAt && !done && <span className="nt-due">{endTxt(p)}</span>}
+                <span className="muted small">{nameOf(p.authorEmail, p.authorName)}</span>
+                <span className={`nt-todo-state ${done ? 'ok' : ''}`}>{done ? '참여 완료' : '참여 전'}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
+      {curPoll && (
+        <Modal title={curPoll.kind === 'vote' ? '🗳 투표' : '📝 설문'} onClose={() => setOpenPoll(null)}>
+          <PollView p={curPoll} />
+        </Modal>
+      )}
       {cur && (
         <Modal title="📢 공지사항" onClose={() => setOpen(null)}>
           <NoticeView n={cur} />

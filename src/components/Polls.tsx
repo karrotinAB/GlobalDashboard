@@ -207,7 +207,7 @@ function PollForm({ kind, onDone }: { kind: 'vote' | 'survey'; onDone: () => voi
 }
 
 /** 하나 열기: 참여하기 · 결과 */
-function PollView({ p, onBack }: { p: Poll; onBack: () => void }) {
+export function PollView({ p, onBack }: { p: Poll; onBack?: () => void }) {
   const access = useAccess();
   const nameOf = useNameOf();
   const me = { email: access.email, role: access.role, team: access.team };
@@ -232,9 +232,11 @@ function PollView({ p, onBack }: { p: Poll; onBack: () => void }) {
   const showForm = can && editing;
   return (
     <div className="pl-view">
-      <button className="link small" onClick={onBack}>
-        ← 목록
-      </button>
+      {onBack && (
+        <button className="link small" onClick={onBack}>
+          ← 목록
+        </button>
+      )}
       <h3 className="pl-view-title">
         {p.kind === 'vote' ? '🗳' : '📝'} {p.title} <EndTag p={p} />
       </h3>
@@ -332,7 +334,7 @@ function PollView({ p, onBack }: { p: Poll; onBack: () => void }) {
           </button>
         )}
         {(isAuthor || isAdmin) && (
-          <button className="link small danger-text" onClick={() => confirm(`'${p.title}' 을(를) 지울까요?`) && void deletePoll(p.id).then(onBack)}>
+          <button className="link small danger-text" onClick={() => confirm(`'${p.title}' 을(를) 지울까요?`) && void deletePoll(p.id).then(() => onBack?.())}>
             지우기
           </button>
         )}

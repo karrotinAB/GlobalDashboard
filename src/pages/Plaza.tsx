@@ -18,6 +18,9 @@ import { useProfiles, withProfile } from '../lib/profiles';
 import { isRead, useNotices, visibleNotices } from '../lib/notices';
 import { NoticeBoard } from '../components/Notices';
 import { PollBoard } from '../components/Polls';
+import { GameBoard } from '../components/Games';
+import { fmtHours, rankKings, useMonthAttendance } from '../lib/attendKing';
+import { memKey } from '../lib/mem';
 import { useWeather, weatherFxOf } from '../lib/weather';
 import { BLINKS, isXmas, PALETTES, type LightBlink, type LightPalette } from '../components/LightsFx';
 import { TEAMS, teamLabel } from '../lib/team';
@@ -514,7 +517,15 @@ export default function Plaza() {
       </div>
 
       {boardOpen && <BoardModal onClose={() => setBoardOpen(false)} />}
-      {statueOpen && <StatueModal onClose={() => setStatueOpen(false)} />}
+      {statueOpen && (
+        <StatueModal
+          onClose={() => setStatueOpen(false)}
+          people={ring.map((x) => {
+            const label = x.m ? x.m.name : nameOf(x.email) || x.leader?.name || x.email.split('@')[0];
+            return { key: x.key, label, names: [...(x.m ? [memKey(x.m), x.m.name] : []), nameOf(x.email), x.leader?.name ?? ''], src: x.m ? characterSrc(charOf(x.m)) : undefined };
+          })}
+        />
+      )}
       <div className="pz-field" ref={fieldRef} style={{ '--box-k': boxK } as CSSProperties} onClick={() => setPickBox(null)}>
         {fieldSize && <Ground w={fieldSize.w} h={fieldSize.h} tall={tall} short={short} />}
         {/* 가운데: 게시판 */}
@@ -1097,6 +1108,8 @@ function BoardModal({ onClose }: { onClose: () => void }) {
           <NoticeBoard />
         ) : tab === 'vote' ? (
           <PollBoard />
+        ) : tab === 'game' ? (
+          <GameBoard />
         ) : (
           <div className="pz-board-body">
             <p className="pz-soon">{cur.label}</p>
@@ -1110,14 +1123,58 @@ function BoardModal({ onClose }: { onClose: () => void }) {
 }
 
 /** 동상: 🏆 개근상 (내용은 준비 중) */
-function StatueModal({ onClose }: { onClose: () => void }) {
+/** 🏆 이번달 개근왕: 이번 달 근무 시간 합 1등 (시차·반차 빼고 · 출장은 안 침) + 순위 */
+function StatueModal({ onClose, people }: { onClose: () => void; people: { key: string; label: string; names: string[]; src?: string }[] }) {
+  const recs = useMonthAttendance(true);
+  const now = new Date();
+  const rows = recs ? rankKings(recs, people, now) : null;
+  const srcOf = (k: string) => people.find((p) => p.key === k)?.src;
+  const top = rows?.[0];
+  const kings = rows && top ? rows.filter((r) => r.minutes === top.minutes) : [];
   return (
     <div onClick={(e) => e.stopPropagation()}>
       <Modal title="🏆 개근상" onClose={onClose}>
         <div className="pz-award">
-          <img src="./plaza/statue.png" alt="" draggable={false} />
-          <p className="pz-soon">이달의 개근상</p>
-          <p className="muted small">준비 중이에요</p>
+          <p className="pz-award-h">{now.getMonth() + 1}월 개근왕</p>
+          {rows === null ? (
+            <p className="muted small">불러오는 중…</p>
+          ) : !top ? (
+            <>
+              <img src="./plaza/statue.png" alt="" draggable={false} />
+              <p className="muted small">이번 달 출근 기록이 아직 없어요</p>
+            </>
+          ) : (
+            <>
+              <div className="pz-king">
+                {kings.map((k) => (
+                  <div key={k.key} className="pz-king-one">
+                    <span className="pz-crown">👑</span>
+                    {srcOf(k.key) ? <img src={srcOf(k.key)} alt="" draggable={false} /> : <img src="./plaza/statue.png" alt="" draggable={false} />}
+                    <b>{k.label}</b>
+                  </div>
+                ))}
+              </div>
+              <p className="pz-king-hours">
+                {fmtHours(top.minutes)} <span className="muted small">· {top.days}일 출근</span>
+              </p>
+              <ol className="pz-rank small">
+                {rows.slice(0, 10).map((r, i) => (
+                  <li key={r.key} className={r.minutes === top.minutes ? 'top' : ''}>
+                    <span className="pz-rank-n">{rows.findIndex((x) => x.minutes === r.minutes) + 1}</span>
+                    {srcOf(r.key) && <img src={srcOf(r.key)} alt="" />}
+                    <span className="pz-rank-name">{r.label}</span>
+                    <span className="pz-rank-bar">
+                      <i style={{ width: `${(r.minutes / top.minutes) * 100}%`, animationDelay: `${i * 60}ms` }} />
+                    </span>
+                    <span className="pz-rank-h">{fmtHours(r.minutes)}</span>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+          <p className="muted small" style={{ margin: 0 }}>
+            이번 달 1일 ~ 오늘 출근 ~ 퇴근 시간 합 (시차 · 반차 · 외출은 빼고) · 출장은 출근으로 안 쳐요
+          </p>
         </div>
       </Modal>
     </div>
