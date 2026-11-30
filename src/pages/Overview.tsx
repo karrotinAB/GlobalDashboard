@@ -99,7 +99,7 @@ export default function Overview() {
               ['todos', '📝 이번 주 할일'],
               ['orders', '📦 주문'],
               ['claims', '🧾 클레임'],
-              ['trade', '📨 무역사무'],
+              // 무역사무는 필터 칸에서 뺌 — 위 무역사무 카드를 누르면 볼 수 있음
             ] as const
           ).map(([k, l]) => (
             <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>
