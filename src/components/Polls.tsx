@@ -344,14 +344,14 @@ export function PollView({ p, onBack }: { p: Poll; onBack?: () => void }) {
 }
 
 /** 투표 탭: 만들기 · 검색 · 목록 */
-export function PollBoard() {
+export function PollBoard({ openId }: { openId?: string | null } = {}) {
   const access = useAccess();
   const nameOf = useNameOf();
   const me = { email: access.email, role: access.role, team: access.team };
   const all = usePolls();
   const list = all?.filter((p) => canSeePoll(p, me)) ?? null;
   const [making, setMaking] = useState<'vote' | 'survey' | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(openId ?? null);
   const [q, setQ] = useState('');
   if (making) return <PollForm kind={making} onDone={() => setMaking(null)} />;
   const cur = open ? list?.find((p) => p.id === open) : null;

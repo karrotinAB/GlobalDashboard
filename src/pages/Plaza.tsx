@@ -310,7 +310,11 @@ export default function Plaza() {
     return { palette, blink, strands };
   };
   const [drawTo, setDrawTo] = useState<{ email: string; name: string } | null>(null);
-  const [inboxOpen, setInboxOpen] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(() => /[?&]inbox=1/.test(window.location.hash));
+  // 쪽지 알림을 눌러 들어오면 우편함을 열고 주소는 원래대로
+  useEffect(() => {
+    if (/[?&]inbox=1/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
+  }, []);
   const myName = nameOf(me) || me.split('@')[0];
 
   // ---------- 집 ----------
@@ -432,7 +436,16 @@ export default function Plaza() {
   const boxSize = (krw: number) => Math.round(34 + 52 * Math.sqrt(krw / maxKrw));
   const [truckOpen, setTruckOpen] = useState(false);
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
-  const [boardOpen, setBoardOpen] = useState(false); // 가운데 게시판 → 공지사항 · 투표 · 게임
+  // 가운데 게시판 → 공지사항 · 투표 · 게임 (주간 할일 · 알림에서 '#/plaza?board=notice&id=…' 로 바로 열림)
+  const [boardOpen, setBoardOpen] = useState(() => /[?&]board=/.test(window.location.hash));
+  const [boardGo] = useState(() => {
+    const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    const b = q.get('board');
+    return b === 'notice' || b === 'vote' || b === 'game' ? { tab: b as 'notice' | 'vote' | 'game', id: q.get('id') } : null;
+  });
+  useEffect(() => {
+    if (/[?&]board=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
+  }, []);
   const acc = useAccess();
   const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
   const unreadNotices = (notices ?? []).filter((n) => !isRead(n, acc.email)).length;
@@ -516,7 +529,7 @@ export default function Plaza() {
         )}
       </div>
 
-      {boardOpen && <BoardModal onClose={() => setBoardOpen(false)} />}
+      {boardOpen && <BoardModal go={boardGo} onClose={() => setBoardOpen(false)} />}
       {statueOpen && (
         <StatueModal
           onClose={() => setStatueOpen(false)}
@@ -1071,13 +1084,14 @@ function PlazaWeather({ mode, level }: { mode: 'rain' | 'snow'; level: 1 | 2 | 3
 }
 
 /** 가운데 게시판: 📢 공지사항 · 🗳 투표 · 🎮 게임 (탭만 · 내용은 준비 중) */
-function BoardModal({ onClose }: { onClose: () => void }) {
+function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice' | 'vote' | 'game'; id: string | null } | null }) {
   const TABS = [
     { key: 'notice', label: '📢 공지사항', soon: '마을 공지가 여기에 올라와요.' },
     { key: 'vote', label: '🗳 투표 · 설문', soon: '' },
     { key: 'game', label: '🎮 게임', soon: '잠깐 쉬어 가는 작은 게임이 들어올 거예요.' },
   ] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() => {
+    if (go) return go.tab;
     try {
       const t = localStorage.getItem('gd:pzBoardTab');
       return t === 'vote' || t === 'game' ? t : 'notice';
@@ -1105,9 +1119,9 @@ function BoardModal({ onClose }: { onClose: () => void }) {
           ))}
         </div>
         {tab === 'notice' ? (
-          <NoticeBoard />
+          <NoticeBoard openId={go?.tab === 'notice' ? go.id : null} />
         ) : tab === 'vote' ? (
-          <PollBoard />
+          <PollBoard openId={go?.tab === 'vote' ? go.id : null} />
         ) : tab === 'game' ? (
           <GameBoard />
         ) : (

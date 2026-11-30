@@ -10038,3 +10038,7 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pz-rank-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f6c94e, #e5a43a); border-radius: 6px; transform-origin: left; animation: pz-grow .6s ease-out both; }
 .pz-rank-h { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @keyframes pz-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.nt-todo-list li { display: flex; align-items: center; gap: 4px; }
+.nt-todo-list li .nt-todo-row { flex: 1; min-width: 0; }
+.nt-todo-go { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted, #8a7a70); text-decoration: none; font-size: 13px; }
+.nt-todo-go:hover { background: #f3ece8; color: var(--ink); }

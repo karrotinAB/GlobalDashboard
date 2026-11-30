@@ -224,7 +224,7 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
             ? [left ? `확인 안 한 공지 ${left}개` : '', leftPoll ? `참여 안 한 투표·설문 ${leftPoll}개` : ''].filter(Boolean).join(' · ') + ' · 눌러서 확인 · 참여하면 완료돼요'
             : '이번 주 게시판 할 일을 다 했어요 ✓'}
         </span>
-        <a className="link small" href="#/plaza">
+        <a className="link small" href={`#/plaza?board=${!left && leftPoll ? 'vote' : 'notice'}`}>
           광장 게시판 ›
         </a>
       </div>
@@ -242,6 +242,9 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
                 <span className="muted small">{nameOf(n.authorEmail, n.authorName)}</span>
                 <span className={`nt-todo-state ${read ? 'ok' : ''}`}>{read ? '완료' : '확인 전'}</span>
               </button>
+              <a className="nt-todo-go" href={`#/plaza?board=notice&id=${n.id}`} title="광장 게시판에서 보기">
+                ↗
+              </a>
             </li>
           );
         })}
@@ -260,17 +263,20 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
                 <span className="muted small">{nameOf(p.authorEmail, p.authorName)}</span>
                 <span className={`nt-todo-state ${done ? 'ok' : ''}`}>{done ? '참여 완료' : '참여 전'}</span>
               </button>
+              <a className="nt-todo-go" href={`#/plaza?board=vote&id=${p.id}`} title="광장 게시판에서 보기">
+                ↗
+              </a>
             </li>
           );
         })}
       </ul>
       {curPoll && (
-        <Modal title={curPoll.kind === 'vote' ? '🗳 투표' : '📝 설문'} onClose={() => setOpenPoll(null)}>
+        <Modal title={curPoll.kind === 'vote' ? '🗳 투표' : '📝 설문'} onClose={() => setOpenPoll(null)} headExtra={<a className="link small" href={`#/plaza?board=vote&id=${curPoll.id}`}>광장 게시판에서 보기 ›</a>}>
           <PollView p={curPoll} />
         </Modal>
       )}
       {cur && (
-        <Modal title="📢 공지사항" onClose={() => setOpen(null)}>
+        <Modal title="📢 공지사항" onClose={() => setOpen(null)} headExtra={<a className="link small" href={`#/plaza?board=notice&id=${cur.id}`}>광장 게시판에서 보기 ›</a>}>
           <NoticeView n={cur} />
         </Modal>
       )}

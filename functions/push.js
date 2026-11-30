@@ -147,5 +147,11 @@ export async function onNoticeCreated(db, id, n) {
     .filter((r) => all || (a.groups ?? []).includes(groupOf(r)) || (a.people ?? []).map(low).includes(r.email))
     .map((r) => r.email)
     .filter((e) => e !== low(n.authorEmail));
-  return sendPush(db, to, { title: `📢 ${n.authorName ?? ''}님이 공지를 올렸어요`, body: n.title ?? '', link: './#/todos', tag: `nt-${id}` });
+  return sendPush(db, to, { title: `📢 ${n.authorName ?? ''}님이 공지를 올렸어요`, body: n.title ?? '', link: `./#/plaza?board=notice&id=${id}`, tag: `nt-${id}` });
+}
+
+/** 광장 쪽지 → 받는 사람에게 (누르면 광장 우편함이 바로 열림) */
+export async function onPlazaNote(db, id, n) {
+  if (!n?.to || low(n.to) === low(n.from)) return;
+  return sendPush(db, [low(n.to)], { title: `💌 ${n.fromName ?? ''}님이 쪽지를 보냈어요`, body: '광장 우편함에서 확인해 보세요', link: './#/plaza?inbox=1', tag: `pn-${id}` });
 }
