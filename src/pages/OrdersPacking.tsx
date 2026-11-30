@@ -116,6 +116,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   }, [bars]);
   const [palPick, setPalPick] = useState<string | null>(null);
   const [loadPick, setLoadPick] = useState<string | null>(null); // 누른 날짜의 '패킹 중' 목록
+  const [backTo, setBackTo] = useState<{ kind: 'load' | 'pal'; d: string } | null>(null); // 주문 상세 ← 로 돌아갈 목록
 
   const today = iso(new Date());
   const days14 = Array.from({ length: 14 }, (_, i) => addDays(from, i));
@@ -385,7 +386,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                 <li key={b.key}>
                   <span className="pk-pal-dot" style={{ borderColor: b.color, background: b.color }} />
                   <div>
-                    <button className="link" onClick={() => (setLoadPick(null), setPick(b.key))}>
+                    <button className="link" onClick={() => (setBackTo({ kind: 'load', d: loadPick }), setLoadPick(null), setPick(b.key))}>
                       <b>
                         {b.o.team}조 · {b.coName} · {md(b.start)} 주문 {b.os.length}건
                       </b>
@@ -417,7 +418,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   </b>
                   {g.map((b) => (
                     <div key={b.key} className="small">
-                      <button className="link small" onClick={() => (setPalPick(null), setPick(b.key))}>
+                      <button className="link small" onClick={() => (setBackTo({ kind: 'pal', d: palPick }), setPalPick(null), setPick(b.key))}>
                         {dot(b.start)} 주문 {b.os.length}건 → 패킹 {dot(b.end)}
                         {b.guess ? ' (예상)' : ''}
                       </button>
@@ -454,7 +455,27 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
         </Modal>
       )}
       {sel && (
-        <Modal title={`📦 ${sel.o.team}조 · ${sel.coName} · ${dot(sel.start)}`} onClose={() => setPick(null)} wide={sel.os.length > 1}>
+        <Modal
+          title={`📦 ${sel.o.team}조 · ${sel.coName} · ${dot(sel.start)}`}
+          onClose={() => (setPick(null), setBackTo(null))}
+          wide={sel.os.length > 1}
+          headExtra={
+            backTo && (
+              <button
+                className="pk-back"
+                title={backTo.kind === 'load' ? `패킹 중 · ${dot(backTo.d)} 목록으로` : `팔렛트 작업 · ${dot(backTo.d)} 목록으로`}
+                onClick={() => {
+                  setPick(null);
+                  if (backTo.kind === 'load') setLoadPick(backTo.d);
+                  else setPalPick(backTo.d);
+                  setBackTo(null);
+                }}
+              >
+                ← {backTo.kind === 'load' ? '패킹 중' : '팔렛트 작업'}
+              </button>
+            )
+          }
+        >
           <p className="muted small" style={{ marginTop: 0 }}>
             <span className="dot" style={{ background: sel.color }} /> {companies.get(sel.o.companyId ?? '')?.name ?? ''}
             {sel.os.length > 1 ? ` · 주문 ${sel.os.length}건` : sel.o.storeCode ? ` · 매장 ${sel.o.storeCode}` : ''} · 달력 {dot(sel.start)} → {dot(sel.end)}

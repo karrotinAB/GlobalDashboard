@@ -10122,3 +10122,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-inspect .ok { color: #2f6b47; font-weight: 700; }
 .pk-table td:not(:first-child) * { white-space: nowrap; }
 .pk-table td .pk-api, .pk-table td .pk-api * { white-space: normal; }
+.pk-back { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+.pk-back:hover { background: #f3ece8; }
