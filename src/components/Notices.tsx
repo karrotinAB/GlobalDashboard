@@ -9,7 +9,10 @@ import AudiencePicker from './AudiencePicker';
 import { Modal } from './ui';
 import { audienceLabel, type Audience } from '../lib/audience';
 import { canSeePoll, canVote, isOpen, myResponse, usePolls, type Poll } from '../lib/polls';
-import { PollView } from './Polls';
+import { Media, PollView } from './Polls';
+import { FileBox } from './RequestParts';
+import { uploadBoardFile } from '../lib/polls';
+import type { RequestFile } from '../types';
 
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -47,6 +50,7 @@ export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
         {nameOf(n.authorEmail, n.authorName)} · {when(n.createdAt)} · 👥 {audienceLabel(n.audience)} <DueTag n={n} read={read} />
       </div>
       <div className="nt-view-body">{n.body}</div>
+      <Media files={n.files} />
       <div className="nt-view-foot">
         {read ? (
           <span className="nt-ok">✓ 확인했어요{n.readBy?.[(access.email ?? '').toLowerCase() || 'local'] ? ` · ${when(n.readBy[(access.email ?? '').toLowerCase() || 'local'])}` : ''}</span>
@@ -77,12 +81,15 @@ function NoticeForm({ onDone }: { onDone: () => void }) {
   const [due, setDue] = useState('');
   const [aud, setAud] = useState<Audience>({ all: true });
   const [busy, setBusy] = useState(false);
+  const [id] = useState(() => uid());
+  const [files, setFiles] = useState<RequestFile[]>([]);
   const submit = async () => {
     if (!title.trim() || busy) return;
     setBusy(true);
     try {
       await saveNotice({
-        id: uid(),
+        id,
+        ...(files.length ? { files } : {}),
         title: title.trim(),
         body: body.trim(),
         authorEmail: access.email || undefined,
@@ -103,6 +110,10 @@ function NoticeForm({ onDone }: { onDone: () => void }) {
     <div className="nt-form">
       <input autoFocus placeholder="제목" value={title} onChange={(e) => setTitle(e.target.value)} />
       <textarea rows={6} placeholder="내용" value={body} onChange={(e) => setBody(e.target.value)} />
+      <div className="nt-files">
+        <span className="muted small">📎 사진 · 파일 — 끌어다 놓거나 Ctrl+V 로 붙여 넣어도 돼요</span>
+        <FileBox reqId={id} files={files} onChange={setFiles} uploader={(f) => uploadBoardFile('notices', id, f)} />
+      </div>
       <AudiencePicker value={aud} onChange={setAud} />
       <label className="nt-due-pick small">
         <span>이 날까지 꼭 확인</span>

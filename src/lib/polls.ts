@@ -112,7 +112,9 @@ export async function deletePoll(id: string) {
   await deleteDoc(doc(db, 'polls', id));
 }
 /** 사진 올리기 (polls/{id}/…) */
-export async function uploadPollFile(pollId: string, file: File): Promise<RequestFile> {
+export const uploadPollFile = (pollId: string, file: File) => uploadBoardFile('polls', pollId, file);
+/** 광장 게시판 사진 · 파일 올리기 ({folder}/{id}/…) — 로컬 모드는 1.5MB 까지 브라우저에 */
+export async function uploadBoardFile(folder: 'polls' | 'notices', pollId: string, file: File): Promise<RequestFile> {
   if (DATA_MODE === 'local') {
     if (file.size > 1.5 * 1024 * 1024) throw new Error('로컬 모드에서는 1.5MB 이하만 넣을 수 있어요');
     const url = await new Promise<string>((res, rej) => {
@@ -124,7 +126,7 @@ export async function uploadPollFile(pollId: string, file: File): Promise<Reques
     return { name: file.name, url };
   }
   const name = file.name || `사진-${Date.now()}.png`;
-  const path = `polls/${pollId}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
+  const path = `${folder}/${pollId}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
   await uploadBytes(r, file);
   return { name, url: await getDownloadURL(r), path };

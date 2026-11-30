@@ -26,7 +26,7 @@ function EndTag({ p }: { p: Poll }) {
 }
 
 /** 사진 · 링크 */
-function Media({ files, links }: { files?: RequestFile[]; links?: string[] }) {
+export function Media({ files, links }: { files?: RequestFile[]; links?: string[] }) {
   const [zoom, setZoom] = useState<RequestFile | null>(null);
   if (!files?.length && !links?.length) return null;
   return (

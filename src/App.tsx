@@ -67,7 +67,7 @@ const PAGES = [
   { key: 'petty', label: '전도금', icon: '💰' },
   { key: 'overview', label: '조 현황', icon: '🔭' },
   { key: 'calendar', label: '달력', icon: '📅' },
-  { key: 'plaza', label: '광장', icon: 'jelly' }, // 홈 해파리를 누르면 (지금은 관리자만)
+  { key: 'plaza', label: '광장', icon: 'jelly' }, // 홈 해파리를 누르면 (모두)
 ] as const;
 type PageKey = (typeof PAGES)[number]['key'] | 'import';
 const GOP_URL = 'https://karrotinab.github.io/Global-Opening-Prep/';
@@ -95,7 +95,7 @@ export default function App() {
   // '조 현황' 탭: 팀장님·이사님 대시보드에만 (관리자는 팀장님·이사님 대시보드를 볼 때만)
   const canOverview = leader || ((role === 'admin' || role === null) && isPersonal(viewTeam));
   const page: PageKey = tradeOnly
-    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop'
+    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'plaza' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop'
       ? hashPage
       : 'thome'
     : isTradePage(hashPage) && !canTrade
@@ -299,8 +299,8 @@ export default function App() {
         <ProfileMenu />
       </div>
       <div className="shell">
-        {page === 'home' && isToolAdmin({ role, realRole, auditor }) ? (
-          // 관리자: 홈 해파리를 누르면 광장으로
+        {page === 'home' || page === 'thome' ? (
+          // 홈 해파리를 누르면 광장으로 (모두)
           <a
             className="page-icon page-icon-link"
             href="#/plaza"
@@ -398,7 +398,7 @@ export default function App() {
             <Claims />
           ) : page === 'requests' ? (
             <RequestBoard key="team" side="team" />
-          ) : page === 'plaza' && isToolAdmin({ role, realRole, auditor }) ? (
+          ) : page === 'plaza' ? (
             <Plaza />
           ) : page === 'calendar' ? (
             <Calendar />
