@@ -37,6 +37,17 @@ export async function importNewOrders(db, colOf, spaces, apiKey, { days = 3, fet
   }
   if (!maps.length) return { created: 0, checkedDates: 0, note: '매장코드가 있는 업체가 없어요' };
 
+  // 한 번만: 예전에 ERP 등록 체크 없이 끌고 온 주문 → ERP 등록 체크 (그 뒤 사람이 끈 건 안 건드림)
+  const flag = db.doc('apiImports/_erpChecked');
+  if (!(await flag.get()).exists) {
+    let fixed = 0;
+    for (const space of spaces) {
+      const snap = await db.collection(colOf(space, 'orders')).where('autoImported', '==', true).get();
+      for (const d of snap.docs) if (d.get('erp') === false) (await d.ref.update({ erp: true }), fixed++);
+    }
+    await flag.set({ at: new Date().toISOString(), fixed });
+  }
+
   let created = 0;
   const made = [];
   const errors = [];
@@ -70,7 +81,7 @@ export async function importNewOrders(db, colOf, spaces, apiKey, { days = 3, fet
             name: expNo ? `ERP ${expNo}` : '새 주문',
             autoName: expNo ? `ERP ${expNo}` : '새 주문',
             realOrder: false,
-            erp: false,
+            erp: true, // ERP 에서 끌고 온 주문 = 이미 ERP 에 등록된 것
             inbound: false,
             invoice: false,
             shipped: false,
