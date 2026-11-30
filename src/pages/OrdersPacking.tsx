@@ -545,8 +545,9 @@ function PackSyncButton() {
     setBusy(true);
     setErr('');
     try {
-      await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })();
-      setOpen(true);
+      const r = (await httpsCallable(functions, 'syncPackStatusNow', { timeout: 300000 })()).data as { skipped?: string };
+      if (r?.skipped) setErr(r.skipped);
+      else setOpen(true);
     } catch (e) {
       const m = (e as Error).message;
       setErr(/not.?found|internal/i.test(m) ? `${m} — 서버 함수를 새로 올렸는지 확인해 주세요 (deploy.bat)` : m);

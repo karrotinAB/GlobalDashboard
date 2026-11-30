@@ -929,6 +929,22 @@ export const pushRequestT3 = reqTrigger('t3_requests', '3');
 // ------------------------------------------------------------------
 import { syncPackStatus } from './packStatus.js';
 async function runPackSync() {
+  // 한 번에 하나만: 이미 돌고 있으면 (6분 안에 시작한 게 있으면) 안 돌림 — 버튼 · 자동이 겹치면 API 를 두 배로 부르고 진행 표시가 섞임
+  const lock = db.doc('apiImports/_packLock');
+  const got = await db.runTransaction(async (tx) => {
+    const cur = (await tx.get(lock)).data();
+    if (cur?.startedAt && Date.now() - Date.parse(cur.startedAt) < 6 * 60000) return false;
+    tx.set(lock, { startedAt: new Date().toISOString() });
+    return true;
+  });
+  if (!got) return { skipped: '이미 확인하는 중이에요 — 끝나면 결과가 나와요' };
+  try {
+    return await runPackSyncLocked();
+  } finally {
+    await lock.delete().catch(() => {});
+  }
+}
+async function runPackSyncLocked() {
   // 진행 상황: 각 조 config/packSyncLive 에 (사이트가 실시간으로 보여 줌) — 너무 자주 안 쓰게 3초에 한 번
   let lastWrite = 0;
   const onProgress = async (p) => {
