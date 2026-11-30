@@ -106,8 +106,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const known = os.some((x) => x.packListDone !== undefined);
       const done = known && os.every((x) => x.packListDone);
       const delay = known && !done && end < todayIso ? Math.round((Date.parse(todayIso) - Date.parse(end)) / 86400000) : 0;
-      const approvedKnown = os.some((x) => x.finalApproved !== undefined);
-      const approved = approvedKnown && os.every((x) => x.finalApproved);
+      // 팔렛트 작업 완료: API 최종승인 또는 무역사무 · 관리자가 직접 넣은 날 (관리부가 늘 승인을 눌러 주진 않아서)
+      const approvedKnown = os.some((x) => x.finalApproved !== undefined || !!x.palletDoneOn);
+      const approved = approvedKnown && os.every((x) => x.finalApproved || !!x.palletDoneOn);
       // 박스 포장(팔레트가 아님)만 있으면 토요일 팔렛트 작업 없음
       const box = os.every((x) => !!x.packingRequest && x.packingRequest !== '팔레트');
       // 실제로 패킹 끝난 날 (패킹리스트가 N → Y 로 바뀐 걸 본 날) — 처음 연결한 11.30 에 한꺼번에 찍힌 날짜는 안 믿음
@@ -168,10 +169,12 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const [shipPick, setShipPick] = useState<string | null>(null); // 누른 날짜의 ★ 목록
 
   // 고치기: 관리자는 모두 · 조원은 자기 조 주문만 / 팀장님 · 이사님 · 무역사무 · IT 검토용은 보기만
+  const canPallet = !access.auditor && (access.role === 'trade' || access.role === 'admin' || access.realRole === 'admin' || access.role === null);
   const isAdmin = !access.auditor && (access.role === 'admin' || access.realRole === 'admin' || access.role === null); // '일반 유저로 보기' 중이어도 관리자면
   const canEdit = (o: T) => !access.auditor && (access.role === 'admin' || access.role === null || (access.role === 'member' && o.team === access.team));
-  const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null }) => {
+  const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null; palletDoneOn?: string | null }) => {
     const next = { ...o } as T;
+    if ('palletDoneOn' in patch) next.palletDoneOn = patch.palletDoneOn || undefined;
     if ('packDoneOn' in patch) next.packDoneOn = patch.packDoneOn || undefined;
     if ('packing' in patch) next.packing = patch.packing || undefined;
     if ('acceptDate' in patch) next.acceptDate = patch.acceptDate || undefined;
@@ -179,7 +182,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     if (DATA_MODE === 'local') {
       const key = o.team === '2' ? 'global-dashboard:v3' : `global-dashboard:v3:t${o.team}`;
       const all = JSON.parse(localStorage.getItem(key) ?? '{}');
-      all.orders = (all.orders ?? []).map((x: Order) => (x.id === o.id ? { ...x, packing: next.packing, acceptDate: next.acceptDate, packDoneOn: next.packDoneOn } : x));
+      all.orders = (all.orders ?? []).map((x: Order) => (x.id === o.id ? { ...x, packing: next.packing, acceptDate: next.acceptDate, packDoneOn: next.packDoneOn, palletDoneOn: next.palletDoneOn } : x));
       localStorage.setItem(key, JSON.stringify(all));
       return;
     }
@@ -187,6 +190,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     if ('packing' in patch) upd.packing = patch.packing || deleteField();
     if ('acceptDate' in patch) upd.acceptDate = patch.acceptDate || deleteField();
     if ('packDoneOn' in patch) upd.packDoneOn = patch.packDoneOn || deleteField();
+    if ('palletDoneOn' in patch) upd.palletDoneOn = patch.palletDoneOn || deleteField();
     try {
       await updateDoc(doc(db, physName('orders', o.team), o.id), upd);
     } catch (e) {
@@ -568,7 +572,22 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                             </span>
                           )}
                           {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
-                          {o.finalApproved !== undefined && <span className={o.finalApproved ? 'ok' : 'no'}>{o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt && o.finalApprovedAt >= PACK_AT_FROM ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}</span>}
+                          {(o.finalApproved !== undefined || o.palletDoneOn) && (
+                            <span className={o.finalApproved || o.palletDoneOn ? 'ok' : 'no'}>
+                              {o.palletDoneOn ? '✓ 팔렛트 작업 완료' : o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt && o.finalApprovedAt >= PACK_AT_FROM ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}
+                            </span>
+                          )}
+                          {/* 팔렛트 작업 완료일: 무역사무 · 관리자가 직접 (API 가 '작업 전' 이어도) */}
+                          {canPallet && (o.packingRequest ?? '팔레트') === '팔레트' && (
+                            <span className="pk-fin" title="팔렛트 작업이 끝난 날 (무역사무 · 관리자) — 넣으면 완료로">
+                              팔렛트{' '}
+                              <span className="pk-fin-edit">
+                                <DateCell value={o.palletDoneOn} onSave={(v) => void save(o, { palletDoneOn: v || null })} />
+                                <i aria-hidden="true">✎</i>
+                              </span>
+                            </span>
+                          )}
+                          {!canPallet && o.palletDoneOn && <span className="pk-fin">팔렛트 {dot(o.palletDoneOn)}</span>}
                         </>
                       )}
                       </div>
@@ -578,15 +597,24 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
               </tbody>
             </table>
           </div>
-          {sel.os.length > 1 && canEdit(sel.o) && (
+          {sel.os.length > 1 && (canEdit(sel.o) || canPallet) && (
             <div className="pk-all small">
               <span>이 주문들 한 번에:</span>
-              <label>
-                접수일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { acceptDate: v !== o.orderDate ? v : null }))} />
-              </label>
-              <label>
-                패킹완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { packing: dot(v) }))} />
-              </label>
+              {canEdit(sel.o) && (
+                <>
+                  <label>
+                    접수일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { acceptDate: v !== o.orderDate ? v : null }))} />
+                  </label>
+                  <label>
+                    패킹완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { packing: dot(v) }))} />
+                  </label>
+                </>
+              )}
+              {canPallet && (
+                <label title="팔렛트 작업이 끝난 날 (무역사무 · 관리자)">
+                  팔렛트 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { palletDoneOn: v }))} />
+                </label>
+              )}
               {isAdmin && sel.os.some((o) => o.packListDone) && (
                 <label title="관리자: 실제로 패킹이 끝난 날 (보드 '✓ 패킹 완료' · 간트 줄 끝)">
                   실제 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.filter((o) => o.packListDone).forEach((o) => void save(o, { packDoneOn: v }))} />

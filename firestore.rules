@@ -43,7 +43,7 @@ service cloud.firestore {
     // 무역사무 › 출고 관리: 각 조 주문에서 출고 관리 칸(ship · shipDate · 묶음의 ship · shipDate)만 고침
     function tradeShipOnly() {
       let ks = request.resource.data.diff(resource.data).affectedKeys();
-      return ks.hasOnly(['ship', 'shipDate', 'bundle'])
+      return ks.hasOnly(['ship', 'shipDate', 'bundle', 'palletDoneOn'])
         && (!ks.hasAny(['bundle'])
             || (resource.data.get('bundle', null) is map && request.resource.data.get('bundle', null) is map
                 && request.resource.data.bundle.diff(resource.data.bundle).affectedKeys().hasOnly(['ship', 'shipDate'])));

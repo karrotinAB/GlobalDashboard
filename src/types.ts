@@ -80,6 +80,7 @@ export interface Order {
   packListAt?: string; // 등록된 날 (API 가 주면)
   finalApproved?: boolean; // 최종승인 여부 = 팔렛트 작업 완료 (토요일 팔렛트 원을 채움)
   finalApprovedAt?: string;
+  palletDoneOn?: string; // 팔렛트 작업 완료일을 무역사무 · 관리자가 직접 넣은 것 (API 가 '작업 전' 이어도 완료로)
   packDoneOn?: string; // 관리자가 고친 실제 패킹 완료일 (자동 날짜보다 먼저)
   packListSeenAt?: string; // 처음 볼 때부터 등록돼 있던 주문: 처음 본 날 (늦어도 이날까지 끝남)
   packingRequest?: string; // 포장 방식: '팔레트' · '박스중량' … (박스면 팔렛트 작업 없음)
