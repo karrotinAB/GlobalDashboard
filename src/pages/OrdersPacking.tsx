@@ -103,7 +103,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const ats = os.map((x) => (x.packListAt && x.packListAt >= PACK_AT_FROM ? x.packListAt : ''));
       const doneAt = done && ats.every(Boolean) ? ats.sort().at(-1) : undefined;
       const lateBy = doneAt && doneAt > end ? Math.round((Date.parse(doneAt) - Date.parse(end)) / 86400000) : 0;
-      return { o, os, key, krw, done, doneAt, lateBy, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
+      // 간트 줄 끝: 끝난 주문은 끝난 날 (등록일을 모르면 처음 Y 를 본 날 = 늦어도 그날까지는 끝남)
+      const seen = os.map((x) => x.packListAt ?? x.packListSeenAt ?? '');
+      const finBy = done ? doneAt ?? (seen.every(Boolean) ? seen.sort().at(-1) : undefined) : undefined;
+      const gEnd = finBy ? (finBy < start ? start : finBy) : end;
+      return { o, os, key, krw, done, doneAt, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
   }, [orders, teamF, companies]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
@@ -317,7 +321,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           {/* 아래: 업체별 일정 (4주) */}
           {(() => {
             const last = days28[27];
-            const rows = bars.filter((b) => b.start <= last && (b.end >= from || b.delay > 0)) // 지연이면 패킹완료일이 지나도 계속.sort((a, b) => a.coName.localeCompare(b.coName, 'ko') || a.start.localeCompare(b.start));
+            const rows = bars.filter((b) => b.start <= last && (b.gEnd >= from || b.delay > 0)) // 지연이면 패킹완료일이 지나도 계속.sort((a, b) => a.coName.localeCompare(b.coName, 'ko') || a.start.localeCompare(b.start));
             return (
               <div className="card pg">
                 <div className="pg-title">
@@ -338,7 +342,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                     {rows.map((b, ri) => {
                       const gr = ri + 2; // 1줄 = 날짜 머리
                       const s0 = b.start < from ? from : b.start;
-                      const e0 = b.end > last ? last : b.end;
+                      const e0 = b.gEnd > last ? last : b.gEnd;
                       const c0 = days28.indexOf(s0);
                       const c1 = days28.indexOf(e0);
                       return (
@@ -353,15 +357,16 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                           {days28.map((d, ci) => (
                             <div key={d} className={`pg-cell ${dowOf(d) === 0 ? 'wk' : ''} ${d === today ? 'today' : ''}`} style={{ gridRow: gr, gridColumn: ci + 2 }} />
                           ))}
-                          {b.end >= from && (
+                          {b.gEnd >= from && (
                           <div
-                            className={`pg-bar ${b.guess ? 'guess' : ''} ${b.start < from ? 'cut-l' : ''} ${b.end > last ? 'cut-r' : ''}`}
+                            className={`pg-bar ${b.guess && !b.done ? 'guess' : ''} ${b.start < from ? 'cut-l' : ''} ${b.gEnd > last ? 'cut-r' : ''}`}
                             style={{ '--c': b.color, gridColumn: `${c0 + 2} / ${c1 + 3}`, gridRow: gr } as CSSProperties}
-                            title={`${dot(b.start)} → 패킹 ${dot(b.end)}${b.guess ? ' (패킹완료일 없음 · 예상)' : ''}${b.done ? ' · ✓ 패킹리스트 등록됨' : ''}`}
+                            title={`${dot(b.start)} → 패킹 ${dot(b.end)}${b.guess ? ' (패킹완료일 없음 · 예상)' : ''}${b.done ? ` · ✓ 패킹리스트 등록됨${b.gEnd !== b.end ? ` (${dot(b.gEnd)}까지 끝남)` : ''}` : ''}`}
                           >
                             <span>
                               {b.done ? '✓ ' : ''}
-                              {md(b.end)}
+                              {md(b.gEnd)}
+                              {b.lateBy > 0 ? ` +${b.lateBy}일` : ''}
                             </span>
                           </div>
                           )}

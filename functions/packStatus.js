@@ -38,6 +38,8 @@ export function statusOf(rows, o, today = todayIso()) {
     out.packListDone = done;
     // 등록한 날: API 는 Y/N 만 줌 → N 이었다가 Y 로 바뀐 걸 본 날 (1시간마다 보니까 거의 그날) · 처음부터 Y 면 날짜 모름
     if (done && !o.packListAt && o.packListDone === false) out.packListAt = today;
+    // 처음 볼 때부터 Y: 정확한 날은 모르지만 '늦어도 이날까지는 끝남' (간트 줄 끝)
+    else if (done && !o.packListAt && !o.packListSeenAt) out.packListSeenAt = today;
   }
   if (appr.length) {
     const done = appr.every((x) => x === true);
