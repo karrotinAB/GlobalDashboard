@@ -2,12 +2,12 @@
 //   광장 게시판 창과 주간 할일 '📋 게시판' 칸이 같이 씀
 import { useState } from 'react';
 import { useAccess } from './AuthGate';
-import { useNameOf } from './AddressBook';
+import { useNameOf, usePeople } from './AddressBook';
 import { uid } from '../lib/date';
 import { deleteNotice, isRead, markNoticeRead, saveNotice, useNotices, visibleNotices, type Notice } from '../lib/notices';
 import AudiencePicker from './AudiencePicker';
 import { Modal } from './ui';
-import { audienceLabel, type Audience } from '../lib/audience';
+import { audienceLabel, canSee, type Audience } from '../lib/audience';
 import { canSeePoll, canVote, isOpen, myResponse, usePolls, type Poll } from '../lib/polls';
 import { Media, PollView } from './Polls';
 import { FileBox } from './RequestParts';
@@ -37,7 +37,6 @@ export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
   const read = isRead(n, access.email);
   const mine = !!access.email && n.authorEmail?.toLowerCase() === access.email.toLowerCase();
   const canDelete = mine || access.role === 'admin' || access.role === null;
-  const readers = Object.keys(n.readBy ?? {});
   return (
     <div className="nt-view">
       {onBack && (
@@ -59,9 +58,7 @@ export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
             ✓ 확인했어요
           </button>
         )}
-        <span className="muted small" title={readers.map((e) => nameOf(e)).join(', ')}>
-          확인 {readers.length}명
-        </span>
+        <ReadList n={n} />
         {canDelete && (
           <button className="link small danger-text" onClick={() => confirm(`'${n.title}' 공지를 지울까요?`) && void deleteNotice(n.id).then(() => onBack?.())}>
             지우기
@@ -69,6 +66,57 @@ export function NoticeView({ n, onBack }: { n: Notice; onBack?: () => void }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** 누가 확인했는지: '확인 N명 · 아직 M명' 누르면 이름 목록 (확인한 때) */
+function ReadList({ n }: { n: Notice }) {
+  const nameOf = useNameOf();
+  const { roles } = usePeople();
+  const [open, setOpen] = useState(false);
+  const author = (n.authorEmail ?? '').toLowerCase();
+  const read = Object.entries(n.readBy ?? {})
+    .filter(([e]) => e !== author)
+    .sort((a, b) => a[1].localeCompare(b[1]));
+  // 볼 사람 중 아직 안 한 사람 (쓴 사람 빼고)
+  const audience = (roles ?? []).filter((r) => r.role !== 'auditor' && r.email !== author && canSee(n.audience, { email: r.email, role: r.role === 'admin' ? 'member' : r.role, team: r.team ?? '2' }));
+  const notYet = audience.filter((r) => !n.readBy?.[r.email]);
+  return (
+    <span className="nt-reads">
+      <button className="link small" onClick={() => setOpen((v) => !v)}>
+        👀 확인 {read.length}명{roles ? ` · 아직 ${notYet.length}명` : ''} {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div className="nt-reads-pop small">
+          <div>
+            <b>✓ 확인했어요</b>
+            {read.length ? (
+              read.map(([e, t]) => (
+                <span key={e} className="nt-reads-row">
+                  {nameOf(e)} <span className="muted">{when(t)}</span>
+                </span>
+              ))
+            ) : (
+              <span className="muted">아직 없어요</span>
+            )}
+          </div>
+          {roles && (
+            <div>
+              <b>아직 안 봤어요</b>
+              {notYet.length ? (
+                notYet.map((r) => (
+                  <span key={r.email} className="nt-reads-row">
+                    {nameOf(r.email, r.name)}
+                  </span>
+                ))
+              ) : (
+                <span className="muted">모두 확인했어요 🎉</span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </span>
   );
 }
 
@@ -216,10 +264,7 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
       return r ? inWeek(r.at) : isOpen(p) && monday >= thisMonday;
     })
     .sort((a, b) => Number(!!myResponse(a, access.email)) - Number(!!myResponse(b, access.email)) || (a.endsAt ?? '9').localeCompare(b.endsAt ?? '9'));
-  // 내가 이번 주에 올린 공지 · 투표: 할일은 아니지만 몇 명 확인 · 참여했는지 보이게
-  const myNotices = list.filter((n) => mine(n) && inWeek(n.createdAt));
-  const myPolls = (polls ?? []).filter((p) => pollMine(p) && inWeek(p.createdAt));
-  if (!rows.length && !pollRows.length && !myNotices.length && !myPolls.length) return null;
+  if (!rows.length && !pollRows.length) return null;
   const left = rows.filter((n) => !isRead(n, access.email)).length;
   const leftPoll = pollRows.filter((p) => !myResponse(p, access.email)).length;
   const cur = open ? list.find((n) => n.id === open) : null;
@@ -283,38 +328,6 @@ export function NoticeTodo({ monday, thisMonday }: { monday: string; thisMonday:
             </li>
           );
         })}
-        {myNotices.map((n) => (
-          <li key={`mn${n.id}`}>
-            <button className="nt-todo-row mine" onClick={() => setOpen(n.id)} title="내가 올린 공지">
-              <span className="nt-todo-box mine" aria-hidden="true">
-                ✎
-              </span>
-              <span className="nt-title">{n.title}</span>
-              <span className="muted small">내가 올림</span>
-              <span className="nt-todo-state ok">확인 {Object.keys(n.readBy ?? {}).length}명</span>
-            </button>
-            <a className="nt-todo-go" href={`#/plaza?board=notice&id=${n.id}`} title="광장 게시판에서 보기">
-              ↗
-            </a>
-          </li>
-        ))}
-        {myPolls.map((p) => (
-          <li key={`mp${p.id}`}>
-            <button className="nt-todo-row mine" onClick={() => setOpenPoll(p.id)} title="내가 만든 투표 · 설문">
-              <span className="nt-todo-box mine" aria-hidden="true">
-                ✎
-              </span>
-              <span className="nt-title">
-                {p.kind === 'vote' ? '🗳' : '📝'} {p.title}
-              </span>
-              <span className="muted small">내가 만듦</span>
-              <span className="nt-todo-state ok">참여 {Object.keys(p.responses ?? {}).length}명</span>
-            </button>
-            <a className="nt-todo-go" href={`#/plaza?board=vote&id=${p.id}`} title="광장 게시판에서 보기">
-              ↗
-            </a>
-          </li>
-        ))}
       </ul>
       {curPoll && (
         <Modal title={curPoll.kind === 'vote' ? '🗳 투표' : '📝 설문'} onClose={() => setOpenPoll(null)} headExtra={<a className="link small" href={`#/plaza?board=vote&id=${curPoll.id}`}>광장 게시판에서 보기 ›</a>}>
