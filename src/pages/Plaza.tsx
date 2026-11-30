@@ -610,8 +610,6 @@ export default function Plaza() {
             <span className="pz-note n2">
               <i />
               🗳 투표
-              <br />
-              곧 열려요
             </span>
             <span className="pz-note n3">
               <i />
