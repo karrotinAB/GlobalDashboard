@@ -13,7 +13,7 @@ import type { Claim, Company, Order } from '../types';
 type Tagged = Order & { team?: string };
 
 export default function TradeShipping({ readOnly = false }: { readOnly?: boolean } = {}) {
-  // 무역사무: 🚚 출고 관리 · 🗓 관리부 패킹 (팀장님 · 이사님 보기 화면은 출고 관리만)
+  // 무역사무: 🚚 출고 관리 · 📦 관리부 패킹 (팀장님 · 이사님 보기 화면은 출고 관리만)
   const [tab, setTab] = useState<'ship' | 'pack'>(() => {
     try {
       return !readOnly && localStorage.getItem('gd:tshipTab') === 'pack' ? 'pack' : 'ship';
@@ -29,7 +29,7 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
       /* 무시 */
     }
   };
-  // 📋 목록 · 📅 달력 · 🗓 관리부 패킹 를 한 줄에 (목록 · 달력은 출고 관리 화면 안의 보기)
+  // 📋 목록 · 📅 달력 · 📦 관리부 패킹 를 한 줄에 (목록 · 달력은 출고 관리 화면 안의 보기)
   const goShip = (v: 'list' | 'cal') => {
     try {
       localStorage.setItem('gd:shipView:trade', v);
@@ -47,13 +47,13 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
             <span className="seg">
               <button onClick={() => goShip('list')}>📋 목록</button>
               <button onClick={() => goShip('cal')}>📅 달력</button>
-              <button className="on">🗓 관리부 패킹</button>
+              <button className="on">📦 관리부 패킹</button>
             </span>
           </div>
         }
       />
     );
-  return <TradeShipBoard readOnly={readOnly} viewExtra={readOnly ? undefined : <button onClick={() => pickTab('pack')}>🗓 관리부 패킹</button>} />;
+  return <TradeShipBoard readOnly={readOnly} viewExtra={readOnly ? undefined : <button onClick={() => pickTab('pack')}>📦 관리부 패킹</button>} />;
 }
 
 function TradeShipBoard({ readOnly, viewExtra }: { readOnly: boolean; viewExtra?: ReactNode }) {

@@ -1400,7 +1400,7 @@ function SavedErp({ o }: { o: Order }) {
   );
 }
 
-/** 주문 관리: 📋 주문 리스트 · 🗓 관리부 패킹 (달력) */
+/** 주문 관리: 📋 주문 리스트 · 📦 관리부 패킹 (달력) */
 export default function Orders() {
   const [tab, setTab] = useState<'list' | 'pack'>(() => {
     try {
@@ -1423,7 +1423,7 @@ export default function Orders() {
         📋 주문 리스트
       </button>
       <button className={tab === 'pack' ? 'on' : ''} onClick={() => pickTab('pack')}>
-        🗓 관리부 패킹
+        📦 관리부 패킹
       </button>
     </div>
   );
