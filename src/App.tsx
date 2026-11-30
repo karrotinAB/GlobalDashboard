@@ -42,6 +42,7 @@ import Presence from './components/Presence';
 import TeamSwitch from './components/TeamSwitch';
 import Splash from './components/Splash';
 import { useA4Fit } from './lib/a4fit';
+import { useUnreadNotes } from './lib/plazaMail';
 import { DEFAULT_TEAM, isPersonal } from './lib/team';
 
 const PAGES = [
@@ -146,6 +147,7 @@ export default function App() {
   }, [page]);
   // 보고방 빨간 점: 우리 조 보고에 팀장님·이사님 새 답변 (조 화면에서만)
   const { email: myEmail } = useAccess();
+  const unreadNotes = useUnreadNotes(myEmail);
   const leaderRole = role === 'lead' || role === 'director' ? role : null;
   const reportAlert = useReportAlert(isPersonal(viewTeam) ? null : viewTeam, !tradeOnly && (!isPersonal(viewTeam) || !!leaderRole), myEmail, isPersonal(viewTeam) ? leaderRole : null);
   const tradeReportAlert = useReportAlert('trade', canTrade && !leader, myEmail);
@@ -318,6 +320,7 @@ export default function App() {
             }}
           >
             <PageIcon icon={current.icon} />
+            {unreadNotes > 0 && <span className="jelly-mail-dot" title={`광장에 안 읽은 쪽지 ${unreadNotes}개`} aria-label={`안 읽은 쪽지 ${unreadNotes}개`} />}
           </a>
         ) : (
           <div className="page-icon" aria-hidden="true">
