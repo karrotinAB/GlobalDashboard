@@ -10155,3 +10155,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-pal-done:hover { background: #ffeb99; }
 .pk-pal-all { display: inline-flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
 .pk-fin { white-space: nowrap; }
+.pk-search { flex: 1 1 220px; min-width: 180px; max-width: 360px; }

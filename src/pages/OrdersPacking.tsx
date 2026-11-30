@@ -68,6 +68,15 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t1.data.companies, t2.data.companies, t3.data.companies]);
   const [teamF, setTeamF] = useState('');
+  // 검색: 주문명 · 업체 · 매장코드 · 수출번호 · 주문일 (예: 11.23)
+  const [q, setQ] = useState('');
+  const nq = q.trim().toLowerCase();
+  const hit = (o: T) => {
+    if (!nq) return true;
+    const c = companies.get(o.companyId ?? '');
+    const d = String(o.orderDate ?? '');
+    return `${o.name} ${c?.name ?? ''} ${o.storeCode ?? ''} ${o.expNo ?? ''} ${o.bundle?.name ?? ''} ${d} ${d.replace(/-/g, '.')} ${d.slice(5).replace('-', '.')} ${Number(d.slice(5, 7))}.${Number(d.slice(8, 10))} ${o.team}조`.toLowerCase().includes(nq);
+  };
   // 보는 주: 이번 주 일요일부터 (‹ › 로 한 주씩)
   const thisSun = (() => {
     const d = new Date();
@@ -83,6 +92,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     const groups = new Map<string, T[]>();
     for (const o of orders) {
       if (teamF && o.team !== teamF) continue;
+      if (!hit(o)) continue;
       // 업체 + 실주문 일자(주문접수일 · 없으면 주문일자)별로 한 줄 (묶음은 안 봄)
       const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}`;
       groups.set(k, [...(groups.get(k) ?? []), o]);
@@ -120,7 +130,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const gEnd = finBy ? (finBy < start ? start : finBy) : end;
       return { o, os, key, krw, done, doneAt, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
-  }, [orders, teamF, companies]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, teamF, companies, nq]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
   const palletByDay = useMemo(() => {
     const m = new Map<string, Map<string, typeof bars>>();
@@ -155,6 +166,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     const byKey = new Map<string, Ship & { day: string }>();
     for (const o of orders) {
       if (teamF && o.team !== teamF) continue;
+      if (!hit(o)) continue;
       const s = shipOf(o).slice(0, 10);
       if (!s) continue;
       const k = `${s}|${o.team}|${o.bundle ? `b:${o.bundle.id}` : o.id}`;
@@ -165,7 +177,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     const m = new Map<string, Ship[]>();
     for (const x of byKey.values()) m.set(x.day, [...(m.get(x.day) ?? []), x]);
     return m;
-  }, [orders, teamF]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, teamF, nq, companies]);
   const [shipPick, setShipPick] = useState<string | null>(null); // 누른 날짜의 ★ 목록
 
   // 고치기: 관리자는 모두 · 조원은 자기 조 주문만 / 팀장님 · 이사님 · 무역사무 · IT 검토용은 보기만
@@ -237,6 +250,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
             </option>
           ))}
         </select>
+        <input className="search pk-search" placeholder="🔍 주문 · 업체 · 매장코드 · 수출번호 · 주문일" value={q} onChange={(e) => setQ(e.target.value)} />
+        {nq && <span className="muted small">{bars.length}줄</span>}
         <span className="pk-legend small">
           <span>
             <i className="pk-lg-real" /> 패킹완료일 적힘
