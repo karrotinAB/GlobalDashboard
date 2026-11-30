@@ -379,7 +379,6 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                             <span>
                               {b.done ? '✓ ' : ''}
                               {md(b.gEnd)}
-                              {b.lateBy > 0 ? ` +${b.lateBy}일` : ''}
                             </span>
                           </div>
                           )}
