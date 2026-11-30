@@ -579,13 +579,24 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                           )}
                           {/* 팔렛트 작업 완료일: 무역사무 · 관리자가 직접 (API 가 '작업 전' 이어도) */}
                           {canPallet && (o.packingRequest ?? '팔레트') === '팔레트' && (
-                            <span className="pk-fin" title="팔렛트 작업이 끝난 날 (무역사무 · 관리자) — 넣으면 완료로">
-                              팔렛트{' '}
-                              <span className="pk-fin-edit">
-                                <DateCell value={o.palletDoneOn} onSave={(v) => void save(o, { palletDoneOn: v || null })} />
-                                <i aria-hidden="true">✎</i>
+                            o.palletDoneOn ? (
+                              <span className="pk-fin" title="팔렛트 작업이 끝난 날 (무역사무 · 관리자) — 눌러서 바꾸기 · 지우면 취소">
+                                팔렛트{' '}
+                                <span className="pk-fin-edit">
+                                  <DateCell value={o.palletDoneOn} onSave={(v) => void save(o, { palletDoneOn: v || null })} />
+                                  <i aria-hidden="true">✎</i>
+                                </span>
+                                <button className="link small" title="팔렛트 완료 취소" onClick={() => void save(o, { palletDoneOn: null })}>
+                                  ✕
+                                </button>
                               </span>
-                            </span>
+                            ) : (
+                              !o.finalApproved && (
+                                <button className="pk-pal-done small" onClick={() => void save(o, { palletDoneOn: today })} title="누른 날(오늘)로 팔렛트 작업 완료 — 날짜는 나중에 바꿀 수 있어요">
+                                  ✓ 팔렛트 완료
+                                </button>
+                              )
+                            )
                           )}
                           {!canPallet && o.palletDoneOn && <span className="pk-fin">팔렛트 {dot(o.palletDoneOn)}</span>}
                         </>
@@ -611,9 +622,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                 </>
               )}
               {canPallet && (
-                <label title="팔렛트 작업이 끝난 날 (무역사무 · 관리자)">
-                  팔렛트 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { palletDoneOn: v }))} />
-                </label>
+                <>
+                  <button className="pk-pal-done small" onClick={() => sel.os.forEach((o) => void save(o, { palletDoneOn: today }))} title="누른 날(오늘)로 이 주문들 팔렛트 작업 완료">
+                    ✓ 모두 팔렛트 완료 (오늘)
+                  </button>
+                  <label title="팔렛트 작업이 끝난 날을 다른 날로 (무역사무 · 관리자)">
+                    팔렛트 완료일 <DateCell value={undefined} onSave={(v) => v && sel.os.forEach((o) => void save(o, { palletDoneOn: v }))} />
+                  </label>
+                </>
               )}
               {isAdmin && sel.os.some((o) => o.packListDone) && (
                 <label title="관리자: 실제로 패킹이 끝난 날 (보드 '✓ 패킹 완료' · 간트 줄 끝)">

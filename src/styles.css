@@ -10151,3 +10151,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pk-fin-edit { display: inline-flex; align-items: center; gap: 2px; border: 1px dashed #9cc7ad; border-radius: 6px; padding: 0 4px; background: #f3faf5; cursor: pointer; }
 .pk-fin-edit .cell-view { padding: 0 2px; min-height: 0; line-height: 20px; }
 .pk-fin-edit i { font-style: normal; font-size: 11px; opacity: .7; }
+.pk-pal-done { border: 1px solid #9cc7ad; background: #f3faf5; color: #2f6b47; border-radius: 999px; padding: 1px 10px; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.pk-pal-done:hover { background: #e3f2e8; }
