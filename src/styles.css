@@ -10029,14 +10029,14 @@ button.big { font-size: 15px; padding: 10px 22px; }
 @keyframes pz-hop { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 .pz-king-hours { margin: 0; font-size: 22px; font-weight: 800; }
 .pz-rank { list-style: none; margin: 0; padding: 0; width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 4px; }
-.pz-rank li { display: grid; grid-template-columns: 22px 26px 92px 1fr auto; align-items: center; gap: 6px; }
+.pz-rank li { display: grid; grid-template-columns: 22px 26px 72px minmax(0, 1fr) 96px; align-items: center; gap: 6px; }
 .pz-rank li.top { font-weight: 700; }
 .pz-rank img { width: 24px; height: 24px; object-fit: contain; }
 .pz-rank-n { text-align: center; color: #8c6a1f; font-weight: 800; }
 .pz-rank-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pz-rank-bar { height: 10px; border-radius: 6px; background: #f3ece8; overflow: hidden; }
 .pz-rank-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f6c94e, #e5a43a); border-radius: 6px; transform-origin: left; animation: pz-grow .6s ease-out both; }
-.pz-rank-h { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pz-rank-h { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 @keyframes pz-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .nt-todo-list li { display: flex; align-items: center; gap: 4px; }
 .nt-todo-list li .nt-todo-row { flex: 1; min-width: 0; }
