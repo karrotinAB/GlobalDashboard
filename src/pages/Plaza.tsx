@@ -104,8 +104,23 @@ function lightOf(r: Attendance | undefined, nowMin: number, todayIso = ''): { on
     return { on: true, sign: '', icon: '' };
   }
   if (r.status === '근무전') {
-    // 아침 시차로 늦게 오는 날: 시차가 끝나는 시각
-    if (tm && /시차|반차|외출/.test(txt) && Number(tm[1]) < 12) return { on: false, sign: '곧 출근', icon: '⏱', msg: `곧 갑니다! ${hourText(Number(tm[3]) * 60 + Number(tm[4]))}에 봐요 🏃` };
+    // 아침 시차로 늦게 오는 날: 시차가 끝나는 시각 (출근 예정) 이 되면 도착한 걸로 — mem 은 정해진 시각에만 받아 와서 '근무' 가 늦게 들어옴
+    //   '대체시차 09:00~11:00' 처럼 시각으로 · '대체시차 [출근 시간 기준] 2시간' 처럼 길이로 적힌 것 둘 다
+    let arrive = -1;
+    if (tm && /시차|반차|외출/.test(txt) && Number(tm[1]) < 12) arrive = Number(tm[3]) * 60 + Number(tm[4]);
+    else if (/시차|반차|외출/.test(txt) && /출근/.test(r.period ?? '') && r.start) {
+      const dur = Number(r.period?.match(/(\d+)\s*시간/)?.[1] ?? 0) * 60 + Number(r.period?.match(/(\d+)\s*분/)?.[1] ?? 0);
+      const [sh, sm] = r.start.split(':').map(Number);
+      if (dur > 0 && Number.isFinite(sh)) arrive = sh * 60 + (sm || 0) + dur;
+    }
+    if (arrive >= 0) {
+      if (nowMin >= arrive) {
+        const [eh, em] = (r.end ?? '').split(':').map(Number);
+        if (r.end && Number.isFinite(eh) && nowMin >= eh * 60 + (em || 0)) return { on: false, sign: '퇴근', icon: '🌙', msg: '오늘 영업 끝났습니다 🌙' };
+        return { on: true, sign: '', icon: '' };
+      }
+      return { on: false, sign: '곧 출근', icon: '⏱', msg: `곧 갑니다! ${hourText(arrive)}에 봐요 🏃` };
+    }
     return { on: false, sign: '출근 전', icon: '💤' };
   }
   if (/연차|휴가|반차|병가|경조/.test(txt)) return { on: false, sign: '휴가', icon: '🌴', msg: `나를 찾지 마시오. ${backDay(r.period, todayIso)}에 돌아올 예정 🌴` };
@@ -535,8 +550,13 @@ export default function Plaza() {
         <StatueModal
           onClose={() => setStatueOpen(false)}
           people={ring.map((x) => {
-            const label = x.m ? x.m.name : nameOf(x.email) || x.leader?.name || x.email.split('@')[0];
-            return { key: x.key, label, names: [...(x.m ? [memKey(x.m), x.m.name] : []), nameOf(x.email), x.leader?.name ?? ''], src: x.m ? characterSrc(charOf(x.m)) : undefined };
+            if (x.leader) {
+              const full = contacts[x.leader.email]?.name || x.leader.name || x.leader.email.split('@')[0];
+              const short = /^[가-힣]{3}$/.test(full) ? full.slice(1) : full;
+              return { key: x.key, label: `${short} ${x.leader.role === 'director' ? '이사님' : '팀장님'}`, names: [full, nameOf(x.email), x.leader.name ?? ''], leader: { email: x.leader.email, name: full, space: x.leader.space } };
+            }
+            const m = withProfile(x.m!, profiles);
+            return { key: x.key, label: m.name, names: [memKey(m), m.name, nameOf(x.email)], src: characterSrc(charOf(m)) };
           })}
         />
       )}
@@ -1139,11 +1159,26 @@ function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice'
 
 /** 동상: 🏆 개근상 (내용은 준비 중) */
 /** 🏆 이번달 개근왕: 이번 달 근무 시간 합 1등 (시차·반차 빼고 · 출장은 안 침) + 순위 */
-function StatueModal({ onClose, people }: { onClose: () => void; people: { key: string; label: string; names: string[]; src?: string }[] }) {
+type KingPerson = { key: string; label: string; names: string[]; src?: string; leader?: { email: string; name: string; space?: string } };
+/** 팀장님 · 이사님 캐릭터: 집과 같은 방식 (개인 공간 담당자 → 프로필) */
+function LeaderAvatar({ email, name, space }: { email: string; name: string; space?: string }) {
+  const sp = useSpaceData(space ?? '', space ? ['members'] : []);
+  const { profiles } = useProfiles();
+  const list = (sp.data.members as Member[] | undefined) ?? [];
+  const mine = list.find((x) => (x.email ?? '').toLowerCase() === email) ?? list[0];
+  const base: Member = { id: email, name, color: '#b38a7d', order: 0, email };
+  const card = withProfile(mine ? { ...base, character: mine.character } : base, profiles);
+  return <img src={characterSrc(charOf(card))} alt="" draggable={false} />;
+}
+function KingAvatar({ p }: { p?: KingPerson }) {
+  if (p?.leader) return <LeaderAvatar {...p.leader} />;
+  return p?.src ? <img src={p.src} alt="" draggable={false} /> : <img src="./plaza/statue.png" alt="" draggable={false} />;
+}
+function StatueModal({ onClose, people }: { onClose: () => void; people: KingPerson[] }) {
   const recs = useMonthAttendance(true);
   const now = new Date();
   const rows = recs ? rankKings(recs, people, now) : null;
-  const srcOf = (k: string) => people.find((p) => p.key === k)?.src;
+  const personOf = (k: string) => people.find((p) => p.key === k);
   const top = rows?.[0];
   const kings = rows && top ? rows.filter((r) => r.minutes === top.minutes) : [];
   return (
@@ -1164,7 +1199,7 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: { key: 
                 {kings.map((k) => (
                   <div key={k.key} className="pz-king-one">
                     <span className="pz-crown">👑</span>
-                    {srcOf(k.key) ? <img src={srcOf(k.key)} alt="" draggable={false} /> : <img src="./plaza/statue.png" alt="" draggable={false} />}
+                    <KingAvatar p={personOf(k.key)} />
                     <b>{k.label}</b>
                   </div>
                 ))}
@@ -1176,7 +1211,7 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: { key: 
                 {rows.slice(0, 10).map((r, i) => (
                   <li key={r.key} className={r.minutes === top.minutes ? 'top' : ''}>
                     <span className="pz-rank-n">{rows.findIndex((x) => x.minutes === r.minutes) + 1}</span>
-                    {srcOf(r.key) && <img src={srcOf(r.key)} alt="" />}
+                    <KingAvatar p={personOf(r.key)} />
                     <span className="pz-rank-name">{r.label}</span>
                     <span className="pz-rank-bar">
                       <i style={{ width: `${(r.minutes / top.minutes) * 100}%`, animationDelay: `${i * 60}ms` }} />
