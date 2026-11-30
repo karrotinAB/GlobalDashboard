@@ -3,24 +3,35 @@
 //   → / Space / PageDown 다음 · ← / PageUp 이전 · T 목차 · H 메모 숨기기 · D 어둡게 끄기 · Esc 끝내기
 //   발표 중에도 화면은 그대로 눌러짐 (진짜 데모)
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
-import { PRESENT_DECK, PRESENT_TOC, type PresentStep, type PresentTarget } from '../lib/presentDeck';
+import { PRESENT_DECK, tocOf, type PresentStep, type PresentTarget } from '../lib/presentDeck';
+import { guideDeck } from '../lib/guideDeck';
 import { rectOf } from '../lib/zoom';
 
 const KEY = 'gd:present';
+const KIND = 'gd:presentKind'; // 'it' = IT 발표 · 'guide' = 글사부 설명 (고른 장만)
+export type DeckKind = 'it' | 'guide';
+let kind: DeckKind = (() => {
+  try {
+    return localStorage.getItem(KIND) === 'guide' ? 'guide' : 'it';
+  } catch {
+    return 'it';
+  }
+})();
+let DECK: PresentStep[] = kind === 'guide' ? guideDeck() : PRESENT_DECK;
 const subs = new Set<() => void>();
 const read = (): number | null => {
   try {
     const v = localStorage.getItem(KEY);
     if (v === null) return null;
     const n = Number(v);
-    return Number.isFinite(n) ? Math.max(0, Math.min(PRESENT_DECK.length - 1, n)) : 0;
+    return Number.isFinite(n) ? Math.max(0, Math.min(DECK.length - 1, n)) : 0;
   } catch {
     return null;
   }
 };
 let cur: number | null = read();
 function setStep(n: number | null) {
-  cur = n === null ? null : Math.max(0, Math.min(PRESENT_DECK.length - 1, n));
+  cur = n === null ? null : Math.max(0, Math.min(DECK.length - 1, n));
   try {
     if (cur === null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, String(cur));
@@ -33,7 +44,27 @@ const subscribe = (f: () => void) => {
   subs.add(f);
   return () => subs.delete(f);
 };
-export const startPresent = () => setStep(0);
+export const startPresent = (k: DeckKind = 'it') => {
+  kind = k;
+  DECK = k === 'guide' ? guideDeck() : PRESENT_DECK;
+  try {
+    localStorage.setItem(KIND, k);
+  } catch {
+    /* 무시 */
+  }
+  setStep(0);
+};
+/** 페이지 안 탭을 미리 골라 둠 (각 페이지가 localStorage 로 탭을 기억 · 열려 있으면 'gd-ls' 로 바로 바꿈) */
+export function applyLs(ls?: Record<string, string>) {
+  for (const [k, v] of Object.entries(ls ?? {})) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* 무시 */
+    }
+    window.dispatchEvent(new CustomEvent('gd-ls', { detail: { key: k, value: v } }));
+  }
+}
 export const usePresenting = () => useSyncExternalStore(subscribe, () => cur) !== null;
 
 function findTarget(t: PresentTarget): Element | null {
@@ -52,10 +83,12 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
   const [toc, setToc] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [mark, setMark] = useState<Box | null>(null); // 메뉴 안 눌러야 할 줄
-  const s: PresentStep | null = step === null ? null : PRESENT_DECK[step];
+  const s: PresentStep | null = step === null ? null : DECK[step] ?? null;
+  const TOC = tocOf(DECK);
 
   // 단계가 바뀌면 그 페이지로
   useEffect(() => {
+    if (s?.ls) applyLs(s.ls);
     if (!s?.page || s.stay) return;
     const want = `#/${s.page}`;
     if (window.location.hash.split('?')[0] !== want) window.location.hash = `/${s.page}`;
@@ -139,7 +172,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
       if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') setStep(step + 1);
       else if (k === 'ArrowLeft' || k === 'PageUp') setStep(step - 1);
       else if (k === 'Home') setStep(0);
-      else if (k === 'End') setStep(PRESENT_DECK.length - 1);
+      else if (k === 'End') setStep(DECK.length - 1);
       else if (k === 'Escape') {
         if (document.querySelector('[role="menu"], [role="dialog"]')) return; // 열린 메뉴 · 창부터 닫기
         setStep(null);
@@ -169,7 +202,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
   if (step === null || !s || !allowed) return null;
   const slide = !s.page;
   const over = !!s.page && !!s.over; // 실제 화면 위에 어둡게 깔고 슬라이드
-  const last = step === PRESENT_DECK.length - 1;
+  const last = step === DECK.length - 1;
   const pad = 10;
 
   return (
@@ -211,7 +244,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
               <b>목차</b>
               <span className="muted small">눌러서 그 장으로 · T 로 열고 닫기</span>
             </div>
-            {PRESENT_TOC.map((g) => {
+            {TOC.map((g) => {
               const here = g.steps.some((x) => x.i === step);
               return (
                 <div key={g.section} className={`pm-toc-sec ${here ? 'here' : ''}`}>
@@ -242,7 +275,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
           ←
         </button>
         <span className="pm-count" title={s.section}>
-          {step + 1} / {PRESENT_DECK.length}
+          {step + 1} / {DECK.length}
         </span>
         <button onClick={() => (last ? setStep(null) : setStep(step + 1))} aria-label={last ? '발표 끝내기' : '다음'}>
           {last ? '끝' : '→'}
@@ -258,7 +291,7 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
           </button>
         )}
         <span className="pm-dots" aria-hidden="true">
-          {PRESENT_DECK.map((_, i) => (
+          {DECK.map((_, i) => (
             <i key={i} className={i === step ? 'on' : i < step ? 'done' : ''} onClick={() => setStep(i)} />
           ))}
         </span>

@@ -1,3 +1,5 @@
+import GuidePicker from '../components/GuidePicker';
+import { useLsTab } from '../lib/lsTab';
 import { startPresent } from '../components/PresentMode';
 import { SALES_CURRENCIES } from '../lib/sales';
 import { disablePush, enablePush, sendTestPush, usePushState } from '../lib/push';
@@ -123,6 +125,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       return 'general';
     }
   });
+  useLsTab('gd:settingsTab', (v) => setStab(v === 'admin' || v === 'header' ? v : 'general'));
   const pickTab = (t: 'general' | 'admin' | 'header') => {
     setStab(t);
     try {
@@ -198,6 +201,14 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
           <button className="primary" onClick={() => startPresent()}>
             🎤 발표 시작
           </button>
+        </section>
+      )}
+      {/* 📘 글사부 설명 모드: 모든 페이지 · 기능 설명 — 목차에서 고른 장만 */}
+      {showAdm && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
+        <section className="card">
+          <h2>📘 글사부 설명 모드</h2>
+          <p className="muted small">글로벌사업부 사람들에게 페이지 · 기능을 하나씩 보여 주며 설명해요. 목차에서 보여줄 장을 골라 저장하면 그 장만 나와요.</p>
+          <GuidePicker />
         </section>
       )}
       {/* 무역사무 담당자: 무역사무 계정, 또는 관리자가 무역사무 페이지에서 설정에 들어왔을 때만 */}

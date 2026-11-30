@@ -1,3 +1,4 @@
+import { useLsTab } from '../lib/lsTab';
 import OrdersPacking from './OrdersPacking';
 import { useOrderUsd, useStoreBranches } from '../lib/sales';
 import { useStoreNames } from '../lib/storeNames';
@@ -1409,6 +1410,7 @@ export default function Orders() {
       return 'list';
     }
   });
+  useLsTab('gd:ordersTab', (v) => setTab(v === 'pack' ? 'pack' : 'list'));
   const pickTab = (t: 'list' | 'pack') => {
     setTab(t);
     try {

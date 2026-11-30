@@ -1,0 +1,99 @@
+// 📘 글사부 설명 모드: 목차에서 보여줄 장 고르기 (저장) → 설명 시작하면 고른 장만
+import { useState } from 'react';
+import { GUIDE_DECK, readGuidePick, saveGuidePick } from '../lib/guideDeck';
+import { tocOf } from '../lib/presentDeck';
+import { startPresent } from './PresentMode';
+
+const FIXED = new Set(['cover', 'end']); // 늘 들어감
+export default function GuidePicker() {
+  const toc = tocOf(GUIDE_DECK);
+  const allIds = GUIDE_DECK.map((s) => s.id).filter((id) => !FIXED.has(id));
+  const [pick, setPick] = useState<Set<string>>(() => new Set(readGuidePick() ?? allIds));
+  const [saved, setSaved] = useState(true);
+  const [open, setOpen] = useState<string | null>(null);
+  const flip = (ids: string[], on: boolean) => {
+    const n = new Set(pick);
+    ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
+    setPick(n);
+    setSaved(false);
+  };
+  const save = () => {
+    saveGuidePick(pick.size === allIds.length ? null : allIds.filter((id) => pick.has(id)));
+    setSaved(true);
+  };
+  const n = allIds.filter((id) => pick.has(id)).length;
+  return (
+    <div className="gp">
+      <div className="gp-tools small">
+        <span>
+          고른 장 <b>{n}</b> / {allIds.length} <span className="muted">(표지 · 마무리는 늘 들어가요)</span>
+        </span>
+        <button className="link small" onClick={() => flip(allIds, true)}>
+          전체 선택
+        </button>
+        <button className="link small" onClick={() => flip(allIds, false)}>
+          전체 해제
+        </button>
+      </div>
+      <div className="gp-toc">
+        {toc.map((g) => {
+          const ids = g.steps.map((x) => GUIDE_DECK[x.i].id).filter((id) => !FIXED.has(id));
+          if (!ids.length) return null;
+          const on = ids.filter((id) => pick.has(id)).length;
+          return (
+            <div key={g.section} className={`gp-sec ${on ? 'on' : ''}`}>
+              <div className="gp-sec-h">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={on === ids.length}
+                    ref={(el) => {
+                      if (el) el.indeterminate = on > 0 && on < ids.length;
+                    }}
+                    onChange={(e) => flip(ids, e.target.checked)}
+                  />
+                  <b>{g.section}</b>
+                </label>
+                <button className="link small" onClick={() => setOpen(open === g.section ? null : g.section)}>
+                  {on}/{ids.length}장 {open === g.section ? '▴' : '▾'}
+                </button>
+              </div>
+              {open === g.section && (
+                <div className="gp-steps">
+                  {g.steps
+                    .filter((x) => !FIXED.has(GUIDE_DECK[x.i].id))
+                    .map((x) => {
+                      const id = GUIDE_DECK[x.i].id;
+                      return (
+                        <label key={id} className="small">
+                          <input type="checkbox" checked={pick.has(id)} onChange={(e) => flip([id], e.target.checked)} /> {x.title}
+                        </label>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="btn-row">
+        <button disabled={saved} onClick={save}>
+          {saved ? '✓ 저장됨' : '💾 선택 저장'}
+        </button>
+        <button
+          className="primary"
+          disabled={!n}
+          onClick={() => {
+            save();
+            startPresent('guide');
+          }}
+        >
+          📘 설명 시작 ({n + 2}장)
+        </button>
+      </div>
+      <p className="muted small" style={{ margin: 0 }}>
+        ← → 로 넘기고 · T 목차 · Esc 끝내기. 선택은 이 컴퓨터에 저장돼요.
+      </p>
+    </div>
+  );
+}

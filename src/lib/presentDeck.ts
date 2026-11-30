@@ -51,6 +51,8 @@ export interface PresentStep {
   stay?: boolean;
   /** 메모 없이 화면만 보여주기 */
   bare?: boolean;
+  /** 이 장에 오면 페이지 안 탭을 골라 둠 (예: { 'gd:ordersTab': 'pack' }) */
+  ls?: Record<string, string>;
   /** 메모 위치 (기본: 오른쪽 아래) */
   note?: 'right' | 'left' | 'bottom' | 'top';
 }
@@ -460,7 +462,7 @@ export const PRESENT_DECK: PresentStep[] = [
 ];
 
 /** 목차: 묶음 이름 + 그 묶음의 첫 칸 번호 */
-export const PRESENT_TOC: { section: string; start: number; steps: { i: number; title: string }[] }[] = PRESENT_DECK.reduce(
+export const tocOf = (deck: PresentStep[]): { section: string; start: number; steps: { i: number; title: string }[] }[] => deck.reduce(
   (acc, s, i) => {
     const last = acc[acc.length - 1];
     if (last && last.section === s.section) last.steps.push({ i, title: s.title });
@@ -469,3 +471,4 @@ export const PRESENT_TOC: { section: string; start: number; steps: { i: number; 
   },
   [] as { section: string; start: number; steps: { i: number; title: string }[] }[],
 );
+export const PRESENT_TOC = tocOf(PRESENT_DECK);

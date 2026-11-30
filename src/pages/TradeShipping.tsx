@@ -1,3 +1,4 @@
+import { useLsTab } from '../lib/lsTab';
 // 무역사무 › 🚚 출고 관리: 1~3조에서 출고 승인된 주문을 묶음별로 (조원 화면과 같은 표)
 //   무역사무가 고치는 것: 외화정리 · 수출면장 · 배차 · 관리부출고(날짜 → 그 조 주문 관리 출고일) · 출고마감 · 결재서류 · 단계별 파일
 //   저장: 그 조 주문 문서의 ship · shipDate · bundle(ship · shipDate) 만 (서버 규칙도 이 칸만 허락)
@@ -21,6 +22,7 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
       return 'ship';
     }
   });
+  useLsTab('gd:tshipTab', (v) => setTab(v === 'pack' ? 'pack' : 'ship'));
   const pickTab = (t: 'ship' | 'pack') => {
     setTab(t);
     try {

@@ -78,10 +78,13 @@ export const pathText = (d: FeatureDest) => d.path.join(' > ');
 
 /** 그 기능으로 이동: 탭 미리 고르고 → 페이지 → (제목이 있으면) 거기로 스크롤 + 반짝 */
 export function goFeature(d: FeatureDest) {
-  try {
-    for (const [k, v] of Object.entries(d.ls ?? {})) localStorage.setItem(k, v);
-  } catch {
-    /* 무시 */
+  for (const [k, v] of Object.entries(d.ls ?? {})) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* 무시 */
+    }
+    window.dispatchEvent(new CustomEvent('gd-ls', { detail: { key: k, value: v } }));
   }
   window.location.hash = d.hash.replace(/^#/, '');
   if (!d.find && !d.sel) return;
