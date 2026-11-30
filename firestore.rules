@@ -96,6 +96,17 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
     }
 
+    // 광장 게시판 투표 · 설문: 모두 읽고 만듦 (볼 사람은 사이트에서 거름) · 만든 사람 · 관리자는 고치고 지움
+    //   다른 사람은 자기 답(responses 의 자기 칸)과, 보기 더하기(questions)만
+    match /polls/{id} {
+      allow read: if isAny();
+      allow create: if isAny() && request.resource.data.authorEmail == myEmail();
+      allow update: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail())
+        || (isAny() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['responses', 'questions'])
+            && request.resource.data.get('responses', {}).diff(resource.data.get('responses', {})).affectedKeys().hasOnly([myEmail()]));
+      allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
+    }
+
     // 무역사무 업체 메모 (체크박스 메모 · 홈에 보일 순서): 모두 읽고, 무역사무·관리자가 씀
     match /tradeMemos/{id} {
       allow read: if isAny();

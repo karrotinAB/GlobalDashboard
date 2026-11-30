@@ -17,6 +17,7 @@ import { parseDate } from '../components/DateInput';
 import { useProfiles, withProfile } from '../lib/profiles';
 import { isRead, useNotices, visibleNotices } from '../lib/notices';
 import { NoticeBoard } from '../components/Notices';
+import { PollBoard } from '../components/Polls';
 import { useWeather, weatherFxOf } from '../lib/weather';
 import { BLINKS, isXmas, PALETTES, type LightBlink, type LightPalette } from '../components/LightsFx';
 import { TEAMS, teamLabel } from '../lib/team';
@@ -1062,7 +1063,7 @@ function PlazaWeather({ mode, level }: { mode: 'rain' | 'snow'; level: 1 | 2 | 3
 function BoardModal({ onClose }: { onClose: () => void }) {
   const TABS = [
     { key: 'notice', label: '📢 공지사항', soon: '마을 공지가 여기에 올라와요.' },
-    { key: 'vote', label: '🗳 투표', soon: '점심 메뉴 · 회식 장소 같은 투표를 여기서 해요.' },
+    { key: 'vote', label: '🗳 투표 · 설문', soon: '' },
     { key: 'game', label: '🎮 게임', soon: '잠깐 쉬어 가는 작은 게임이 들어올 거예요.' },
   ] as const;
   const [tab, setTab] = useState<(typeof TABS)[number]['key']>(() => {
@@ -1094,6 +1095,8 @@ function BoardModal({ onClose }: { onClose: () => void }) {
         </div>
         {tab === 'notice' ? (
           <NoticeBoard />
+        ) : tab === 'vote' ? (
+          <PollBoard />
         ) : (
           <div className="pz-board-body">
             <p className="pz-soon">{cur.label}</p>

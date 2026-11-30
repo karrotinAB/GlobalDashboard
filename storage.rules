@@ -27,6 +27,12 @@ service firebase.storage {
       allow create: if isAny() && request.resource.size < 20 * 1024 * 1024;
     }
     // 보고방 사진·파일 (조원 · 팀장님 · 이사님 · 관리자)
+    // 광장 투표 · 설문 사진
+    match /polls/{pollId}/{file} {
+      allow read: if isAny();
+      allow delete: if isAny() && notAuditor();
+      allow create: if isAny() && request.resource.size < 20 * 1024 * 1024;
+    }
     match /reports/{reportId}/{file} {
       allow read: if isAny();
       allow delete: if isAny() && notAuditor();
