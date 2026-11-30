@@ -137,6 +137,22 @@ export async function onStatusChanged(db, email, before, after) {
 
 /** 새 공지 (광장 게시판) → 볼 사람 (전체 / 조 / 개인) 에게 · 쓴 사람 빼고
  *  audience: { groups: ['1'·'2'·'3'·'trade'·'leaders'], people: [이메일] } · 없으면 전체 */
+async function audienceEmails(db, a, authorEmail) {
+  const roles = (await db.collection('roles').get()).docs.map((d) => ({ email: low(d.id), level: d.get('level'), team: String(d.get('team') ?? '2') }));
+  const all = !a || (!(a.groups ?? []).length && !(a.people ?? []).length);
+  const groupOf = (r) => (r.level === 'trade' ? 'trade' : r.level === 'lead' || r.level === 'director' ? 'leaders' : r.level === 'member' || r.level === 'admin' ? r.team : '');
+  return roles
+    .filter((r) => r.level !== 'auditor')
+    .filter((r) => all || (a.groups ?? []).includes(groupOf(r)) || (a.people ?? []).map(low).includes(r.email))
+    .map((r) => r.email)
+    .filter((e) => e !== low(authorEmail));
+}
+/** 광장 게임 결과 공유 → 볼 사람에게 (누르면 같은 결과가 다시 재생됨) */
+export async function onGameShared(db, id, s) {
+  const to = await audienceEmails(db, s.audience, s.authorEmail);
+  const g = s.game === 'wheel' ? '🎡 돌림판' : s.game === 'ladder' ? '🪜 사다리' : '🎁 당첨뽑기';
+  return sendPush(db, to, { title: `🎮 ${s.authorName ?? ''}님이 ${g} 결과를 공유했어요`, body: s.topic ?? '', link: `./#/plaza?game=${id}`, tag: `gs-${id}` });
+}
 export async function onNoticeCreated(db, id, n) {
   const roles = (await db.collection('roles').get()).docs.map((d) => ({ email: low(d.id), level: d.get('level'), team: String(d.get('team') ?? '2') }));
   const a = n.audience;

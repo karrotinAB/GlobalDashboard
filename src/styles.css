@@ -10042,3 +10042,10 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .nt-todo-list li .nt-todo-row { flex: 1; min-width: 0; }
 .nt-todo-go { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--muted, #8a7a70); text-decoration: none; font-size: 13px; }
 .nt-todo-go:hover { background: #f3ece8; color: var(--ink); }
+.gm-topic.ro { background: #fff8e1; border-color: #f0d9a0; text-align: center; }
+.gm-chip.ro { padding-right: 10px; }
+.gm-share { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: #fffdf8; }
+.gm-share.done { align-items: stretch; }
+.gm-share-link { display: flex; gap: 6px; }
+.gm-share-link input { flex: 1; min-width: 0; font: inherit; font-size: 12px; }
+.gm-shared-by { margin-left: auto; }

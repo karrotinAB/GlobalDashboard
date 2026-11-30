@@ -1,8 +1,14 @@
 // 광장 게시판 › 🎮 게임: 메뉴판 → 🎡 돌림판 · 🪜 사다리게임 (각자 캐릭터가 타고 내려감) · 🎁 당첨뽑기
-//   주제 · 이름 넣고 창 안에서 바로 (저장 안 함 — 그 자리에서 하는 놀이)
+//   주제 · 이름 넣고 창 안에서 바로 · 결과는 '🔗 결과 공유하기' 로 링크를 만들면 받은 사람이 같은 화면을 다시 봄
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from '../data/store';
 import { characterSrc, charOf, DEFAULT_CHARS } from './ui';
+import { useAccess } from './AuthGate';
+import { useNameOf } from './AddressBook';
+import AudiencePicker from './AudiencePicker';
+import { uid } from '../lib/date';
+import { audienceLabel, canSee, type Audience } from '../lib/audience';
+import { saveGameShare, shareLink, useGameShare, type DrawData, type GameShare, type LadderData, type WheelData } from '../lib/gameShare';
 
 type Game = 'wheel' | 'ladder' | 'draw';
 const MENU: { key: Game; icon: string; title: string; desc: string; color: string }[] = [
@@ -61,17 +67,88 @@ function NamesInput({ names, setNames, placeholder = '이름 (쉼표 · Enter �
   );
 }
 
-/** 🎡 돌림판 */
-function Wheel() {
-  const [topic, setTopic] = useState('');
-  const [items, setItems] = useState<string[]>([]);
+/** 🔗 결과 공유하기: 볼 사람 고르고 → 링크 (받는 사람에게 알림도 감) */
+function ShareBox({ topic, make }: { topic: string; make: () => Pick<GameShare, 'game' | 'data'> }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const [open, setOpen] = useState(false);
+  const [aud, setAud] = useState<Audience>({ all: true });
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    setBusy(true);
+    try {
+      const id = uid();
+      const audience = aud.all !== false || !(aud.groups?.length || aud.people?.length) ? undefined : { groups: aud.groups ?? [], people: aud.people ?? [] };
+      await saveGameShare({
+        id,
+        topic: topic.trim(),
+        ...make(),
+        ...(audience ? { audience } : {}),
+        authorEmail: access.email || undefined,
+        authorName: access.accountName || nameOf(access.email) || undefined,
+        createdAt: new Date().toISOString(),
+      } as GameShare);
+      setLink(shareLink(id));
+    } catch (e) {
+      alert(`공유하지 못했어요: ${(e as Error).message}\n(서버 규칙을 새로 올렸는지 확인해 주세요 — deploy.bat)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = () => {
+    if (!link) return;
+    void navigator.clipboard?.writeText(link).then(() => (setCopied(true), window.setTimeout(() => setCopied(false), 1500)));
+  };
+  if (link)
+    return (
+      <div className="gm-share done">
+        <span className="small">🔗 공유했어요 · {audienceLabel(aud.all !== false ? undefined : aud)} 에게 알림이 가요</span>
+        <div className="gm-share-link">
+          <input readOnly value={link} onFocus={(e) => e.target.select()} />
+          <button className="small" onClick={copy}>
+            {copied ? '복사됨 ✓' : '📋 복사'}
+          </button>
+        </div>
+      </div>
+    );
+  if (!open)
+    return (
+      <div className="gm-act">
+        <button className="small" onClick={() => setOpen(true)}>
+          🔗 결과 공유하기
+        </button>
+      </div>
+    );
+  return (
+    <div className="gm-share">
+      <AudiencePicker value={aud} onChange={setAud} />
+      <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+        <button className="small" onClick={() => setOpen(false)}>
+          취소
+        </button>
+        <button className="primary small" disabled={busy} onClick={() => void share()}>
+          {busy ? '만드는 중…' : '공유 링크 만들기'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 🎡 돌림판 (share: 공유받은 결과를 다시 보기) */
+function Wheel({ share }: { share?: { topic: string; data: WheelData } }) {
+  const [topic, setTopic] = useState(share?.topic ?? '');
+  const [items, setItems] = useState<string[]>(share?.data.items ?? []);
   const [rot, setRot] = useState(0);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [picked, setPicked] = useState(-1);
   const n = items.length;
   const spin = () => {
     if (n < 2 || spinning) return;
-    const pick = Math.floor(Math.random() * n);
+    const pick = share ? share.data.pick : Math.floor(Math.random() * n);
+    setPicked(pick);
     const slice = 360 / n;
     // 위쪽 화살표(0°)에 pick 칸 가운데가 오게: 칸 i 의 가운데 = (i + 0.5) * slice
     const target = 360 * 6 + (360 - (pick + 0.5) * slice) + (Math.random() - 0.5) * slice * 0.6;
@@ -84,6 +161,13 @@ function Wheel() {
       setResult(items[pick]);
     }, 4200);
   };
+  // 공유받은 결과: 열면 바로 돌아감
+  useEffect(() => {
+    if (!share) return;
+    const t = window.setTimeout(spin, 500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const R = 140;
   const arc = (i: number) => {
     const a0 = ((i * 360) / n - 90) * (Math.PI / 180);
@@ -93,8 +177,14 @@ function Wheel() {
   };
   return (
     <div className="gm-wrap">
-      <input className="gm-topic" placeholder="주제 (예: 오늘 커피 쏘는 사람)" value={topic} onChange={(e) => setTopic(e.target.value)} />
-      <NamesInput names={items} setNames={(x) => (setItems(x), setResult(null))} placeholder="이름 · 메뉴 (쉼표 · Enter 로 여러 개)" />
+      {share ? (
+        share.topic && <div className="gm-topic ro">{share.topic}</div>
+      ) : (
+        <>
+          <input className="gm-topic" placeholder="주제 (예: 오늘 커피 쏘는 사람)" value={topic} onChange={(e) => setTopic(e.target.value)} />
+          <NamesInput names={items} setNames={(x) => (setItems(x), setResult(null))} placeholder="이름 · 메뉴 (쉼표 · Enter 로 여러 개)" />
+        </>
+      )}
       <div className="gm-wheel-box">
         <div className="gm-pointer">▼</div>
         <svg viewBox="-150 -150 300 300" className="gm-wheel" style={{ transform: `rotate(${rot}deg)`, transition: spinning ? 'transform 4.2s cubic-bezier(0.17, 0.67, 0.12, 1)' : 'none' }}>
@@ -114,7 +204,7 @@ function Wheel() {
       </div>
       <div className="gm-act">
         <button className="primary big" disabled={n < 2 || spinning} onClick={spin}>
-          {spinning ? '돌아가는 중…' : '🎡 돌리기'}
+          {spinning ? '돌아가는 중…' : share ? '▶ 다시 보기' : '🎡 돌리기'}
         </button>
         {n < 2 && <span className="muted small">두 개 이상 넣어 주세요</span>}
       </div>
@@ -124,16 +214,17 @@ function Wheel() {
           <b>🎉 {result}</b>
         </div>
       )}
+      {result && !share && <ShareBox key={`${picked}-${rot}`} topic={topic} make={() => ({ game: 'wheel', data: { items, pick: picked } })} />}
     </div>
   );
 }
 
 /** 🪜 사다리게임: 위 = 사람 (캐릭터) · 아래 = 결과 · 가로줄은 무작위 · 시작하면 캐릭터가 차례로 타고 내려감 */
-function Ladder() {
+function Ladder({ share }: { share?: { topic: string; data: LadderData } }) {
   const { data } = useStore();
-  const [topic, setTopic] = useState('');
-  const [names, setNames] = useState<string[]>([]);
-  const [outs, setOuts] = useState<string[]>([]);
+  const [topic, setTopic] = useState(share?.topic ?? '');
+  const [names, setNames] = useState<string[]>(share?.data.names ?? []);
+  const [outs, setOuts] = useState<string[]>(share?.data.results ?? []);
   const [seed, setSeed] = useState(0);
   const [run, setRun] = useState<{ start: number; t0: number; idx: number } | null>(null);
   const [done, setDone] = useState<number[]>([]); // 다 내려간 사람 (시작 칸)
@@ -144,6 +235,7 @@ function Ladder() {
   const ROWS = 12;
   const rungs = useMemo(() => {
     void seed;
+    if (share) return share.data.rungs.map((row) => [...row].map((c) => c === '1'));
     // rows × (n-1): 같은 높이에서 옆 칸과 붙은 가로줄은 안 만듦
     const r: boolean[][] = [];
     for (let y = 0; y < ROWS; y++) {
@@ -171,6 +263,7 @@ function Ladder() {
   const colX = (c: number) => (W / n) * (c + 0.5);
   const rowY = (y: number) => 40 + ((H - 80) / (ROWS + 1)) * (y + 1);
   const charFor = (name: string, i: number) => {
+    if (share?.data.chars[i]) return share.data.chars[i];
     const m = data.members.find((x) => x.name === name);
     return m ? charOf(m) : DEFAULT_CHARS[(i * 5 + 2) % DEFAULT_CHARS.length];
   };
@@ -214,11 +307,24 @@ function Ladder() {
     return { ...pts[pts.length - 1], trail: pts };
   };
   const running = !!run;
+  // 공유받은 결과: 열면 바로 내려감
+  useEffect(() => {
+    if (!share) return;
+    const t = window.setTimeout(start, 500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="gm-wrap">
-      <input className="gm-topic" placeholder="주제 (예: 이번 주 간식 당번)" value={topic} onChange={(e) => setTopic(e.target.value)} />
-      <NamesInput names={names} setNames={(x) => (setNames(x), setDone([]), setRun(null))} />
-      {n >= 2 && (
+      {share ? (
+        share.topic && <div className="gm-topic ro">{share.topic}</div>
+      ) : (
+        <>
+          <input className="gm-topic" placeholder="주제 (예: 이번 주 간식 당번)" value={topic} onChange={(e) => setTopic(e.target.value)} />
+          <NamesInput names={names} setNames={(x) => (setNames(x), setDone([]), setRun(null))} />
+        </>
+      )}
+      {n >= 2 && !share && (
         <div className="gm-outs small">
           <span className="muted">아래 결과</span>
           {results.map((r, i) => (
@@ -268,11 +374,13 @@ function Ladder() {
       )}
       <div className="gm-act">
         <button className="primary big" disabled={n < 2 || running} onClick={start}>
-          {running ? '내려가는 중…' : done.length ? '🪜 다시 타기' : '🪜 시작'}
+          {running ? '내려가는 중…' : share ? '▶ 다시 보기' : done.length ? '🪜 다시 타기' : '🪜 시작'}
         </button>
-        <button disabled={n < 2 || running} onClick={() => (setSeed(seed + 1), setDone([]))}>
-          🔀 사다리 새로
-        </button>
+        {!share && (
+          <button disabled={n < 2 || running} onClick={() => (setSeed(seed + 1), setDone([]))}>
+            🔀 사다리 새로
+          </button>
+        )}
       </div>
       {done.length === n && n >= 2 && (
         <div className="gm-result gm-ladder-res">
@@ -287,21 +395,28 @@ function Ladder() {
           })}
         </div>
       )}
+      {done.length === n && n >= 2 && !share && (
+        <ShareBox
+          key={`${seed}-${names.join(',')}-${results.join(',')}`}
+          topic={topic}
+          make={() => ({ game: 'ladder', data: { names, results, rungs: rungs.map((row) => row.map((x) => (x ? '1' : '0')).join('')), chars: names.map((nm, i) => charFor(nm, i)) } })}
+        />
+      )}
     </div>
   );
 }
 
 /** 🎁 당첨뽑기: 몇 명 뽑을지 · 이름이 빙글빙글 돌다가 멈춤 */
-function Draw() {
-  const [topic, setTopic] = useState('');
-  const [names, setNames] = useState<string[]>([]);
-  const [k, setK] = useState(1);
+function Draw({ share }: { share?: { topic: string; data: DrawData } }) {
+  const [topic, setTopic] = useState(share?.topic ?? '');
+  const [names, setNames] = useState<string[]>(share?.data.names ?? []);
+  const [k, setK] = useState(share?.data.winners.length ?? 1);
   const [rolling, setRolling] = useState<string | null>(null);
   const [winners, setWinners] = useState<string[] | null>(null);
   const go = () => {
     if (!names.length) return;
     setWinners(null);
-    const picked = shuffle(names).slice(0, Math.min(k, names.length));
+    const picked = share ? share.data.winners : shuffle(names).slice(0, Math.min(k, names.length));
     let i = 0;
     const id = window.setInterval(() => setRolling(names[i++ % names.length]), 70);
     window.setTimeout(() => {
@@ -310,17 +425,38 @@ function Draw() {
       setWinners(picked);
     }, 2200);
   };
+  useEffect(() => {
+    if (!share) return;
+    const t = window.setTimeout(go, 500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <div className="gm-wrap">
-      <input className="gm-topic" placeholder="주제 (예: 경품 당첨자)" value={topic} onChange={(e) => setTopic(e.target.value)} />
-      <NamesInput names={names} setNames={(x) => (setNames(x), setWinners(null))} />
+      {share ? (
+        <>
+          {share.topic && <div className="gm-topic ro">{share.topic}</div>}
+          <div className="gm-chips">
+            {names.map((n, i) => (
+              <span key={`${n}-${i}`} className="gm-chip ro">
+                {n}
+              </span>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <input className="gm-topic" placeholder="주제 (예: 경품 당첨자)" value={topic} onChange={(e) => setTopic(e.target.value)} />
+          <NamesInput names={names} setNames={(x) => (setNames(x), setWinners(null))} />
+        </>
+      )}
       <div className="gm-act">
-        <label className="small">
+        <label className="small" hidden={!!share}>
           몇 명 뽑을까요{' '}
           <input type="number" min={1} max={Math.max(1, names.length)} value={k} onChange={(e) => setK(Math.max(1, Number(e.target.value) || 1))} style={{ width: 60 }} />
         </label>
         <button className="primary big" disabled={!names.length || !!rolling} onClick={go}>
-          {rolling ? '뽑는 중…' : '🎁 뽑기'}
+          {rolling ? '뽑는 중…' : share ? '▶ 다시 보기' : '🎁 뽑기'}
         </button>
       </div>
       <div className={`gm-draw ${rolling ? 'rolling' : ''} ${winners ? 'done' : ''}`}>
@@ -337,13 +473,52 @@ function Draw() {
           <span className="muted">{names.length ? '뽑기를 눌러요' : '이름을 넣어 주세요'}</span>
         )}
       </div>
+      {winners && !share && <ShareBox key={winners.join(',')} topic={topic} make={() => ({ game: 'draw', data: { names, winners } })} />}
+    </div>
+  );
+}
+
+/** 공유받은 결과 보기 */
+function SharedGame({ id, onMenu }: { id: string; onMenu: () => void }) {
+  const access = useAccess();
+  const nameOf = useNameOf();
+  const s = useGameShare(id);
+  if (s === undefined) return <p className="muted small">불러오는 중…</p>;
+  const back = (
+    <button className="link small" onClick={onMenu}>
+      ← 게임 메뉴
+    </button>
+  );
+  if (!s || !canSee(s.audience, { email: access.email, role: access.role, team: access.team, author: s.authorEmail }))
+    return (
+      <div className="gm-play">
+        <div className="gm-play-h">{back}</div>
+        <p className="muted">{s ? '이 결과는 볼 수 없어요.' : '공유된 결과를 찾지 못했어요 (지워졌을 수 있어요).'}</p>
+      </div>
+    );
+  const cur = MENU.find((m) => m.key === s.game)!;
+  const d = new Date(s.createdAt);
+  return (
+    <div className="gm-play">
+      <div className="gm-play-h">
+        {back}
+        <b>
+          {cur.icon} {cur.title}
+        </b>
+        <span className="gm-shared-by muted small">
+          🔗 {nameOf(s.authorEmail, s.authorName) || '누군가'}님이 공유한 결과 · {d.getMonth() + 1}.{d.getDate()} {String(d.getHours()).padStart(2, '0')}:{String(d.getMinutes()).padStart(2, '0')}
+        </span>
+      </div>
+      {s.game === 'wheel' ? <Wheel share={s} /> : s.game === 'ladder' ? <Ladder share={s} /> : <Draw share={s} />}
     </div>
   );
 }
 
 /** 게임 탭: 메뉴판 → 고른 게임 */
-export function GameBoard() {
+export function GameBoard({ shareId }: { shareId?: string | null } = {}) {
   const [game, setGame] = useState<Game | null>(null);
+  const [shared, setShared] = useState(shareId ?? null);
+  if (shared) return <SharedGame id={shared} onMenu={() => setShared(null)} />;
   if (!game)
     return (
       <div className="gm-menu">

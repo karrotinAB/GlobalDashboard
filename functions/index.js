@@ -876,6 +876,12 @@ export const pushNoticeCreated = onDocumentCreated({ document: 'notices/{id}', r
   const n = e.data?.data();
   if (n) await onNoticeCreated(db, e.params.id, n).catch((err) => logger.warn('push notice', err.message));
 });
+// 광장 게임 결과 공유 → 볼 사람에게
+import { onGameShared } from './push.js';
+export const pushGameShared = onDocumentCreated({ document: 'gameShares/{id}', region: REGION }, async (e) => {
+  const s = e.data?.data();
+  if (s) await onGameShared(db, e.params.id, s).catch((err) => logger.warn('push game share', err.message));
+});
 // 광장 쪽지 → 받는 사람에게
 import { onPlazaNote } from './push.js';
 export const pushPlazaNote = onDocumentCreated({ document: 'plazaNotes/{id}', region: REGION }, async (e) => {

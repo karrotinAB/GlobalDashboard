@@ -87,6 +87,12 @@ service cloud.firestore {
     }
 
     // 광장 게시판 공지: 모두 읽고 씀 (볼 사람은 사이트에서 거름) · 고치기 · 지우기는 쓴 사람 · 관리자 · 다른 사람은 '확인했어요'(readBy 의 자기 칸)만
+    // 광장 게임 결과 공유 (누구나 만듦 · 만든 사람 · 관리자만 지움)
+    match /gameShares/{id} {
+      allow read: if isAny();
+      allow create: if isAny() && request.resource.data.authorEmail == myEmail();
+      allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
+    }
     match /notices/{id} {
       allow read: if isAny();
       allow create: if isAny() && request.resource.data.authorEmail == myEmail();

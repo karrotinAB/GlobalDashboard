@@ -437,14 +437,15 @@ export default function Plaza() {
   const [truckOpen, setTruckOpen] = useState(false);
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
   // 가운데 게시판 → 공지사항 · 투표 · 게임 (주간 할일 · 알림에서 '#/plaza?board=notice&id=…' 로 바로 열림)
-  const [boardOpen, setBoardOpen] = useState(() => /[?&]board=/.test(window.location.hash));
+  const [boardOpen, setBoardOpen] = useState(() => /[?&](board|game)=/.test(window.location.hash));
   const [boardGo] = useState(() => {
     const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    if (q.get('game')) return { tab: 'game' as const, id: q.get('game') }; // 공유받은 게임 결과
     const b = q.get('board');
     return b === 'notice' || b === 'vote' || b === 'game' ? { tab: b as 'notice' | 'vote' | 'game', id: q.get('id') } : null;
   });
   useEffect(() => {
-    if (/[?&]board=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
+    if (/[?&](board|game)=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
   }, []);
   const acc = useAccess();
   const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
@@ -1123,7 +1124,7 @@ function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice'
         ) : tab === 'vote' ? (
           <PollBoard openId={go?.tab === 'vote' ? go.id : null} />
         ) : tab === 'game' ? (
-          <GameBoard />
+          <GameBoard shareId={go?.tab === 'game' ? go.id : null} />
         ) : (
           <div className="pz-board-body">
             <p className="pz-soon">{cur.label}</p>
