@@ -587,7 +587,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                             </span>
                           )}
                           {o.packingRequest && <span className="tag gray small">{o.packingRequest}</span>}
-                          {(o.finalApproved !== undefined || o.palletDoneOn) && (
+                          {/* 박스 포장(박스중량 등): 팔렛트 작업 없음 */}
+                          {o.packingRequest && o.packingRequest !== '팔레트' && <span className="muted">팔렛트 작업 불필요</span>}
+                          {(!o.packingRequest || o.packingRequest === '팔레트') && (o.finalApproved !== undefined || o.palletDoneOn) && (
                             <span className={o.finalApproved || o.palletDoneOn ? 'ok' : 'no'}>
                               {o.palletDoneOn ? '✓ 팔렛트 작업 완료' : o.finalApproved ? `✓ 팔렛트 작업 완료${o.finalApprovedAt && o.finalApprovedAt >= PACK_AT_FROM ? ` ${dot(o.finalApprovedAt)}` : ''}` : '✗ 팔렛트 작업 전'}
                             </span>
