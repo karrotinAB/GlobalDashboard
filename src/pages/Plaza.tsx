@@ -1309,7 +1309,7 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: KingPer
             </>
           )}
           <p className="muted small" style={{ margin: 0 }}>
-            이번 달 1일 ~ 오늘 출근 ~ 퇴근 시간 합 (시차 · 반차 · 외출은 빼고) · 출장은 출근으로 안 쳐요
+            이번 달 1일 ~ 오늘 출근 ~ 퇴근 시간 합 (점심 1시간 · 시차 · 반차 · 외출은 빼고) · 출장은 출근으로 안 쳐요
           </p>
         </div>
       </Modal>

@@ -1,5 +1,5 @@
 // 🏆 이번달 개근왕: 이번 달 1일부터 오늘까지 근무 '시간' 합이 제일 많은 사람
-//   시간 = 출근 ~ 퇴근 (시차 · 반차 · 외출은 adjustLeave 로 빼고 계산) · 오늘 아직 근무 중이면 지금까지만
+//   시간 = 출근 ~ 퇴근 − 점심 1시간 (12~13시) (시차 · 반차 · 외출은 adjustLeave 로 빼고 계산) · 오늘 아직 근무 중이면 지금까지만
 //   출장은 출근으로 안 침 · 연차 · 휴가 등 출근 기록이 없는 날도 0
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
@@ -43,7 +43,9 @@ export function workMinutes(r: MemAttendance, today: string, nowMin: number): nu
   let e = a.end ? toMin(a.end) : s;
   if (r.date === today && !/퇴근/.test(r.status)) e = Math.min(e, nowMin); // 오늘 아직 근무 중
   if (r.date > today) return 0;
-  return Math.max(0, e - s);
+  // 점심시간 12:00 ~ 13:00 은 빼기 (그 시간에 근무 중이었던 만큼만 — 반차 · 오후 출근이면 덜 빠짐)
+  const lunch = Math.max(0, Math.min(e, 13 * 60) - Math.max(s, 12 * 60));
+  return Math.max(0, e - s - lunch);
 }
 
 export interface KingRow {
