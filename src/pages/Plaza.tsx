@@ -850,7 +850,7 @@ function House({ m, light, mine, unread, onMail, big, flip, sayBelow, roof }: { 
     return () => window.clearTimeout(t);
   }, [say]);
   return (
-    <div className={`pz-house ${light.on ? 'on' : 'off'} ${big ? 'big' : ''} ${mine ? 'mine' : ''} ${flip ? 'flip' : ''}`} style={{ '--c': m.color || '#8c2f3c' } as CSSProperties}>
+    <div className={`pz-house ${light.on ? 'on' : 'off'} ${big ? 'big' : ''} ${mine ? 'mine' : ''} ${flip ? 'flip' : ''} ${mine && unread > 0 ? 'got-mail' : ''}`} style={{ '--c': m.color || '#8c2f3c' } as CSSProperties}>
       {say && light.msg && (
         <div className={`pz-say ${light.memo ? 'memo' : sayBelow ? 'below' : ''}`} onClick={() => setSay(false)}>
           {light.msg}
@@ -866,6 +866,8 @@ function House({ m, light, mine, unread, onMail, big, flip, sayBelow, roof }: { 
         {light.on && <img className="pz-art-char" src={characterSrc(charOf(m))} alt="" draggable={false} />}
         <button className={`pz-mailbox ${mine && unread ? 'has' : ''}`} disabled={!canMail || DATA_MODE === 'local'} onClick={onMail} title={mine ? '받은 쪽지' : canMail ? `${m.name}에게 그림 쪽지` : '로그인 이메일이 없어서 쪽지를 못 보내요'} aria-label={mine ? '받은 쪽지' : `${m.name}에게 그림 쪽지`}>
           {mine && unread > 0 && <i>{unread}</i>}
+          {/* 쪽지 왔어요: 우편함 위에 편지가 둥실 */}
+          {mine && unread > 0 && <span className="pz-mail-pop" aria-hidden="true">💌</span>}
         </button>
       </div>
       <span className="pz-name" title={light.sign || undefined}>

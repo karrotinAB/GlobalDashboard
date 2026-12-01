@@ -10277,3 +10277,15 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .tag { text-align: center; }
 .jelly-wrap { position: relative; display: inline-block; line-height: 0; }
 .jelly-wrap .jelly-mail-dot { top: 4px; right: 2px; }
+/* 해파리: 안 읽은 쪽지가 있으면 둥실 빛남 */
+.jelly-wrap.glow { animation: jelly-glow 1.8s ease-in-out infinite; border-radius: 50%; }
+@keyframes jelly-glow {
+  0%, 100% { filter: drop-shadow(0 0 4px rgba(255, 214, 102, .55)) drop-shadow(0 0 10px rgba(255, 150, 200, .35)); }
+  50% { filter: drop-shadow(0 0 10px rgba(255, 214, 102, .95)) drop-shadow(0 0 22px rgba(255, 150, 200, .7)); }
+}
+/* 광장 내 집: 쪽지 왔으면 우편함이 빛나고 편지가 둥실 */
+.pz-house.got-mail .pz-mailbox { animation: pz-bounce 1.2s ease-in-out infinite, pz-mail-glow 1.6s ease-in-out infinite; }
+@keyframes pz-mail-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 102, 0); background: rgba(255, 236, 160, .25); } 50% { box-shadow: 0 0 14px 6px rgba(255, 214, 102, .75); background: rgba(255, 236, 160, .55); } }
+.pz-mail-pop { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: 18px; line-height: 1; pointer-events: none; animation: pz-mail-float 1.6s ease-in-out infinite; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+.pz-house.flip .pz-mail-pop { transform: translateX(-50%) scaleX(-1); }
+@keyframes pz-mail-float { 0%, 100% { margin-bottom: 2px; opacity: .85; } 50% { margin-bottom: 12px; opacity: 1; } }

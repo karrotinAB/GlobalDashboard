@@ -322,9 +322,8 @@ export default function App() {
             }}
           >
             {/* 빨간 점은 해파리 그림 바로 옆에 (링크가 줄 전체 폭이라 그림을 감싼 칸 기준으로) */}
-            <span className="jelly-wrap">
+            <span className={`jelly-wrap ${unreadNotes > 0 ? 'glow' : ''}`} title={unreadNotes > 0 ? `💌 광장에 안 읽은 쪽지 ${unreadNotes}개` : undefined} aria-label={unreadNotes > 0 ? `안 읽은 쪽지 ${unreadNotes}개` : undefined}>
               <PageIcon icon={current.icon} />
-              {unreadNotes > 0 && <span className="jelly-mail-dot" title={`광장에 안 읽은 쪽지 ${unreadNotes}개`} aria-label={`안 읽은 쪽지 ${unreadNotes}개`} />}
             </span>
           </a>
         ) : (
