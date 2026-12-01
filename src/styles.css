@@ -3388,7 +3388,7 @@ tr.bundle-head .bundle-undo {
 }
 .src-row {
   display: grid;
-  grid-template-columns: 22px 1fr 70px 110px 100px 54px;
+  grid-template-columns: 18px 22px 1fr 70px 110px 100px 62px;
   align-items: center;
   gap: 8px;
   text-align: left;
@@ -10270,3 +10270,8 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .rp-unread-chip.on { background: #8c2f3c; border-color: #8c2f3c; color: #fff; }
 .rp-unread-tag { font-size: 11px; font-weight: 700; padding: 0 7px; border-radius: 999px; background: #fde8e6; color: #a5402e; margin-left: 4px; }
 .rp-unread-tag.reply { background: #eef3ff; color: #2f5f9e; }
+.src-row input[type=checkbox] { flex: none; margin: 0 2px 0 0; pointer-events: none; }
+.src-row.on { background: #eef6f0; }
+.src-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.src-row .tag { justify-self: center; text-align: center; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; }
+.tag { text-align: center; }

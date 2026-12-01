@@ -32,7 +32,15 @@ export function convCur(table: FxTable, from: string, to: string, amount: number
   return a && b ? (amount * a) / b : null;
 }
 
-const ordersOf = (k: Claim, orders: Order[]) => (k.source === 'bundle' ? orders.filter((o) => o.bundle?.id === k.sourceId) : k.source === 'order' ? orders.filter((o) => o.id === k.sourceId) : []);
+/** 이 클레임의 주문들: 묶음 · 주문 하나 · 여러 개 (multi: 'b:묶음id' · 'o:주문id') */
+export const ordersOf = (k: Claim, orders: Order[]): Order[] =>
+  k.source === 'bundle'
+    ? orders.filter((o) => o.bundle?.id === k.sourceId)
+    : k.source === 'order'
+      ? orders.filter((o) => o.id === k.sourceId)
+      : k.source === 'multi'
+        ? orders.filter((o) => (k.sourceIds ?? []).some((x) => (x.startsWith('b:') ? o.bundle?.id === x.slice(2) : o.id === x.slice(2))))
+        : [];
 
 /** 패킹금액: 직접 쓴 값 → 없으면 주문에서 (원화 / 외화, 통화가 다르면 환율로 바꿈) */
 export function claimPacking(k: Claim, orders: Order[], co: Co, table: FxTable): number | undefined {

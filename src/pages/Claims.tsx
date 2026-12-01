@@ -14,7 +14,7 @@ import DateInput from '../components/DateInput';
 import CompanyPicker from '../components/CompanyPicker';
 import { LinkedTeamView } from './Overview';
 import { storage } from '../firebase';
-import { claimConverted, claimCur, claimCurOptions, claimPacking, curOptionLabel, fmtMoney, useClaimFx } from '../lib/claimCur';
+import { claimConverted, claimCur, claimCurOptions, claimPacking, curOptionLabel, fmtMoney, ordersOf, useClaimFx } from '../lib/claimCur';
 import { exportCur } from '../lib/sales';
 
 type Source = {
@@ -313,8 +313,8 @@ export default function Claims() {
                   </td>
                   <td className="k-title">
                     <div className="k-title-wrap">
-                      <span className="k-icon" title={c.source === 'bundle' ? '묶음' : c.source === 'order' ? '주문' : '직접 입력'}>
-                        {c.source === 'bundle' ? '🔗' : '💼'}
+                      <span className="k-icon" title={c.source === 'bundle' ? '묶음' : c.source === 'order' ? '주문' : c.source === 'multi' ? `여러 개 (${(c.sourceIds ?? []).length})` : '직접 입력'}>
+                        {c.source === 'bundle' ? '🔗' : c.source === 'multi' ? '📚' : '💼'}
                       </span>
                       <button className="k-title-btn" onClick={() => (isMobile ? setMOpen(mOpen === c.id ? null : c.id) : setDetail(c))} title={isMobile ? '눌러서 자세히' : '눌러서 포함된 주문 보기'}>
                         {liveTitle(c)}
@@ -431,7 +431,7 @@ export default function Claims() {
       {detail && (
         <ClaimDetail
           title={liveTitle(detail)}
-          orders={detail.source === 'bundle' ? data.orders.filter((o) => o.bundle?.id === detail.sourceId) : data.orders.filter((o) => o.id === detail.sourceId)}
+          orders={ordersOf(detail, data.orders)}
           companyName={companyById.get(detail.companyId ?? '')?.name}
           onClose={() => setDetail(null)}
         />
@@ -454,12 +454,25 @@ function ClaimDate({ value, onSave }: { value?: string; onSave: (v?: string) => 
 /** 표 맨 아래 '+ 클레임 추가': 묶음/주문 고르기 → 통화 · 출고날짜 · 클레임 금액 */
 function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Source[]; curOptions: string[]; defaultCur: string; onAdd: (c: Claim) => void }) {
   const [open, setOpen] = useState(false);
-  const [key, setKey] = useState('');
+  const [keys, setKeys] = useState<string[]>([]);
   const [currency, setCurrency] = useState<string>(defaultCur);
   const [shipDate, setShipDate] = useState<string | undefined>();
   const [claim, setClaim] = useState('');
   const [picking, setPicking] = useState(false);
-  const src = sources.find((s) => s.key === key);
+  // 고른 것: 하나면 그대로 · 여러 개면 한 클레임으로 합침 (금액 합계)
+  const picked = keys.map((k) => sources.find((s) => s.key === k)).filter((x): x is Source => !!x);
+  const src: Source | undefined =
+    picked.length <= 1
+      ? picked[0]
+      : {
+          key: 'multi',
+          source: 'multi',
+          label: picked.map((x) => x.label).join(' + '),
+          companyId: picked[0].companyId,
+          krw: picked.reduce((a, x) => a + x.krw, 0),
+          fx: picked.reduce((a, x) => a + x.fx, 0),
+          done: picked.every((x) => x.done),
+        };
 
   if (!open) {
     return (
@@ -473,11 +486,13 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
     );
   }
 
-  const pick = (k: string) => {
-    setKey(k);
-    const s = sources.find((x) => x.key === k);
-    if (s) {
-      setCurrency(s.fx > 0 || s.krw === 0 ? defaultCur : 'KRW');
+  const pick = (ks: string[]) => {
+    setKeys(ks);
+    const ss = ks.map((k) => sources.find((x) => x.key === k)).filter((x): x is Source => !!x);
+    if (ss.length) {
+      const fx = ss.reduce((a, x) => a + x.fx, 0);
+      const krw = ss.reduce((a, x) => a + x.krw, 0);
+      setCurrency(fx > 0 || krw === 0 ? defaultCur : 'KRW');
     }
   };
   const submit = () => {
@@ -488,6 +503,7 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
       companyId: src?.companyId ?? null,
       source: src?.source ?? 'manual',
       sourceId: src?.sourceId,
+      ...(src?.source === 'multi' ? { sourceIds: keys } : {}),
       title: t,
       currency,
       claimAmount: parseAmount(claim),
@@ -496,7 +512,7 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
       refunded: false,
       createdAt: today(),
     });
-    setKey('');
+    setKeys([]);
     setClaim('');
     setShipDate(undefined);
   };
@@ -510,7 +526,7 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
         <button className="pick-source" onClick={() => setPicking(true)} autoFocus>
           {src ? (
             <>
-              {src.source === 'bundle' ? '🔗' : '💼'} {src.label} <span className="muted">· 바꾸기</span>
+              {src.source === 'bundle' ? '🔗' : src.source === 'multi' ? `📚 ${picked.length}개:` : '💼'} {src.label} <span className="muted">· 바꾸기</span>
             </>
           ) : (
             '📋 묶음 · 주문 고르기'
@@ -519,9 +535,10 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
         {picking && (
           <SourcePicker
             sources={sources}
+            initial={keys}
             onClose={() => setPicking(false)}
-            onPick={(k) => {
-              pick(k);
+            onPick={(ks) => {
+              pick(ks);
               setPicking(false);
             }}
           />
@@ -559,14 +576,18 @@ function AddClaimRow({ sources, curOptions, defaultCur, onAdd }: { sources: Sour
 }
 
 /** 묶음 · 주문 고르기 팝업: 완료된 것까지 전부, 검색 가능 */
-function SourcePicker({ sources, onClose, onPick }: { sources: Source[]; onClose: () => void; onPick: (key: string) => void }) {
+function SourcePicker({ sources, initial = [], onClose, onPick }: { sources: Source[]; initial?: string[]; onClose: () => void; onPick: (keys: string[]) => void }) {
   const [q, setQ] = useState('');
+  // 여러 개 고르기: 줄을 누르면 체크 · 아래 '불러오기' (하나만 고르면 그 묶음 · 주문 그대로, 여러 개면 한 클레임으로 합침)
+  const [sel, setSel] = useState<string[]>(initial);
+  const flip = (k: string) => setSel((cur) => (cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]));
   const query = q.trim().toLowerCase();
   const list = sources.filter((s) => !query || `${s.label} ${s.detail ?? ''}`.toLowerCase().includes(query));
   const bundles = list.filter((s) => s.source === 'bundle');
   const orders = list.filter((s) => s.source === 'order');
   const row = (s: Source) => (
-    <button key={s.key} className={`src-row ${s.done ? 'done' : ''}`} onClick={() => onPick(s.key)}>
+    <button key={s.key} className={`src-row ${s.done ? 'done' : ''} ${sel.includes(s.key) ? 'on' : ''}`} onClick={() => flip(s.key)}>
+      <input type="checkbox" checked={sel.includes(s.key)} readOnly tabIndex={-1} />
       <span className="src-icon">{s.source === 'bundle' ? '🔗' : '💼'}</span>
       <span className="src-main">
         <b>{s.label}</b>
@@ -587,6 +608,14 @@ function SourcePicker({ sources, onClose, onPick }: { sources: Source[]; onClose
         {orders.length > 0 && <h4>💼 묶이지 않은 주문 ({orders.length})</h4>}
         {orders.map(row)}
         {!list.length && <p className="muted small">맞는 묶음·주문이 없어요.</p>}
+      </div>
+      <div className="src-foot">
+        <span className="muted small">
+          {sel.length ? `${sel.length}개 고름${sel.length > 1 ? ' — 한 클레임으로 합쳐요 (패킹금액 합계)' : ''}` : '여러 개 골라도 돼요'}
+        </span>
+        <button className="primary" disabled={!sel.length} onClick={() => onPick(sel)}>
+          불러오기{sel.length > 1 ? ` (${sel.length}개)` : ''}
+        </button>
       </div>
     </Modal>
   );

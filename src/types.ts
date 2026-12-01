@@ -181,7 +181,8 @@ export interface ClaimFile {
 export interface Claim {
   id: string;
   companyId: string | null;
-  source: 'bundle' | 'order' | 'manual';
+  source: 'bundle' | 'order' | 'manual' | 'multi'; // multi = 묶음 · 주문 여러 개를 한 클레임으로 (sourceIds)
+  sourceIds?: string[]; // multi: 'b:묶음id' · 'o:주문id'
   sourceId?: string; // 묶음 id 또는 주문 id
   title: string; // 묶음 이름 / 주문명 (가져온 뒤 고칠 수 있음)
   currency: string; // 'KRW' · 통화 코드 (USD · JPY …) · 예전 기록 'FOREIGN' = 업체 수출 통화

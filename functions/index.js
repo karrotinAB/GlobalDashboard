@@ -758,6 +758,11 @@ export const skuMissingNightly = onSchedule({ ...skuOpts, schedule: '0,15,30,45 
   const kstDay = (iso) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
   const today = kstDay(new Date().toISOString());
   if (meta.phase === 'inc' && meta.at && kstDay(meta.at) === today) return; // 오늘 밤 이미 확인함
+  // 일주일에 한 번은 처음부터 전부 다시 훑기: ERP 에서 직접 채운 제품도 목록에서 빠지게
+  //   (평소엔 새로 등록된 제품만 봐서, 예전부터 목록에 있던 제품이 ERP 에서 채워져도 모름) · 2,000개씩이라 몇십 번이면 끝
+  if (meta.phase === 'inc' && (!meta.fullAt || Date.now() - Date.parse(meta.fullAt) > 7 * 86400000)) {
+    await db.doc('skuMissing/_meta').set({ phase: 'full', page: 1, weeklyRescanAt: new Date().toISOString() }, { merge: true });
+  }
   const r = await loadMissing(db).catch((e) => ({ error: e.message }));
   await db.doc('skuMissing/_meta').set({ nightAt: new Date().toISOString(), nightError: r.error ?? '' }, { merge: true });
   logger.info('sku missing nightly', r);
