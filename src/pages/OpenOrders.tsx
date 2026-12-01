@@ -6,6 +6,7 @@ import { useAccess } from '../components/AuthGate';
 import { Modal } from '../components/ui';
 import { useStoreBranches } from '../lib/sales';
 import { uid } from '../lib/date';
+import { isActive, useCompanyShares } from '../lib/companyShares';
 import { deleteOpenStore, newSections, OPTIONAL_KINDS, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
 import { isOrderDone, ORDER_STEPS, type Company, type Order } from '../types';
 
@@ -17,7 +18,9 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
   const access = useAccess();
   const { data } = useStore();
   const team = access.viewTeam;
-  const stores = useOpenStores(team);
+  // 업체 공유받은 조: 그 업체의 오픈 매장도 같이 (공유 기간 안)
+  const shares = useCompanyShares().filter((s) => s.toTeam === team && isActive(s));
+  const stores = useOpenStores(team, shares);
   const canEdit = !access.auditor && (access.role === 'admin' || access.role === 'member' || access.role === null);
   const companies = useMemo(() => new Map((data.companies as Company[]).map((c) => [c.id, c])), [data.companies]);
   const orders = data.orders as Order[];
@@ -65,6 +68,7 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
                 <span className="dot" style={{ background: c?.color ?? '#999' }} />
                 {s.storeName}
                 {s.openDate && <small className="muted"> {dot(s.openDate).slice(5)}</small>}
+                {s.team !== team && <span className="tag shared small">🔗{s.team}조</span>}
               </button>
             );
           })}
@@ -89,7 +93,7 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
       ) : (
         <div className={`op-grid ${shown.length > 1 ? 'multi' : ''}`}>
           {shown.map((s) => (
-            <StoreCard key={s.id} s={s} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={() => flip(s.id)} />
+            <StoreCard key={s.id} s={s} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
           ))}
         </div>
       )}
@@ -108,7 +112,7 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
 }
 
 /** 매장 한 장: 항목마다 연결한 주문 · 진행 단계 */
-function StoreCard({ s, c, orders, orderById, linkCount, canEdit, onClose }: { s: OpenStore; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: () => void }) {
+function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
   const setSec = (id: string, f: (x: OpenSection) => OpenSection | null) => save({ sections: s.sections.map((x) => (x.id === id ? f(x) : x)).filter((x): x is OpenSection => !!x) });
   // 연결할 주문 후보: 이 업체 주문 (최근 것 먼저)
@@ -123,6 +127,7 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, onClose }: { s
           <b>{s.storeName}</b>
           <span className="muted small">
             {c?.name ?? ''} {s.storeId && `· ${s.storeId}`}
+            {sharedFrom && <span className="tag shared small" title="다른 조가 공유한 업체의 매장 — 같이 보고 고칠 수 있어요 (기간 동안)"> 🔗 {sharedFrom}조 공유</span>}
           </span>
         </div>
         <label className="small op-open">
@@ -211,9 +216,11 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, onClose }: { s
           >
             + 주문 항목 추가
           </button>
-          <button className="link small danger-text" onClick={() => confirm(`'${s.storeName}' 오픈 매장을 지울까요? (주문은 그대로 있어요)`) && void deleteOpenStore(s.id)}>
-            매장 지우기
-          </button>
+          {!sharedFrom && (
+            <button className="link small danger-text" onClick={() => confirm(`'${s.storeName}' 오픈 매장을 지울까요? (주문은 그대로 있어요)`) && void deleteOpenStore(s.id)}>
+              매장 지우기
+            </button>
+          )}
         </div>
       )}
     </section>

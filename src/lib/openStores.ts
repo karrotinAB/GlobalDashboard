@@ -52,9 +52,10 @@ const writeLocal = (l: OpenStore[]) => {
   window.dispatchEvent(new Event('gd-openstores'));
 };
 
-/** 이 조의 오픈 매장 */
-export function useOpenStores(team: string): OpenStore[] | null {
+/** 이 조의 오픈 매장 + 다른 조가 공유한 업체의 오픈 매장 (업체 공유 기간 안) */
+export function useOpenStores(team: string, shared: { fromTeam: string; companyId: string }[] = []): OpenStore[] | null {
   const [list, setList] = useState<OpenStore[] | null>(null);
+  const sig = shared.map((s) => `${s.fromTeam}|${s.companyId}`).sort().join(',');
   useEffect(() => {
     if (DATA_MODE === 'local') {
       const load = () => setList(readLocal().filter((x) => x.team === team));
@@ -62,12 +63,30 @@ export function useOpenStores(team: string): OpenStore[] | null {
       window.addEventListener('gd-openstores', load);
       return () => window.removeEventListener('gd-openstores', load);
     }
-    return onSnapshot(
-      query(collection(db, 'openStores'), where('team', '==', team)),
-      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<OpenStore, 'id'>), id: d.id }))),
-      () => setList([]),
+    const parts = new Map<string, OpenStore[]>();
+    const emit = () => setList([...parts.values()].flat());
+    const qs = [
+      { key: 'own', q: query(collection(db, 'openStores'), where('team', '==', team)) },
+      ...(sig ? sig.split(',') : []).map((x) => {
+        const [from, cid] = x.split('|');
+        return { key: x, q: query(collection(db, 'openStores'), where('team', '==', from), where('companyId', '==', cid)) };
+      }),
+    ];
+    const unsubs = qs.map(({ key, q }) =>
+      onSnapshot(
+        q,
+        (snap) => {
+          parts.set(key, snap.docs.map((d) => ({ ...(d.data() as Omit<OpenStore, 'id'>), id: d.id })));
+          emit();
+        },
+        () => {
+          parts.set(key, []);
+          emit();
+        },
+      ),
     );
-  }, [team]);
+    return () => unsubs.forEach((u) => u());
+  }, [team, sig]);
   return list ? [...list].sort((a, b) => (b.openDate ?? b.createdAt).localeCompare(a.openDate ?? a.createdAt)) : null;
 }
 

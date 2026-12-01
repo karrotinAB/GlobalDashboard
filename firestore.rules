@@ -103,6 +103,10 @@ service cloud.firestore {
       allow read: if isAny();
       allow create, update: if isAdmin() || (signedIn() && role() == 'member' && request.resource.data.team == myTeam());
       allow delete: if isAdmin() || (signedIn() && role() == 'member' && resource.data.team == myTeam());
+      // 업체 공유받은 조: 그 업체 오픈 매장도 같이 고침 (조 · 업체는 못 바꿈 · 지우기는 원래 조만)
+      allow update: if signedIn() && role() == 'member'
+        && shareActive(resource.data.team + '_' + resource.data.companyId + '_' + myTeam())
+        && request.resource.data.team == resource.data.team && request.resource.data.companyId == resource.data.companyId;
     }
     // 업체 공유: 누구나 읽음 (각 조 화면이 자기 조에 공유된 걸 찾음) · 만들기 · 고치기 · 지우기는 원래 조 조원 · 관리자
     match /companyShares/{id} {
