@@ -32,9 +32,11 @@ export const DEFAULT_SECTIONS: Omit<OpenSection, 'id' | 'orderIds'>[] = [
   { kind: 'supply', label: '비품' },
   { kind: 'acrylic', label: '블라인드박스 아크릴장', optional: true },
   { kind: 'sample', label: '블라인드박스 샘플', optional: true },
-  { kind: 'shelf', label: '매대' },
+  { kind: 'shelf', label: '매대', optional: true },
   { kind: 'hook', label: '고리' },
 ];
+/** 지울 수 있는 항목 (이미 만든 매장도 같이) */
+export const OPTIONAL_KINDS = ['acrylic', 'sample', 'shelf', 'custom'];
 export const newSections = (): OpenSection[] => DEFAULT_SECTIONS.map((s, i) => ({ ...s, id: `${s.kind}-${i}`, orderIds: [] }));
 
 const LS = 'gd:openStores';

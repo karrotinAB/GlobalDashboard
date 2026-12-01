@@ -6,7 +6,7 @@ import { useAccess } from '../components/AuthGate';
 import { Modal } from '../components/ui';
 import { useStoreBranches } from '../lib/sales';
 import { uid } from '../lib/date';
-import { deleteOpenStore, newSections, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
+import { deleteOpenStore, newSections, OPTIONAL_KINDS, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
 import { isOrderDone, ORDER_STEPS, type Company, type Order } from '../types';
 
 const dot = (s?: string) => (s ? s.slice(0, 10).replace(/-/g, '.') : '');
@@ -140,8 +140,8 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, onClose }: { s
           <div key={sec.id} className="op-sec">
             <div className="op-sec-h">
               <b>{sec.label}</b>
-              {sec.optional && <span className="tag gray small">선택</span>}
-              {canEdit && (sec.optional || sec.kind === 'custom') && (
+              {(sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
+              {canEdit && (sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && (
                 <button className="link small danger-text" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
                   지우기
                 </button>
@@ -283,7 +283,7 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
           </button>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
-          만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대 · 고리. 필요하면 항목을 더 넣을 수 있어요.
+          만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대(선택) · 고리. 필요하면 항목을 더 넣을 수 있어요.
         </p>
       </div>
     </Modal>
