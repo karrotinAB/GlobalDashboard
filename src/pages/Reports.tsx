@@ -76,8 +76,19 @@ export default function Reports({ space }: { space?: 'trade' } = {}) {
       .join(' ')
       .toLowerCase();
   };
+  // 내가 확인 안 한 것 (readBy = 마지막으로 열어 본 때): 최근 30일 안에 움직인 보고만
+  const meL = (access.email ?? '').toLowerCase();
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const unreadReport = (r: Report) => !!meL && (r.authorEmail ?? '').toLowerCase() !== meL && !r.readBy?.[meL] && lastActivity(r) >= since;
+  const unreadReplies = (r: Report) =>
+    !meL || !r.readBy?.[meL] ? [] : (r.replies ?? []).filter((x) => (x.email ?? '').toLowerCase() !== meL && x.at > r.readBy![meL] && x.at >= since);
+  const [unreadF, setUnreadF] = useState<'' | 'report' | 'reply'>('');
+  const nUnreadReport = (list ?? []).filter((r) => (!teamF || r.team === teamF) && unreadReport(r)).length;
+  const nUnreadReply = (list ?? []).filter((r) => !teamF || r.team === teamF).reduce((a, r) => a + unreadReplies(r).length, 0);
   const shown = (list ?? []).filter((r) => {
     if (teamF && r.team !== teamF) return false;
+    if (unreadF === 'report' && !unreadReport(r)) return false;
+    if (unreadF === 'reply' && !unreadReplies(r).length) return false;
     if (onlyOpen && myCheck && (!needsCheck(r, myCheck) || r.checks?.[myCheck])) return false;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return true;
@@ -140,6 +151,15 @@ export default function Reports({ space }: { space?: 'trade' } = {}) {
 
       <div className="toolbar rp-tools">
         <input className="search rp-search" placeholder="🔍 제목 · 내용 · 작성자 · 날짜 (예: 11/16)" value={q} onChange={(e) => setQ(e.target.value)} />
+        {/* 내가 확인 안 한 것: 누르면 그것만 */}
+        <span className="rp-unread">
+          <button className={`rp-unread-chip ${unreadF === 'report' ? 'on' : ''} ${nUnreadReport ? 'has' : ''}`} onClick={() => setUnreadF(unreadF === 'report' ? '' : 'report')} title="아직 안 열어 본 보고 (최근 30일)">
+            📕 확인 안 한 보고 <b>{nUnreadReport}</b>
+          </button>
+          <button className={`rp-unread-chip ${unreadF === 'reply' ? 'on' : ''} ${nUnreadReply ? 'has' : ''}`} onClick={() => setUnreadF(unreadF === 'reply' ? '' : 'reply')} title="마지막으로 연 뒤에 달린 다른 사람 댓글">
+            💬 확인 안 한 댓글 <b>{nUnreadReply}</b>
+          </button>
+        </span>
         {leaderView && (
           <div className="seg">
             <button className={!teamF ? 'on' : ''} onClick={() => setTeamF('')}>
@@ -215,6 +235,8 @@ export default function Reports({ space }: { space?: 'trade' } = {}) {
                           {r.team === myTeam && (r.shareTeams ?? []).length > 0 && <span className="rp-shared">🔗 {(r.shareTeams ?? []).map(teamName).join(' · ')}</span>}
                           {(r.replies ?? []).length > 0 && <span className="rp-n">💬 {r.replies!.length}</span>}
                           {unseen && <span className="rp-new">{leaderView ? 'NEW' : '새 답변'}</span>}
+                          {unreadReport(r) && <span className="rp-unread-tag">안 읽음</span>}
+                          {unreadReplies(r).length > 0 && <span className="rp-unread-tag reply">새 댓글 {unreadReplies(r).length}</span>}
                           {fresh && <span className="rp-new blue">확인 전</span>}
                           {allChecked && <span className="rp-done-tag">✅ 확인 완료</span>}
                         </button>
