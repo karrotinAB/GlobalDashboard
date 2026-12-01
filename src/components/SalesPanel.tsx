@@ -149,7 +149,7 @@ export default function SalesPanel({ companies: myCos, allTeams }: { companies: 
         )}
         {shown && (
           <span className="muted small sales-sub">
-            {shown === 'sales' ? '매주 월요일 아침 7시에 판매가 업데이트돼요 · 평수는 설정에서' : pie ? '그 달 총 수출(출고 + 패킹 중 + 로열티) 중 업체·조별 비중' : '주문 관리의 ERP 출고 데이터 + 로열티(판매의 5%)'}
+            {shown === 'sales' ? '월 · 수 · 금 + 매달 1일 아침 7시에 판매가 업데이트돼요 · 평수는 설정에서' : pie ? '그 달 총 수출(출고 + 패킹 중 + 로열티) 중 업체·조별 비중' : '주문 관리의 ERP 출고 데이터 + 로열티(판매의 5%)'}
           </span>
         )}
       </div>

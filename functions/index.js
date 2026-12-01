@@ -434,7 +434,7 @@ export const syncFxNow = onCall({ region: REGION, timeoutSeconds: 300 }, async (
   return runFx([prevMonth(month), month]);
 });
 
-// (자동 가져오기는 아래 salesBackfill: 매주 월요일 7시)
+// (자동 가져오기는 아래 salesBackfill: 월 · 수 · 금 + 매달 1일 7시)
 
 // 관리자: 지금 가져오기 (최근 n일 또는 한 달 통째로 — 지난 달 채우기)
 export const syncSalesNow = onCall({ region: REGION, timeoutSeconds: 540 }, async (req) => {
@@ -614,9 +614,9 @@ async function runSalesBackfill({ from = '2026-01', budgetMs = 450000 } = {}) {
   logger.info('sales backfill', state);
   return state;
 }
-// 매주 월요일 아침 7시 (7:00~7:50 10분마다 이어서):
-//  처음 한 번은 2026년 1월부터 이번 달까지 → 그 뒤로는 매주 '지난 달 + 이번 달' 만 다시 (한 달 치를 한꺼번에 올리는 매장도 잡히게)
-export const salesBackfill = onSchedule({ schedule: '*/10 7 * * 1', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
+// 월 · 수 · 금 + 매달 1일 아침 7시 (7:00~7:50 10분마다 이어서) — cron 은 날짜 · 요일을 같이 쓰면 '둘 중 하나' 라서 1일이 무슨 요일이든 돔
+//  처음 한 번은 2026년 1월부터 이번 달까지 → 그 뒤로는 매번 '지난 달 + 이번 달' 만 다시 (한 달 치를 한꺼번에 올리는 매장도 잡히게 · 1일엔 지난달 마감분까지)
+export const salesBackfill = onSchedule({ schedule: '*/10 7 1 * 1,3,5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
   const ref = db.doc('salesBackfill/state');
   const st = (await ref.get()).data() ?? {};
   if (!st.done) {

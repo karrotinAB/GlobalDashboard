@@ -305,7 +305,7 @@ export function SalesApiAdmin() {
       </h2>
       {/* 상태 한 줄: 마지막 가져오기 · 매주 자동 */}
       <p className="muted small">
-        매주 월요일 7시 자동 (판매데이터 켠 업체의 지점마다 · 지난 달 + 이번 달)
+        월 · 수 · 금 + 매달 1일 7시 자동 (판매데이터 켠 업체의 지점마다 · 지난 달 + 이번 달)
         {status && ` · 마지막 ${status.at ? new Date(status.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-'} ${status.skipped ? `· ${status.skipped}` : `· ${status.rows ?? 0}건`}`}
         {DATA_MODE !== 'local' &&
           (!salesBf ? ' · 1월부터 처음 받기: 아직 시작 전' : salesBf.done ? '' : ` · 1월부터 처음 받기: ${salesBf.next ?? '2026-01'} 부터 남음`)}
