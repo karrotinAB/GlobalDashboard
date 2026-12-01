@@ -10238,3 +10238,15 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .op-sec-name b { white-space: nowrap; }
 .op-add-sec { display: inline-flex; align-items: center; gap: 6px; }
 .op-add-sec input { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; width: 220px; }
+/* 오픈주문관리: 할일 표처럼 — 항목 이름 | 넓은 주문 칸 (누르면 고르기) */
+.op-secs { border: 0; border-radius: 0; border-top: 1px solid var(--line); }
+.op-sec { grid-template-columns: 240px minmax(0, 1fr) 28px; padding: 5px 4px; background: none; border-top: 0; border-bottom: 1px solid #efe6df; }
+.op-sec:hover { background: #fffaf3; }
+.op-sec-name b { font-weight: 500; font-size: 14px; }
+.op-slot { min-height: 32px; align-items: center; padding: 3px 8px; border-radius: 8px; border: 1px solid transparent; }
+.op-slot.can { cursor: pointer; border-color: #ecdcd2; background: #fff; }
+.op-slot.can:hover { border-color: #d9b9a6; background: #fff8ef; }
+.op-slot.empty .op-slot-ph { color: #b9a397; font-size: 13px; }
+.op-slot.can.empty:hover .op-slot-ph { color: #8c2f3c; }
+.op-slot-more { margin-left: auto; color: #b9a397; font-weight: 700; padding: 0 4px; }
+.op-sec-act { justify-content: center; }

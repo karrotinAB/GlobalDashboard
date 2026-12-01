@@ -156,7 +156,15 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
               <b>{sec.label}</b>
               {(sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
             </div>
-            <div className="op-orders">
+            {/* 주문 칸: 칸 전체를 누르면 주문 고르기 창 */}
+            <div
+              className={`op-orders op-slot ${canEdit ? 'can' : ''} ${sec.orderIds.length ? '' : 'empty'}`}
+              role={canEdit ? 'button' : undefined}
+              tabIndex={canEdit ? 0 : undefined}
+              title={canEdit ? '눌러서 주문 연결' : undefined}
+              onClick={() => canEdit && setPicking(sec.id)}
+              onKeyDown={(e) => canEdit && e.key === 'Enter' && setPicking(sec.id)}
+            >
               {sec.orderIds.map((oid) => {
                 const o = orderById.get(oid);
                 const n = linkCount.get(oid)?.size ?? 1;
@@ -177,21 +185,24 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
                       <span className="muted small">지워진 주문</span>
                     )}
                     {canEdit && (
-                      <button className="op-x" title="연결 끊기" onClick={() => setSec(sec.id, (x) => ({ ...x, orderIds: x.orderIds.filter((id) => id !== oid) }))}>
+                      <button
+                        className="op-x"
+                        title="연결 끊기"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSec(sec.id, (x) => ({ ...x, orderIds: x.orderIds.filter((id) => id !== oid) }));
+                        }}
+                      >
                         ✕
                       </button>
                     )}
                   </span>
                 );
               })}
-              {!sec.orderIds.length && !canEdit && <span className="muted small">-</span>}
+              {!sec.orderIds.length && <span className="op-slot-ph">{canEdit ? '+ 주문 연결' : '-'}</span>}
+              {canEdit && !!sec.orderIds.length && <span className="op-slot-more">+</span>}
             </div>
             <div className="op-sec-act">
-              {canEdit && (
-                <button className="op-add" onClick={() => setPicking(sec.id)}>
-                  + 주문 연결
-                </button>
-              )}
               {canEdit && (sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && (
                 <button className="op-x" title="이 항목 지우기 (연결한 주문은 그대로)" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
                   🗑
