@@ -10275,3 +10275,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .src-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
 .src-row .tag { justify-self: center; text-align: center; min-width: 48px; display: inline-flex; align-items: center; justify-content: center; }
 .tag { text-align: center; }
+.jelly-wrap { position: relative; display: inline-block; line-height: 0; }
+.jelly-wrap .jelly-mail-dot { top: 4px; right: 2px; }
