@@ -987,3 +987,36 @@ export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 540 },
     throw new HttpsError('internal', e.message);
   }
 });
+
+// ------------------------------------------------------------------
+// 업체 공유가 끝나면 (매일 0시 5분): 받은 조 사람이 담당자로 들어간 그 업체 할일 → 담당자에서 빼고 비고에 "담당: 이름(N조)" 남김
+//   할일은 원래 조에 그대로 · 공유 문서에 done 표시 (한 번만)
+// ------------------------------------------------------------------
+export async function endCompanyShares() {
+  const now = new Date();
+  const snap = await db.collection('companyShares').where('endAt', '<=', now).get();
+  let fixed = 0;
+  for (const d of snap.docs) {
+    const s = d.data();
+    if (s.done) continue;
+    const members = (await db.collection(colOf(s.toTeam, 'members')).get()).docs.map((m) => ({ id: m.id, name: m.get('name') ?? '' }));
+    const theirs = new Map(members.map((m) => [m.id, m.name]));
+    const tasks = await db.collection(colOf(s.fromTeam, 'tasks')).where('companyId', '==', s.companyId).get();
+    const end = String(s.to ?? '').slice(5).replace('-', '.');
+    for (const t of tasks.docs) {
+      const ids = t.get('assigneeIds') ?? [];
+      const gone = ids.filter((id) => theirs.has(id));
+      if (!gone.length) continue;
+      const line = `담당: ${gone.map((id) => `${theirs.get(id)}(${s.toTeam}조)`).join(', ')} — 업체 공유 끝 (${end})`;
+      const note = t.get('note') ? `${t.get('note')}\n${line}` : line;
+      await t.ref.update({ assigneeIds: ids.filter((id) => !theirs.has(id)), note });
+      fixed++;
+    }
+    await d.ref.update({ done: true, doneAt: new Date().toISOString(), fixedTasks: fixed });
+  }
+  return { checked: snap.size, fixed };
+}
+export const endCompanySharesJob = onSchedule({ schedule: '5 0 * * *', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
+  const r = await endCompanyShares().catch((e) => ({ error: e.message }));
+  logger.info('company shares end', r);
+});

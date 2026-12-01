@@ -10171,3 +10171,7 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .cs-state.on { background: #e3f2e8; color: #2f6b47; }
 .cs-state.soon { background: #fff6cc; color: #8a6410; }
 .tag.shared { background: #eef3ff; color: #2f5f9e; border: 1px solid #c6d6f2; }
+.sx { display: flex; flex-direction: column; gap: 8px; }
+.sx p { margin: 0; }
+.sx-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.sx-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }

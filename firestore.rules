@@ -104,6 +104,9 @@ service cloud.firestore {
       allow create, update: if isAdmin() || (signedIn() && role() == 'member' && request.resource.data.fromTeam == myTeam()
         && id == request.resource.data.fromTeam + '_' + request.resource.data.companyId + '_' + request.resource.data.toTeam);
       allow delete: if isAdmin() || (signedIn() && role() == 'member' && resource.data.fromTeam == myTeam());
+      // 받은 조도 연장은 할 수 있음 (끝 날만)
+      allow update: if signedIn() && role() == 'member' && resource.data.toTeam == myTeam()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['to', 'endAt']);
     }
     // 광장 게임 결과 공유 (누구나 만듦 · 만든 사람 · 관리자만 지움)
     match /gameShares/{id} {

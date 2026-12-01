@@ -2,7 +2,7 @@
 //   companyShares/{원래조}_{업체id}_{받는조} = { fromTeam, toTeam, companyId, companyName, from, to (YYYY-MM-DD), startAt, endAt (Timestamp), by, at }
 //   데이터는 원래 조에 그대로 · 받는 조는 그 업체 것만 같이 읽고 씀 (보안 규칙이 기간 · 업체를 확인)
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc, Timestamp } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
@@ -46,6 +46,13 @@ export async function saveShare(s: Omit<CompanyShare, 'id'>) {
   const endAt = Timestamp.fromDate(new Date(new Date(`${s.to}T00:00:00+09:00`).getTime() + 86400000));
   await setDoc(doc(db, 'companyShares', id), { ...JSON.parse(JSON.stringify(s)), startAt, endAt });
 }
+/** 연장: 끝 날만 바꿈 (원래 조 · 받은 조 둘 다 할 수 있음) */
+export async function extendShare(id: string, to: string) {
+  const endAt = Timestamp.fromDate(new Date(new Date(`${to}T00:00:00+09:00`).getTime() + 86400000));
+  await updateDoc(doc(db, 'companyShares', id), { to, endAt });
+}
+/** 끝 날까지 남은 날 (오늘이 끝 날이면 0) */
+export const daysLeft = (s: { to: string }, day = todayStr()) => Math.round((Date.parse(`${s.to}T00:00:00`) - Date.parse(`${day}T00:00:00`)) / 86400000);
 export async function deleteShare(id: string) {
   await deleteDoc(doc(db, 'companyShares', id));
 }

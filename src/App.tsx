@@ -23,6 +23,7 @@ import ToolsMenu, { isToolAdmin, TOOLS } from './components/ToolsMenu';
 const Coop = lazyPage(() => import('./pages/Coop'));
 import ProfileMenu from './components/ProfileMenu';
 import PresentMode from './components/PresentMode';
+import ShareExpiryPrompt from './components/ShareExpiryPrompt';
 import ReportTaskSync from './components/ReportTaskSync';
 import { useReportAlert } from './lib/reports';
 import { useStore } from './data/store';
@@ -164,6 +165,7 @@ export default function App() {
       <ExtensionBridge />
       <ReportTaskSync />
       <RoyaltyTaskSync />
+      {mode === 'firestore' && <ShareExpiryPrompt />}
       <PresentMode allowed={((realRole ?? role) === 'admin' && !auditor) || role === null} />
       <div className="mobile-bar">
         <button className="mb-menu" onClick={() => setDrawer(true)} aria-label="메뉴 열기">
