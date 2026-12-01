@@ -1,3 +1,4 @@
+import CompanyShareSection from '../components/CompanyShareSection';
 import GuidePicker from '../components/GuidePicker';
 import { useLsTab } from '../lib/lsTab';
 import { startPresent } from '../components/PresentMode';
@@ -329,6 +330,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
         </button>
       </section>
       )}
+      {showGen && side !== 'trade' && DATA_MODE !== 'local' && (TEAMS as readonly string[]).includes(access.viewTeam) && <CompanyShareSection />}
       {showGen && side !== 'trade' && <StoreAreaSection />}
       {showGen && (
       <section className="card">

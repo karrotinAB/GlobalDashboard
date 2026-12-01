@@ -63,6 +63,18 @@ service cloud.firestore {
         || (signedIn() && role() == 'member' && teamTag(col) == 't' + myTeam())
         || (isLeader() && mySpace() != '' && teamTag(col) == mySpace());
     }
+    // 업체 공유: 다른 조(원래 조)가 우리 조에 이 업체를 공유했고 지금이 그 기간 안
+    //   companyShares/{원래조}_{업체id}_{받는조} · startAt ~ endAt (서버 시간) · 업체 · 할일 · 주문 · 클레임만
+    function shareActive(id) {
+      let p = /databases/$(database)/documents/companyShares/$(id);
+      return exists(p) && get(p).data.startAt <= request.time && request.time < get(p).data.endAt;
+    }
+    function sharedCo(col, cid) {
+      return baseOf(col) in ['companies', 'tasks', 'orders', 'claims'] && teamTag(col).matches('t[0-9]+')
+        && signedIn() && role() == 'member' && cid is string && cid != ''
+        && shareActive(teamTag(col).replace('t', '') + '_' + cid + '_' + myTeam());
+    }
+    function coKey(col) { return baseOf(col) == 'companies' ? 'id' : 'companyId'; }
     // 팀장님·이사님은 1~3조 데이터를 읽을 수 있음 ('조 현황')
     function leaderCanRead(col) { return isLeader() && teamTag(col).matches('t[0-9]+'); }
     // 이 공간의 관리자: 관리자, 또는 자기 개인 공간의 팀장님·이사님
@@ -86,6 +98,13 @@ service cloud.firestore {
       allow delete: if isAdmin() || ((isTeam() || isTrade()) && resource.data.get('authorEmail', '') == myEmail());
     }
 
+    // 업체 공유: 누구나 읽음 (각 조 화면이 자기 조에 공유된 걸 찾음) · 만들기 · 고치기 · 지우기는 원래 조 조원 · 관리자
+    match /companyShares/{id} {
+      allow read: if isAny();
+      allow create, update: if isAdmin() || (signedIn() && role() == 'member' && request.resource.data.fromTeam == myTeam()
+        && id == request.resource.data.fromTeam + '_' + request.resource.data.companyId + '_' + request.resource.data.toTeam);
+      allow delete: if isAdmin() || (signedIn() && role() == 'member' && resource.data.fromTeam == myTeam());
+    }
     // 광장 게임 결과 공유 (누구나 만듦 · 만든 사람 · 관리자만 지움)
     match /gameShares/{id} {
       allow read: if isAny();
@@ -374,6 +393,13 @@ service cloud.firestore {
             || (isTeam() && baseOf(col) == 'members' && teamTag(col).matches('t[0-9]+'))
             // 모두: 홈 '우리 부서 오늘' 에서 이사님 · 팀장님 개인 대시보드의 내 카드 (캐릭터 · 이름) 보기 (읽기만)
             || (isAny() && baseOf(col) == 'members' && teamTag(col).matches('p[a-z0-9]+')));
+
+      // 업체 공유받은 조: 그 업체 것만 같이 읽고 고침 (기간 안 · 업체를 다른 업체로 못 바꿈)
+      allow read: if teamCol(col) && sharedCo(col, resource.data[coKey(col)]);
+      allow create: if teamCol(col) && sharedCo(col, request.resource.data.get(coKey(col), ''));
+      allow update: if teamCol(col) && sharedCo(col, resource.data.get(coKey(col), ''))
+        && request.resource.data.get(coKey(col), '') == resource.data.get(coKey(col), '');
+      allow delete: if teamCol(col) && baseOf(col) != 'companies' && sharedCo(col, resource.data.get(coKey(col), ''));
 
       // 공용 설정(홈 화면 구성 등)은 관리자만 (개인 대시보드는 그 주인도)
       allow write: if teamCol(col) && baseOf(col) == 'config' && ownsSpace(col);

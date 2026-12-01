@@ -518,6 +518,7 @@ export default function Todos() {
                   </span>
                 )}
                 {g.company?.team && <span className="tag gray small">{g.company.team}조 업체</span>}
+                {(g.company as { _src?: string } | undefined)?._src && <span className="tag shared small" title="다른 조가 공유한 업체 — 같이 보고 고칠 수 있어요 (기간 동안)">🔗 {(g.company as { _src?: string })._src}조 공유</span>}
                 <span className="muted small">
                   {g.rows.filter((r) => !r.doneInWeek).length} 남음 / {g.rows.length}
                 </span>

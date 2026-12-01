@@ -10160,3 +10160,14 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pm-bar button.pm-star { font-size: 16px; padding: 4px 11px; }
 .pm-bar button.pm-star.on { background: #f2c200; color: #3b2626; }
 .pm-toc-star, .gp-star { color: #e0a800; font-weight: 800; }
+/* 🔗 업체 공유 */
+.cs-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.cs-form select, .cs-form input { font: inherit; }
+.cs-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.cs-lists ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.cs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; background: #faf6f2; font-size: 13px; }
+.cs-row.end { opacity: .55; }
+.cs-state { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #eee; }
+.cs-state.on { background: #e3f2e8; color: #2f6b47; }
+.cs-state.soon { background: #fff6cc; color: #8a6410; }
+.tag.shared { background: #eef3ff; color: #2f5f9e; border: 1px solid #c6d6f2; }

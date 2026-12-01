@@ -30,6 +30,7 @@ export default function CompanyPicker({
     >
       <span className="dot" style={{ background: c.color }} />
       {c.name}
+      {(c as { _src?: string })._src && <span className="tag shared small" title="다른 조가 공유한 업체">🔗{(c as { _src?: string })._src}조</span>}
       {extra}
     </button>
   );

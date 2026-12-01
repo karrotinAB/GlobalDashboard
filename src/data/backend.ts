@@ -1,4 +1,5 @@
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { isActive, type CompanyShare } from '../lib/companyShares';
 import type { CollectionName, Collections } from '../types';
 import { DEFAULT_TEAM, isPersonal, IT_SPACE, physName, TEAMS } from '../lib/team';
 
@@ -109,8 +110,26 @@ export function createFirestoreBackend(db: Firestore): Backend {
   let team = DEFAULT_TEAM;
   let trade = false;
   const phys = (col: CollectionName) => physName(col, team);
+  // 업체 공유: 다른 조가 우리 조에 공유한 업체 (오늘 기간 안) — 그 업체의 업체 · 할일 · 주문 · 클레임을 그 조 컬렉션에서 같이 읽고 그쪽에 씀
+  const SHARE_COLS: CollectionName[] = ['companies', 'tasks', 'orders', 'claims'];
+  let shares: CompanyShare[] = [];
+  let sharesKey = '';
+  let sharesUnsub: (() => void) | null = null;
+  const shareOwner = (companyId?: string | null) => (companyId ? shares.find((s) => s.companyId === companyId)?.fromTeam : undefined);
+  /** 저장할 곳: 공유받은 업체 것이면 원래 조 컬렉션 · '_src' 표시는 빼고 */
+  const target = <T,>(col: CollectionName, item: T): { path: string; item: T } => {
+    const x = item as unknown as Record<string, unknown>;
+    const src = (x._src as string | undefined) ?? (SHARE_COLS.includes(col) ? shareOwner((col === 'companies' ? x.id : x.companyId) as string) : undefined);
+    if (!src) return { path: phys(col), item };
+    const { _src: _drop, ...rest } = x;
+    return { path: physName(col, src), item: rest as T };
+  };
+  /** 공유받은 업체: 원래 조 컬렉션에서 그 업체 것만 (업체 = id, 나머지 = companyId) */
+  const shareSources = (col: CollectionName): { path: string; tag?: string; share?: string; cid?: string }[] =>
+    SHARE_COLS.includes(col) ? shares.map((s) => ({ path: physName(col, s.fromTeam), share: s.fromTeam, cid: s.companyId })) : [];
+  const keyOf = (src: { path: string; cid?: string }) => (src.cid ? `${src.path}#${src.cid}` : src.path);
   /** 읽을 실제 컬렉션: 무역사무는 모든 조의 담당자(요청자 이름)를 같이 읽음 */
-  const sources = (col: CollectionName): { path: string; tag?: string }[] =>
+  const sources = (col: CollectionName): { path: string; tag?: string; share?: string; cid?: string }[] =>
     trade && col === 'members'
       ? TEAMS.map((t) => ({ path: physName('members', t), tag: t }))
       : // 팀장님·이사님 개인 대시보드: 1~3조 업체(매장코드 있는 것)도 같이 보여줌 (읽기만, 저장은 내 공간에)
@@ -119,7 +138,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
         : // IT팀: 1~3조의 업체 · 주문 · 클레임도 같이 (보기만 — 조 표시가 붙은 건 못 고침) + IT팀 가짜 데이터
           team === IT_SPACE && IT_SHARED.includes(col)
           ? [{ path: phys(col) }, ...TEAMS.map((t) => ({ path: physName(col, t), tag: t }))]
-          : [{ path: phys(col) }];
+          : [{ path: phys(col) }, ...shareSources(col)];
   /** IT팀 화면에서 1~3조 실제 데이터(조 표시 team 이 붙은 것)를 고치면: 실제 데이터는 그대로, IT팀 사본(가짜 데이터)으로 저장
    *  → IT 화면에서는 고친 대로 보이고(같은 id 면 사본이 이김), 다른 조에는 영향 없음 */
   const ownCopies = <T,>(items: T[]): T[] =>
@@ -130,6 +149,48 @@ export function createFirestoreBackend(db: Firestore): Backend {
           return rest as T;
         })
       : items;
+
+  /** 우리 조에 공유된 업체 (오늘 기간 안) 를 먼저 받고 · 바뀌면 (새 공유 · 끝남 · 지움) 구독을 다시 */
+  const loadShares = () =>
+    new Promise<void>((resolve) => {
+      if (trade || !(TEAMS as readonly string[]).includes(team)) {
+        shares = [];
+        sharesKey = '';
+        return resolve();
+      }
+      let first = true;
+      sharesUnsub?.();
+      sharesUnsub = onSnapshot(
+        query(collection(db, 'companyShares'), where('toTeam', '==', team)),
+        (snap) => {
+          const next = snap.docs.map((d) => ({ ...(d.data() as Omit<CompanyShare, 'id'>), id: d.id })).filter((x) => isActive(x));
+          const key = next.map((x) => x.id).sort().join(',');
+          if (first) {
+            first = false;
+            shares = next;
+            sharesKey = key;
+            return resolve();
+          }
+          if (key === sharesKey) return;
+          shares = next;
+          sharesKey = key;
+          // 다시 구독 → 화면에 새로 알림
+          unsubs.forEach((u) => u());
+          unsubs = [];
+          seen.clear();
+          ready = start();
+          ready.then((d) => listeners.forEach((fn) => fn({ ...d }))).catch(() => {});
+        },
+        () => {
+          // 규칙이 아직 안 올라갔으면 공유 없이 그대로
+          if (first) {
+            first = false;
+            shares = [];
+            resolve();
+          }
+        },
+      );
+    });
 
   // 컬렉션마다 실시간 구독 1개. 처음 받은 결과로 load() 를 끝내고, 이후 변경은 patch 로 전달
   const start = () =>
@@ -145,16 +206,22 @@ export function createFirestoreBackend(db: Firestore): Backend {
           onSnapshot(
             col === 'memAttendance'
               ? query(collection(db, src.path), where('date', '>=', new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10))) // 최근 7일만
-              : collection(db, src.path),
+              : src.cid
+                ? query(collection(db, src.path), where(col === 'companies' ? 'id' : 'companyId', '==', src.cid)) // 공유받은 업체 것만
+                : collection(db, src.path),
             (snap) => {
-              parts.set(src.path, snap.docs.map((d) => ({ ...d.data(), id: d.id, ...(src.tag ? { team: src.tag } : {}) })));
-              got.add(src.path);
-              (latest[col] as unknown[]) =
-                team === IT_SPACE && IT_SHARED.includes(col)
-                  ? ownFirst(srcs.map((x) => (parts.get(x.path) ?? []) as { id: string }[]))
-                  : col === 'companies' && srcs.length > 1
-                  ? mergeMirrored(srcs.map((x) => (parts.get(x.path) ?? []) as { id: string; team?: string; storeCodes?: string[] }[]))
-                  : srcs.flatMap((x) => parts.get(x.path) ?? []);
+              parts.set(keyOf(src), snap.docs.map((d) => ({ ...d.data(), id: d.id, ...(src.tag ? { team: src.tag } : {}), ...(src.share ? { _src: src.share } : {}) })));
+              got.add(keyOf(src));
+              const base = srcs.filter((x) => !x.cid);
+              const shared = srcs.filter((x) => x.cid).flatMap((x) => parts.get(keyOf(x)) ?? []);
+              (latest[col] as unknown[]) = [
+                ...(team === IT_SPACE && IT_SHARED.includes(col)
+                  ? ownFirst(base.map((x) => (parts.get(keyOf(x)) ?? []) as { id: string }[]))
+                  : col === 'companies' && base.length > 1
+                    ? mergeMirrored(base.map((x) => (parts.get(keyOf(x)) ?? []) as { id: string; team?: string; storeCodes?: string[] }[]))
+                    : base.flatMap((x) => parts.get(keyOf(x)) ?? [])),
+                ...shared,
+              ];
               if (got.size === srcs.length) seen.add(col);
               done();
               listeners.forEach((fn) => fn({ [col]: latest[col] }));
@@ -162,7 +229,7 @@ export function createFirestoreBackend(db: Firestore): Backend {
             (err) => {
               // 못 읽어도 되는 것(설정·클레임·다른 조 담당자 …)은 빈 채로 계속
               if (OPTIONAL.includes(col) || srcs.length > 1) {
-                got.add(src.path);
+                got.add(keyOf(src));
                 if (got.size === srcs.length) seen.add(col);
                 done();
                 return;
@@ -177,23 +244,29 @@ export function createFirestoreBackend(db: Firestore): Backend {
   return {
     mode: 'firestore',
     load() {
-      if (!ready) ready = start();
+      if (!ready) ready = loadShares().then(() => start());
       return ready.then((d) => ({ ...d }));
     },
     async upsert(col, item) {
       const [own] = ownCopies([item]);
-      await setDoc(doc(db, phys(col), own.id), own);
+      const t = target(col, own);
+      await setDoc(doc(db, t.path, own.id), t.item);
     },
     async upsertMany(col, items) {
       items = ownCopies(items);
       for (let i = 0; i < items.length; i += 400) {
         const batch = writeBatch(db);
-        for (const item of items.slice(i, i + 400)) batch.set(doc(db, phys(col), item.id), item);
+        for (const item of items.slice(i, i + 400)) {
+          const t = target(col, item);
+          batch.set(doc(db, t.path, item.id), t.item);
+        }
         await batch.commit();
       }
     },
     async remove(col, id) {
-      await deleteDoc(doc(db, phys(col), id));
+      // 공유받은 업체 것이면 원래 조에서 지움
+      const cur = (latest[col] as { id: string; _src?: string }[]).find((x) => x.id === id);
+      await deleteDoc(doc(db, cur?._src ? physName(col, cur._src) : phys(col), id));
     },
     subscribe(onChange) {
       listeners.add(onChange);
@@ -202,6 +275,8 @@ export function createFirestoreBackend(db: Firestore): Backend {
         if (!listeners.size) {
           unsubs.forEach((u) => u());
           unsubs = [];
+          sharesUnsub?.();
+          sharesUnsub = null;
           ready = null;
           seen.clear();
         }

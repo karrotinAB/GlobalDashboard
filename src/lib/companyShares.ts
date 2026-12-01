@@ -1,0 +1,51 @@
+// 업체 공유: 우리 조 업체를 다른 조와 기간을 정해 공유 → 그 기간 동안 그 조 화면에도 그 업체의 주간 할일 · 주문 · 클레임 · 출고가 보이고 같이 고침
+//   companyShares/{원래조}_{업체id}_{받는조} = { fromTeam, toTeam, companyId, companyName, from, to (YYYY-MM-DD), startAt, endAt (Timestamp), by, at }
+//   데이터는 원래 조에 그대로 · 받는 조는 그 업체 것만 같이 읽고 씀 (보안 규칙이 기간 · 업체를 확인)
+import { useEffect, useState } from 'react';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, Timestamp } from 'firebase/firestore';
+import { db } from '../firebase';
+import { DATA_MODE } from '../data/store';
+
+export interface CompanyShare {
+  id: string;
+  fromTeam: string;
+  toTeam: string;
+  companyId: string;
+  companyName?: string;
+  from: string;
+  to: string;
+  by?: string;
+  at?: string;
+}
+export const shareId = (fromTeam: string, companyId: string, toTeam: string) => `${fromTeam}_${companyId}_${toTeam}`;
+const pad = (n: number) => String(n).padStart(2, '0');
+export const todayStr = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+/** 오늘 공유 중인가 (from ~ to, 끝 날 포함) */
+export const isActive = (s: { from: string; to: string }, day = todayStr()) => s.from <= day && day <= s.to;
+
+export function useCompanyShares(): CompanyShare[] {
+  const [list, setList] = useState<CompanyShare[]>([]);
+  useEffect(() => {
+    if (DATA_MODE === 'local') return;
+    return onSnapshot(
+      collection(db, 'companyShares'),
+      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<CompanyShare, 'id'>), id: d.id }))),
+      () => setList([]),
+    );
+  }, []);
+  return list;
+}
+
+export async function saveShare(s: Omit<CompanyShare, 'id'>) {
+  const id = shareId(s.fromTeam, s.companyId, s.toTeam);
+  // 규칙은 서버 시간으로 기간을 봄: 시작일 0시 ~ 끝 날 다음 날 0시 (한국 시간)
+  const startAt = Timestamp.fromDate(new Date(`${s.from}T00:00:00+09:00`));
+  const endAt = Timestamp.fromDate(new Date(new Date(`${s.to}T00:00:00+09:00`).getTime() + 86400000));
+  await setDoc(doc(db, 'companyShares', id), { ...JSON.parse(JSON.stringify(s)), startAt, endAt });
+}
+export async function deleteShare(id: string) {
+  await deleteDoc(doc(db, 'companyShares', id));
+}
