@@ -98,6 +98,12 @@ service cloud.firestore {
       allow delete: if isAdmin() || ((isTeam() || isTrade()) && resource.data.get('authorEmail', '') == myEmail());
     }
 
+    // 🏪 오픈주문관리: 매장마다 한 장 (team = 조) · 모두 읽고 · 그 조 조원 · 관리자가 고침
+    match /openStores/{id} {
+      allow read: if isAny();
+      allow create, update: if isAdmin() || (signedIn() && role() == 'member' && request.resource.data.team == myTeam());
+      allow delete: if isAdmin() || (signedIn() && role() == 'member' && resource.data.team == myTeam());
+    }
     // 업체 공유: 누구나 읽음 (각 조 화면이 자기 조에 공유된 걸 찾음) · 만들기 · 고치기 · 지우기는 원래 조 조원 · 관리자
     match /companyShares/{id} {
       allow read: if isAny();

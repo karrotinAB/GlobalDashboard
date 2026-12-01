@@ -1,0 +1,291 @@
+// 주문 관리 › 🏪 오픈주문관리: 새로 여는 매장마다 한 장 — 항목(매장 초도 · 재고 · 비품 · …)마다 주문을 연결
+//   매장 여러 개를 골라 한 화면에 같이 보기 (매장 3개 주문을 하나로 넣을 때: 같은 주문을 여러 매장에 연결 → '🔗 N매장 같이' 표시)
+import { useMemo, useState, type ReactNode } from 'react';
+import { useStore } from '../data/store';
+import { useAccess } from '../components/AuthGate';
+import { Modal } from '../components/ui';
+import { useStoreBranches } from '../lib/sales';
+import { uid } from '../lib/date';
+import { deleteOpenStore, newSections, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
+import { isOrderDone, ORDER_STEPS, type Company, type Order } from '../types';
+
+const dot = (s?: string) => (s ? s.slice(0, 10).replace(/-/g, '.') : '');
+const won = (n?: number) => (n ? `₩${Math.round(n).toLocaleString()}` : '');
+const PICK = 'gd:openPick';
+
+export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
+  const access = useAccess();
+  const { data } = useStore();
+  const team = access.viewTeam;
+  const stores = useOpenStores(team);
+  const canEdit = !access.auditor && (access.role === 'admin' || access.role === 'member' || access.role === null);
+  const companies = useMemo(() => new Map((data.companies as Company[]).map((c) => [c.id, c])), [data.companies]);
+  const orders = data.orders as Order[];
+  const orderById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders]);
+  // 같은 주문이 몇 매장에 연결됐나 (합쳐서 넣은 주문)
+  const linkCount = useMemo(() => {
+    const m = new Map<string, Set<string>>();
+    for (const s of stores ?? []) for (const sec of s.sections) for (const oid of sec.orderIds) m.set(oid, new Set([...(m.get(oid) ?? []), s.id]));
+    return m;
+  }, [stores]);
+  const [pick, setPickState] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(PICK) ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
+  const setPick = (ids: string[]) => {
+    setPickState(ids);
+    try {
+      localStorage.setItem(PICK, JSON.stringify(ids));
+    } catch {
+      /* 무시 */
+    }
+  };
+  const [creating, setCreating] = useState(false);
+  const shown = (stores ?? []).filter((s) => pick.includes(s.id));
+  const flip = (id: string) => setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id]);
+
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>주문 관리</h1>
+          <p className="muted">새로 여는 매장마다 항목(매장 초도 · 재고 · 비품 · 아크릴장 · 샘플 · 매대 · 고리)별로 주문을 연결해 두고 진행을 같이 봐요. 매장을 여러 개 고르면 한 화면에 같이 보여요 (주문 하나를 여러 매장에 같이 연결할 수 있어요).</p>
+        </div>
+      </div>
+      {tabs}
+      <div className="card toolbar op-toolbar">
+        <span className="op-chips">
+          {(stores ?? []).map((s) => {
+            const c = companies.get(s.companyId);
+            return (
+              <button key={s.id} className={`cchip ${pick.includes(s.id) ? 'on' : ''}`} onClick={() => flip(s.id)} title={`${c?.name ?? ''} · ${s.storeId}${s.openDate ? ` · 오픈 ${dot(s.openDate)}` : ''}`}>
+                <span className="dot" style={{ background: c?.color ?? '#999' }} />
+                {s.storeName}
+                {s.openDate && <small className="muted"> {dot(s.openDate).slice(5)}</small>}
+              </button>
+            );
+          })}
+          {stores && stores.length > 1 && (
+            <button className="link small" onClick={() => setPick(pick.length === stores.length ? [] : stores.map((s) => s.id))}>
+              {pick.length === stores.length ? '모두 해제' : '모두 보기'}
+            </button>
+          )}
+        </span>
+        {canEdit && (
+          <button className="primary" onClick={() => setCreating(true)}>
+            + 매장 생성
+          </button>
+        )}
+      </div>
+      {stores === null ? (
+        <p className="muted small">불러오는 중…</p>
+      ) : !stores.length ? (
+        <p className="muted">아직 오픈 매장이 없어요. <b>+ 매장 생성</b>으로 시작해요.</p>
+      ) : !shown.length ? (
+        <p className="muted">위에서 볼 매장을 골라 주세요 (여러 개 고르면 같이 보여요).</p>
+      ) : (
+        <div className={`op-grid ${shown.length > 1 ? 'multi' : ''}`}>
+          {shown.map((s) => (
+            <StoreCard key={s.id} s={s} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={() => flip(s.id)} />
+          ))}
+        </div>
+      )}
+      {creating && (
+        <CreateStore
+          team={team}
+          companies={(data.companies as (Company & { _src?: string })[]).filter((c) => !c.team && !c._src && c.kind !== 'other')}
+          existing={stores ?? []}
+          by={access.accountName || access.email || undefined}
+          onClose={() => setCreating(false)}
+          onMade={(id) => (setPick([...pick, id]), setCreating(false))}
+        />
+      )}
+    </div>
+  );
+}
+
+/** 매장 한 장: 항목마다 연결한 주문 · 진행 단계 */
+function StoreCard({ s, c, orders, orderById, linkCount, canEdit, onClose }: { s: OpenStore; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: () => void }) {
+  const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
+  const setSec = (id: string, f: (x: OpenSection) => OpenSection | null) => save({ sections: s.sections.map((x) => (x.id === id ? f(x) : x)).filter((x): x is OpenSection => !!x) });
+  // 연결할 주문 후보: 이 업체 주문 (최근 것 먼저)
+  const candidates = orders.filter((o) => o.companyId === s.companyId).sort((a, b) => String(b.orderDate ?? b.createdAt ?? '').localeCompare(String(a.orderDate ?? a.createdAt ?? '')));
+  const linked = s.sections.flatMap((x) => x.orderIds);
+  const total = [...new Set(linked)].reduce((a, id) => a + (orderById.get(id)?.amountKRW ?? 0), 0);
+  return (
+    <section className="card op-card">
+      <div className="op-head">
+        <span className="dot" style={{ background: c?.color ?? '#999' }} />
+        <div className="op-title">
+          <b>{s.storeName}</b>
+          <span className="muted small">
+            {c?.name ?? ''} {s.storeId && `· ${s.storeId}`}
+          </span>
+        </div>
+        <label className="small op-open">
+          오픈일 <input type="date" value={s.openDate ?? ''} disabled={!canEdit} onChange={(e) => save({ openDate: e.target.value || undefined })} />
+        </label>
+        <button className="icon-btn" title="이 매장 닫기 (화면에서만)" onClick={onClose}>
+          ✕
+        </button>
+      </div>
+      <div className="op-sum small muted">
+        연결한 주문 {new Set(linked).size}건{total ? ` · ${won(total)}` : ''}
+      </div>
+      <div className="op-secs">
+        {s.sections.map((sec) => (
+          <div key={sec.id} className="op-sec">
+            <div className="op-sec-h">
+              <b>{sec.label}</b>
+              {sec.optional && <span className="tag gray small">선택</span>}
+              {canEdit && (sec.optional || sec.kind === 'custom') && (
+                <button className="link small danger-text" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
+                  지우기
+                </button>
+              )}
+            </div>
+            <div className="op-orders">
+              {sec.orderIds.map((oid) => {
+                const o = orderById.get(oid);
+                const n = linkCount.get(oid)?.size ?? 1;
+                return (
+                  <div key={oid} className={`op-order ${o && isOrderDone(o) ? 'done' : ''}`}>
+                    {o ? (
+                      <>
+                        <span className="op-o-name" title={`${o.name} · 주문일 ${dot(o.orderDate)}`}>
+                          {o.name}
+                        </span>
+                        <span className="op-steps" title={ORDER_STEPS.map((st) => `${o[st.key] ? '✓' : '·'} ${st.label}`).join('\n')}>
+                          {ORDER_STEPS.map((st) => (
+                            <i key={st.key} className={o[st.key] ? 'on' : ''} />
+                          ))}
+                        </span>
+                        {o.packListDone && <span className="op-tag ok">패킹 ✓</span>}
+                        {n > 1 && <span className="op-tag multi" title="이 주문을 여러 매장에 같이 연결했어요 (합쳐서 넣은 주문)">🔗 {n}매장</span>}
+                        <span className="muted small">{won(o.amountKRW)}</span>
+                      </>
+                    ) : (
+                      <span className="muted small">지워진 주문</span>
+                    )}
+                    {canEdit && (
+                      <button className="icon-btn" title="연결 끊기" onClick={() => setSec(sec.id, (x) => ({ ...x, orderIds: x.orderIds.filter((id) => id !== oid) }))}>
+                        ✕
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {canEdit && (
+                <select
+                  className="op-link"
+                  value=""
+                  onChange={(e) => e.target.value && setSec(sec.id, (x) => ({ ...x, orderIds: [...x.orderIds, e.target.value] }))}
+                >
+                  <option value="">+ 주문 연결</option>
+                  {candidates
+                    .filter((o) => !sec.orderIds.includes(o.id))
+                    .map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name} · {dot(o.orderDate)}
+                        {isOrderDone(o) ? ' (완료)' : ''}
+                        {linkCount.get(o.id)?.size ? ` · 🔗${linkCount.get(o.id)!.size}` : ''}
+                      </option>
+                    ))}
+                </select>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      {canEdit && (
+        <div className="op-foot">
+          <button
+            className="small"
+            onClick={() => {
+              const label = prompt('추가할 주문 항목 이름 (예: 추가 재고, 포스터)')?.trim();
+              if (label) save({ sections: [...s.sections, { id: uid(), kind: 'custom', label, orderIds: [] }] });
+            }}
+          >
+            + 주문 항목 추가
+          </button>
+          <button className="link small danger-text" onClick={() => confirm(`'${s.storeName}' 오픈 매장을 지울까요? (주문은 그대로 있어요)`) && void deleteOpenStore(s.id)}>
+            매장 지우기
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** + 매장 생성: 업체 → 설정 › 매장 설정의 지점 목록에서 고르기 (없으면 직접) */
+function CreateStore({ team, companies, existing, by, onClose, onMade }: { team: string; companies: Company[]; existing: OpenStore[]; by?: string; onClose: () => void; onMade: (id: string) => void }) {
+  const withCodes = companies.filter((c) => c.storeCodes?.length);
+  const [cid, setCid] = useState(withCodes[0]?.id ?? companies[0]?.id ?? '');
+  const c = companies.find((x) => x.id === cid);
+  const branches = useStoreBranches(c?.storeCodes ?? []);
+  const list = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const [sid, name] of Object.entries(branches)) if ((c?.storeCodes ?? []).some((code) => sid.startsWith(code))) m.set(sid, name);
+    for (const sid of Object.keys(c?.storeAreas ?? {})) if (!m.has(sid)) m.set(sid, '');
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [branches, c]);
+  const [q, setQ] = useState('');
+  const [manual, setManual] = useState({ id: '', name: '' });
+  const have = new Set(existing.filter((x) => x.companyId === cid).map((x) => x.storeId));
+  const make = async (storeId: string, storeName: string) => {
+    const s: OpenStore = { id: uid(), team, companyId: cid, storeId, storeName: storeName || storeId, sections: newSections(), createdAt: new Date().toISOString(), by };
+    try {
+      await saveOpenStore(s);
+      onMade(s.id);
+    } catch (e) {
+      alert(`만들지 못했어요: ${(e as Error).message}\n(서버 규칙을 새로 올렸는지 확인해 주세요 — deploy.bat)`);
+    }
+  };
+  const nq = q.trim().toLowerCase();
+  return (
+    <Modal title="🏪 매장 생성" onClose={onClose}>
+      <div className="op-create">
+        <label className="small">
+          업체{' '}
+          <select value={cid} onChange={(e) => setCid(e.target.value)}>
+            {companies.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {x.storeCodes?.length ? ` (${x.storeCodes.join(', ')})` : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <input className="search" placeholder="🔍 매장 이름 · 코드" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="op-branches">
+          {list.filter(([sid, name]) => !nq || `${sid} ${name}`.toLowerCase().includes(nq)).length ? (
+            list
+              .filter(([sid, name]) => !nq || `${sid} ${name}`.toLowerCase().includes(nq))
+              .map(([sid, name]) => (
+                <button key={sid} className="op-branch" disabled={have.has(sid)} onClick={() => void make(sid, name)}>
+                  <b>{name || sid}</b> <span className="muted small">{sid}</span>
+                  {have.has(sid) && <span className="tag gray small">이미 있음</span>}
+                </button>
+              ))
+          ) : (
+            <p className="muted small">설정 › 매장 설정에 이 업체 매장이 없어요. 아래에 직접 넣어 주세요.</p>
+          )}
+        </div>
+        <div className="op-manual small">
+          <span className="muted">목록에 없으면 직접:</span>
+          <input placeholder="매장코드 (6자리)" value={manual.id} onChange={(e) => setManual({ ...manual, id: e.target.value.trim() })} style={{ width: 110 }} />
+          <input placeholder="매장 이름" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
+          <button className="small" disabled={!manual.name.trim() && !manual.id} onClick={() => void make(manual.id, manual.name.trim())}>
+            만들기
+          </button>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대 · 고리. 필요하면 항목을 더 넣을 수 있어요.
+        </p>
+      </div>
+    </Modal>
+  );
+}

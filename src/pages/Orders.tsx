@@ -1,3 +1,4 @@
+import OpenOrders from './OpenOrders';
 import { useLsTab } from '../lib/lsTab';
 import OrdersPacking from './OrdersPacking';
 import { useOrderUsd, useStoreBranches } from '../lib/sales';
@@ -1445,15 +1446,16 @@ function SavedErp({ o }: { o: Order }) {
 
 /** 주문 관리: 📋 주문 리스트 · 📦 관리부 패킹 (달력) */
 export default function Orders() {
-  const [tab, setTab] = useState<'list' | 'pack'>(() => {
+  const [tab, setTab] = useState<'list' | 'pack' | 'open'>(() => {
     try {
-      return localStorage.getItem('gd:ordersTab') === 'pack' ? 'pack' : 'list';
+      const t = localStorage.getItem('gd:ordersTab');
+      return t === 'pack' || t === 'open' ? t : 'list';
     } catch {
       return 'list';
     }
   });
-  useLsTab('gd:ordersTab', (v) => setTab(v === 'pack' ? 'pack' : 'list'));
-  const pickTab = (t: 'list' | 'pack') => {
+  useLsTab('gd:ordersTab', (v) => setTab(v === 'pack' || v === 'open' ? v : 'list'));
+  const pickTab = (t: 'list' | 'pack' | 'open') => {
     setTab(t);
     try {
       localStorage.setItem('gd:ordersTab', t);
@@ -1469,7 +1471,10 @@ export default function Orders() {
       <button className={tab === 'pack' ? 'on' : ''} onClick={() => pickTab('pack')}>
         📦 관리부 패킹
       </button>
+      <button className={tab === 'open' ? 'on' : ''} onClick={() => pickTab('open')}>
+        🏪 오픈주문관리
+      </button>
     </div>
   );
-  return tab === 'pack' ? <OrdersPacking tabs={tabs} /> : <OrdersList tabs={tabs} />;
+  return tab === 'pack' ? <OrdersPacking tabs={tabs} /> : tab === 'open' ? <OpenOrders tabs={tabs} /> : <OrdersList tabs={tabs} />;
 }
