@@ -10209,3 +10209,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .op-manual { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .op-manual input { font: inherit; }
 .op-link { width: auto; min-width: 160px; }
+.cs-state.wait { background: #fde8e6; color: #a5402e; }
+.cs-row.wait { background: #fff6f3; }

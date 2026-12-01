@@ -882,6 +882,14 @@ export const pushGameShared = onDocumentCreated({ document: 'gameShares/{id}', r
   const s = e.data?.data();
   if (s) await onGameShared(db, e.params.id, s).catch((err) => logger.warn('push game share', err.message));
 });
+// 업체 공유 요청 → 받는 조에게
+import { onShareRequested } from './push.js';
+export const pushShareRequested = onDocumentWritten({ document: 'companyShares/{id}', region: REGION }, async (e) => {
+  const before = e.data?.before?.data();
+  const after = e.data?.after?.data();
+  // 새로 요청됐을 때만 (승인 대기로 바뀐 순간)
+  if (after && after.accepted === false && (!before || before.accepted !== false)) await onShareRequested(db, e.params.id, after).catch((err) => logger.warn('push share', err.message));
+});
 // 광장 쪽지 → 받는 사람에게
 import { onPlazaNote } from './push.js';
 export const pushPlazaNote = onDocumentCreated({ document: 'plazaNotes/{id}', region: REGION }, async (e) => {

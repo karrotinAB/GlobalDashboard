@@ -171,3 +171,11 @@ export async function onPlazaNote(db, id, n) {
   if (!n?.to || low(n.to) === low(n.from)) return;
   return sendPush(db, [low(n.to)], { title: `💌 ${n.fromName ?? ''}님이 쪽지를 보냈어요`, body: '광장 우편함에서 확인해 보세요', link: './#/plaza?inbox=1', tag: `pn-${id}` });
 }
+
+/** 업체 공유 요청 → 받는 조 조원에게 (승인해야 시작) */
+export async function onShareRequested(db, id, s) {
+  if (!s?.toTeam || s.accepted !== false) return;
+  const roles = (await db.collection('roles').get()).docs.map((d) => ({ email: low(d.id), level: d.get('level'), team: String(d.get('team') ?? '2') }));
+  const to = roles.filter((r) => r.level === 'member' && r.team === String(s.toTeam)).map((r) => r.email);
+  return sendPush(db, to, { title: `🔗 ${s.fromTeam}조가 ${s.companyName ?? '업체'} 공유를 요청했어요`, body: '승인하면 우리 조 화면에도 같이 보여요', link: './#/settings', tag: `cs-${id}` });
+}

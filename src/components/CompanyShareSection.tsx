@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { useAccess } from './AuthGate';
 import { useStore } from '../data/store';
 import { TEAMS, teamLabel } from '../lib/team';
-import { deleteShare, isActive, saveShare, todayStr, useCompanyShares, type CompanyShare } from '../lib/companyShares';
+import { acceptShare, deleteShare, isActive, isPending, saveShare, todayStr, useCompanyShares, type CompanyShare } from '../lib/companyShares';
 import type { Company } from '../types';
 
 const dot = (s: string) => s.replace(/-/g, '.');
-const stateOf = (s: CompanyShare) => (isActive(s) ? 'on' : s.from > todayStr() ? 'soon' : 'end');
-const STATE_LABEL = { on: '공유 중', soon: '예정', end: '끝남' } as const;
+const stateOf = (s: CompanyShare) => (isPending(s) ? 'wait' : isActive(s) ? 'on' : s.accepted !== false && s.from > todayStr() ? 'soon' : 'end');
+const STATE_LABEL = { wait: '승인 대기', on: '공유 중', soon: '예정', end: '끝남' } as const;
 
 export default function CompanyShareSection() {
   const access = useAccess();
@@ -51,9 +51,19 @@ export default function CompanyShareSection() {
         </span>
         <span className={`cs-state ${st}`}>{STATE_LABEL[st]}</span>
         {dir === 'out' && canEdit && (
-          <button className="link small danger-text" onClick={() => confirm(`${s.companyName ?? ''} 공유를 ${st === 'on' ? '지금 끝낼' : '지울'}까요?`) && void deleteShare(s.id)}>
-            {st === 'on' ? '공유 끝내기' : '지우기'}
+          <button className="link small danger-text" onClick={() => confirm(`${s.companyName ?? ''} 공유를 ${st === 'on' ? '지금 끝낼' : st === 'wait' ? '취소할' : '지울'}까요?`) && void deleteShare(s.id)}>
+            {st === 'on' ? '공유 끝내기' : st === 'wait' ? '요청 취소' : '지우기'}
           </button>
+        )}
+        {dir === 'in' && st === 'wait' && canEdit && (
+          <>
+            <button className="primary small" onClick={() => void acceptShare(s.id, access.accountName || access.email || undefined).catch((e) => alert(`승인하지 못했어요: ${(e as Error).message}`))}>
+              ✓ 승인
+            </button>
+            <button className="link small danger-text" onClick={() => confirm(`${s.companyName ?? ''} 공유를 거절할까요?`) && void deleteShare(s.id)}>
+              거절
+            </button>
+          </>
         )}
       </li>
     );
@@ -62,7 +72,7 @@ export default function CompanyShareSection() {
     <section className="card">
       <h2>🔗 업체 공유</h2>
       <p className="muted small">
-        우리 조 업체를 다른 조와 기간을 정해 공유해요. 그 기간 동안 그 조 화면의 <b>주간 할일 · 주문 관리 · 클레임 · 출고 관리</b>에도 이 업체가 보이고 같이 고칠 수 있어요. 데이터는 우리 조에 그대로 있고, 기간이 끝나면 그 조 화면에서 사라져요.
+        우리 조 업체를 다른 조와 기간을 정해 공유해요. 받는 조가 <b>승인</b>하면 시작돼요. 그 기간 동안 그 조 화면의 <b>주간 할일 · 주문 관리 · 클레임 · 출고 관리</b>에도 이 업체가 보이고 같이 고칠 수 있어요. 데이터는 우리 조에 그대로 있고, 기간이 끝나면 그 조 화면에서 사라져요.
       </p>
       {canEdit && (
         <div className="cs-form">

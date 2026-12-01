@@ -16,6 +16,9 @@ export interface CompanyShare {
   to: string;
   by?: string;
   at?: string;
+  accepted?: boolean; // 받는 조가 '승인' 해야 시작 (false = 승인 대기 · 없으면 예전 것이라 승인된 걸로)
+  acceptedBy?: string;
+  acceptedAt?: string;
 }
 export const shareId = (fromTeam: string, companyId: string, toTeam: string) => `${fromTeam}_${companyId}_${toTeam}`;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -23,8 +26,10 @@ export const todayStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
-/** 오늘 공유 중인가 (from ~ to, 끝 날 포함) */
-export const isActive = (s: { from: string; to: string }, day = todayStr()) => s.from <= day && day <= s.to;
+/** 오늘 공유 중인가 (승인됨 · from ~ to, 끝 날 포함) */
+export const isActive = (s: { from: string; to: string; accepted?: boolean }, day = todayStr()) => s.accepted !== false && s.from <= day && day <= s.to;
+/** 받는 조 승인 대기 (끝 날이 아직 안 지남) */
+export const isPending = (s: { to: string; accepted?: boolean }, day = todayStr()) => s.accepted === false && day <= s.to;
 
 export function useCompanyShares(): CompanyShare[] {
   const [list, setList] = useState<CompanyShare[]>([]);
@@ -44,7 +49,12 @@ export async function saveShare(s: Omit<CompanyShare, 'id'>) {
   // 규칙은 서버 시간으로 기간을 봄: 시작일 0시 ~ 끝 날 다음 날 0시 (한국 시간)
   const startAt = Timestamp.fromDate(new Date(`${s.from}T00:00:00+09:00`));
   const endAt = Timestamp.fromDate(new Date(new Date(`${s.to}T00:00:00+09:00`).getTime() + 86400000));
-  await setDoc(doc(db, 'companyShares', id), { ...JSON.parse(JSON.stringify(s)), startAt, endAt });
+  // 새로 공유하면 받는 조가 승인할 때까지 대기
+  await setDoc(doc(db, 'companyShares', id), { ...JSON.parse(JSON.stringify(s)), accepted: false, startAt, endAt });
+}
+/** 받는 조: 승인 */
+export async function acceptShare(id: string, by?: string) {
+  await updateDoc(doc(db, 'companyShares', id), { accepted: true, acceptedBy: by ?? '', acceptedAt: new Date().toISOString() });
 }
 /** 연장: 끝 날만 바꿈 (원래 조 · 받은 조 둘 다 할 수 있음) */
 export async function extendShare(id: string, to: string) {

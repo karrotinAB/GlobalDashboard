@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useAccess } from './AuthGate';
 import { Modal } from './ui';
-import { daysLeft, extendShare, isActive, todayStr, useCompanyShares } from '../lib/companyShares';
+import { acceptShare, daysLeft, deleteShare, extendShare, isActive, isPending, todayStr, useCompanyShares } from '../lib/companyShares';
 import { TEAMS, teamLabel } from '../lib/team';
 
 const KEY = 'gd:shareAsked';
@@ -29,7 +29,55 @@ export default function ShareExpiryPrompt() {
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   if (access.auditor || access.role === 'trade' || !(TEAMS as readonly string[]).includes(me)) return null;
+  // 먼저: 다른 조가 우리 조에 공유하겠다고 한 것 (승인 대기) — 승인해야 시작
+  const asks = all.filter((x) => x.toTeam === me && isPending(x) && asked[`ask:${x.id}`] !== today);
   const soon = all.filter((s) => (s.fromTeam === me || s.toTeam === me) && isActive(s) && daysLeft(s) <= 3 && asked[s.id] !== today);
+  const ask = asks[0];
+  if (ask) {
+    const later2 = () => {
+      const next = { ...asked, [`ask:${ask.id}`]: today };
+      setAsked(next);
+      try {
+        localStorage.setItem(KEY, JSON.stringify(next));
+      } catch {
+        /* 무시 */
+      }
+    };
+    const run = async (f: () => Promise<void>) => {
+      setBusy(true);
+      try {
+        await f();
+      } catch (e) {
+        alert(`처리하지 못했어요: ${(e as Error).message}\n(서버 규칙을 새로 올렸는지 확인해 주세요 — deploy.bat)`);
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <Modal title="🔗 업체 공유 요청" onClose={later2}>
+        <div className="sx">
+          <p>
+            <b>{teamLabel(ask.fromTeam)}</b>에서 <b>{ask.companyName ?? '업체'}</b>를 우리 조와 공유하려고 해요 ({dot(ask.from)} ~ {dot(ask.to)}).
+          </p>
+          <p className="muted small">승인하면 그 기간 동안 우리 조 주간 할일 · 주문 관리 · 클레임 · 출고 관리 · 오픈주문관리에 이 업체가 같이 보이고 같이 고칠 수 있어요.</p>
+          <div className="sx-btns">
+            <button className="primary" disabled={busy} onClick={() => void run(() => acceptShare(ask.id, access.accountName || access.email || undefined))}>
+              ✓ 승인
+            </button>
+            <button disabled={busy} onClick={() => confirm('이 공유를 거절할까요?') && void run(() => deleteShare(ask.id))}>
+              거절
+            </button>
+          </div>
+          <div className="sx-foot">
+            <button className="link small" onClick={later2}>
+              나중에 (설정 › 🔗 업체 공유에서도 할 수 있어요)
+            </button>
+            {asks.length > 1 && <span className="muted small">공유 요청 {asks.length - 1}개 더 있어요</span>}
+          </div>
+        </div>
+      </Modal>
+    );
+  }
   const s = soon[0];
   if (!s) return null;
   const later = () => {
