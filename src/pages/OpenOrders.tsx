@@ -116,9 +116,14 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
   const [picking, setPicking] = useState<string | null>(null); // 주문 고르는 창을 연 항목
   const [adding, setAdding] = useState<string | null>(null); // '+ 주문 항목 추가' 를 누르면 그 자리에 이름 칸
-  const addSec = () => {
+  // 항목 추가 · (원하면) 바로 주문 고르기 창
+  const addSec = (link = false) => {
     const label = (adding ?? '').trim();
-    if (label) save({ sections: [...s.sections, { id: uid(), kind: 'custom', label, orderIds: [] }] });
+    if (label) {
+      const id = uid();
+      save({ sections: [...s.sections, { id, kind: 'custom', label, orderIds: [] }] });
+      if (link) setPicking(id);
+    }
     setAdding(null);
   };
   const pickSec = picking ? s.sections.find((x) => x.id === picking) : undefined;
@@ -236,12 +241,15 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
                 value={adding}
                 onChange={(e) => setAdding(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) addSec();
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) addSec(true);
                   if (e.key === 'Escape') setAdding(null);
                 }}
               />
-              <button className="primary small" disabled={!adding.trim()} onClick={addSec}>
-                추가
+              <button className="primary small" disabled={!adding.trim()} onClick={() => addSec(true)} title="항목을 만들고 바로 주문 고르기">
+                추가 + 주문 연결
+              </button>
+              <button className="small" disabled={!adding.trim()} onClick={() => addSec()} title="주문은 나중에 연결">
+                추가만
               </button>
               <button className="link small" onClick={() => setAdding(null)}>
                 취소
