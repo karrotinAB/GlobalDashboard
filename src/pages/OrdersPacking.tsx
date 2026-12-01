@@ -353,10 +353,20 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           {/* 아래: 업체별 일정 (4주) */}
           {(() => {
             const last = days28[27];
-            // 지연이면 패킹완료일이 지나도 계속 · 지연된 줄은 맨 위 (많이 늦은 순) → 나머지는 업체 · 주문일 순
+            // 지연이면 패킹완료일이 지나도 계속
             const rows = bars
               .filter((b) => b.start <= last && (b.gEnd >= from || b.delay > 0))
-              .sort((a, b) => Number(b.delay > 0) - Number(a.delay > 0) || b.delay - a.delay || a.coName.localeCompare(b.coName, 'ko') || a.start.localeCompare(b.start));
+              // 순서: ⚠ 지연 (많이 늦은 순) → 오늘 패킹 중 (빨리 끝나는 순) → 나중에 시작 (빨리 시작하는 순) → 끝난 곳 (최근 끝난 순)
+              .sort((a, b) => {
+                const rank = (x: typeof a) => (x.delay > 0 ? 0 : !x.done && x.start <= today && x.end >= today ? 1 : !x.done && x.start > today ? 2 : x.done ? 4 : 3);
+                const ra = rank(a);
+                const rb = rank(b);
+                if (ra !== rb) return ra - rb;
+                if (ra === 0) return b.delay - a.delay;
+                if (ra === 1) return a.end.localeCompare(b.end) || a.coName.localeCompare(b.coName, 'ko');
+                if (ra === 2) return a.start.localeCompare(b.start) || a.coName.localeCompare(b.coName, 'ko');
+                return b.gEnd.localeCompare(a.gEnd) || a.coName.localeCompare(b.coName, 'ko');
+              });
             return (
               <div className="card pg">
                 <div className="pg-title">
