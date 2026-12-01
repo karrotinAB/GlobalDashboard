@@ -429,7 +429,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
         <Modal title={`📦 패킹 중 · ${dot(loadPick)} (${WEEK[dowOf(loadPick)]})`} onClose={() => setLoadPick(null)}>
           <ul className="pk-ships">
             {loadOf(loadPick)
-              .sort((a, b) => a.end.localeCompare(b.end))
+              // 1조 → 2조 → 3조, 같은 조 안에서는 패킹이 빨리 끝나는 순
+              .sort((a, b) => a.o.team.localeCompare(b.o.team) || a.end.localeCompare(b.end))
               .map((b) => (
                 <li key={b.key}>
                   <span className="pk-pal-dot" style={{ borderColor: b.color, background: b.color }} />
