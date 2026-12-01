@@ -410,7 +410,8 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
             {x.parentId && parentMine(x) && x.at > prevSeen && (x.email ?? '').toLowerCase() !== me && <span className="rp-new-dot" title="내 답글에 새 답글" />}
             <span className="muted small">{when(x.at)}</span>
             {/* 내 답글: 누가 읽었는지 */}
-            {!!me && (x.email ?? '').toLowerCase() === me && <ReadersChip list={readersOf(r, x.at, x.email)} nameOf={nameOf} />}
+            {/* 누가 읽었는지: 모든 답글 (누르면 이름 · 시각) */}
+            <ReadersChip list={readersOf(r, x.at, x.email)} nameOf={nameOf} />
             {/* 이모지 반응: 누구나 (다시 누르면 취소) · 올려 보면 누가 눌렀는지 */}
             <Reactions
               x={x}
@@ -485,7 +486,7 @@ function ReportDetail({ r, myName, nameOf, canEdit, canDelete }: { r: Report; my
           </button>
           {r.updatedAt && <span className="muted small">고침 {when(r.updatedAt)}</span>}
           {/* 내 글: 누가 읽었는지 */}
-          {!!me && (r.authorEmail ?? '').toLowerCase() === me && <ReadersChip list={readersOf(r, r.createdAt, r.authorEmail)} nameOf={nameOf} big />}
+          <ReadersChip list={readersOf(r, r.createdAt, r.authorEmail)} nameOf={nameOf} big />
           {/* 고치기 · 지우기는 맨 오른쪽 */}
           <span className="rp-actions-right">
             {canEdit && (
@@ -559,16 +560,7 @@ function ReadersChip({ list, nameOf, big }: { list: [string, string][]; nameOf: 
   return (
     <span className="rp-read">
       <button className={`rp-read-btn ${big ? 'big' : ''} ${list.length ? '' : 'none'}`} onClick={() => setOpen((v) => !v)} title={list.map(([e]) => nameOf(e)).join(', ') || '아직 아무도 안 읽었어요'}>
-        👀{' '}
-        {list.length
-          ? // 누가 읽었는지 이름으로 바로 (세 글자 이름은 성 빼고 · 4명부터 '외 N')
-            (() => {
-              const names = list.map(([e]) => nameOf(e)).map((n) => (/^[가-힣]{3}$/.test(n) ? n.slice(1) : n));
-              return `${names.slice(0, 3).join(' · ')}${names.length > 3 ? ` 외 ${names.length - 3}` : ''}${big ? ' 읽음' : ''}`;
-            })()
-          : big
-            ? '아직 아무도 안 읽음'
-            : '0'}
+        👀 {big ? `읽음 ${list.length}명` : list.length}
       </button>
       {open && (
         <span className="rp-read-pop" onMouseLeave={() => setOpen(false)}>
