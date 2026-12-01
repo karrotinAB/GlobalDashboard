@@ -396,7 +396,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                             <span className="dot" style={{ background: b.color }} />
                             <b>{b.coName}</b>
                             <span className="muted small">
-                              {b.o.team}조 · {md(b.start)} 주문 {b.os.length}건{b.krw ? ` · ₩${won(b.krw)}` : ''}
+                              {b.o.team}조 · {md(b.start)} 주문 {b.os.length}건
                             </span>
                           </div>
                           {days28.map((d, ci) => (
