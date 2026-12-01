@@ -10236,3 +10236,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .op-pick-table tr.done td { opacity: .6; }
 .op-pick-table .num { text-align: right; }
 .op-sec-name b { white-space: nowrap; }
+.op-add-sec { display: inline-flex; align-items: center; gap: 6px; }
+.op-add-sec input { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; width: 220px; }

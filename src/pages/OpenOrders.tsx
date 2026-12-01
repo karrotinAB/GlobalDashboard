@@ -115,6 +115,12 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
 function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
   const [picking, setPicking] = useState<string | null>(null); // 주문 고르는 창을 연 항목
+  const [adding, setAdding] = useState<string | null>(null); // '+ 주문 항목 추가' 를 누르면 그 자리에 이름 칸
+  const addSec = () => {
+    const label = (adding ?? '').trim();
+    if (label) save({ sections: [...s.sections, { id: uid(), kind: 'custom', label, orderIds: [] }] });
+    setAdding(null);
+  };
   const pickSec = picking ? s.sections.find((x) => x.id === picking) : undefined;
   const setSec = (id: string, f: (x: OpenSection) => OpenSection | null) => save({ sections: s.sections.map((x) => (x.id === id ? f(x) : x)).filter((x): x is OpenSection => !!x) });
   // 연결할 주문 후보: 이 업체 주문 (최근 것 먼저)
@@ -207,15 +213,30 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
       )}
       {canEdit && (
         <div className="op-foot">
-          <button
-            className="small"
-            onClick={() => {
-              const label = prompt('추가할 주문 항목 이름 (예: 추가 재고, 포스터)')?.trim();
-              if (label) save({ sections: [...s.sections, { id: uid(), kind: 'custom', label, orderIds: [] }] });
-            }}
-          >
-            + 주문 항목 추가
-          </button>
+          {adding === null ? (
+            <button className="small" onClick={() => setAdding('')}>
+              + 주문 항목 추가
+            </button>
+          ) : (
+            <span className="op-add-sec">
+              <input
+                autoFocus
+                placeholder="항목 이름 (예: 추가 재고, 포스터)"
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) addSec();
+                  if (e.key === 'Escape') setAdding(null);
+                }}
+              />
+              <button className="primary small" disabled={!adding.trim()} onClick={addSec}>
+                추가
+              </button>
+              <button className="link small" onClick={() => setAdding(null)}>
+                취소
+              </button>
+            </span>
+          )}
           {!sharedFrom && (
             <button className="link small danger-text" onClick={() => confirm(`'${s.storeName}' 오픈 매장을 지울까요? (주문은 그대로 있어요)`) && void deleteOpenStore(s.id)}>
               매장 지우기
