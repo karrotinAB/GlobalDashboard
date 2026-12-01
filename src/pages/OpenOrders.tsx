@@ -114,6 +114,8 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
 /** 매장 한 장: 항목마다 연결한 주문 · 진행 단계 */
 function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
+  const [picking, setPicking] = useState<string | null>(null); // 주문 고르는 창을 연 항목
+  const pickSec = picking ? s.sections.find((x) => x.id === picking) : undefined;
   const setSec = (id: string, f: (x: OpenSection) => OpenSection | null) => save({ sections: s.sections.map((x) => (x.id === id ? f(x) : x)).filter((x): x is OpenSection => !!x) });
   // 연결할 주문 후보: 이 업체 주문 (최근 것 먼저)
   const candidates = orders.filter((o) => o.companyId === s.companyId).sort((a, b) => String(b.orderDate ?? b.createdAt ?? '').localeCompare(String(a.orderDate ?? a.createdAt ?? '')));
@@ -140,71 +142,69 @@ function StoreCard({ s, c, orders, orderById, linkCount, canEdit, sharedFrom, on
       <div className="op-sum small muted">
         연결한 주문 {new Set(linked).size}건{total ? ` · ${won(total)}` : ''}
       </div>
+      {/* 항목 한 줄: 왼쪽 이름 · 오른쪽 연결한 주문 + 연결 버튼 */}
       <div className="op-secs">
         {s.sections.map((sec) => (
           <div key={sec.id} className="op-sec">
-            <div className="op-sec-h">
+            <div className="op-sec-name">
               <b>{sec.label}</b>
               {(sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
-              {canEdit && (sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && (
-                <button className="link small danger-text" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
-                  지우기
-                </button>
-              )}
             </div>
             <div className="op-orders">
               {sec.orderIds.map((oid) => {
                 const o = orderById.get(oid);
                 const n = linkCount.get(oid)?.size ?? 1;
                 return (
-                  <div key={oid} className={`op-order ${o && isOrderDone(o) ? 'done' : ''}`}>
+                  <span key={oid} className={`op-order ${o && isOrderDone(o) ? 'done' : ''}`} title={o ? `${o.name} · 주문일 ${dot(o.orderDate)}${o.amountKRW ? ` · ${won(o.amountKRW)}` : ''}\n${ORDER_STEPS.map((st) => `${o[st.key] ? '✓' : '·'} ${st.label}`).join('  ')}` : ''}>
                     {o ? (
                       <>
-                        <span className="op-o-name" title={`${o.name} · 주문일 ${dot(o.orderDate)}`}>
-                          {o.name}
-                        </span>
-                        <span className="op-steps" title={ORDER_STEPS.map((st) => `${o[st.key] ? '✓' : '·'} ${st.label}`).join('\n')}>
+                        <span className="op-steps">
                           {ORDER_STEPS.map((st) => (
                             <i key={st.key} className={o[st.key] ? 'on' : ''} />
                           ))}
                         </span>
+                        <span className="op-o-name">{o.name}</span>
                         {o.packListDone && <span className="op-tag ok">패킹 ✓</span>}
-                        {n > 1 && <span className="op-tag multi" title="이 주문을 여러 매장에 같이 연결했어요 (합쳐서 넣은 주문)">🔗 {n}매장</span>}
-                        <span className="muted small">{won(o.amountKRW)}</span>
+                        {n > 1 && <span className="op-tag multi">🔗{n}</span>}
                       </>
                     ) : (
                       <span className="muted small">지워진 주문</span>
                     )}
                     {canEdit && (
-                      <button className="icon-btn" title="연결 끊기" onClick={() => setSec(sec.id, (x) => ({ ...x, orderIds: x.orderIds.filter((id) => id !== oid) }))}>
+                      <button className="op-x" title="연결 끊기" onClick={() => setSec(sec.id, (x) => ({ ...x, orderIds: x.orderIds.filter((id) => id !== oid) }))}>
                         ✕
                       </button>
                     )}
-                  </div>
+                  </span>
                 );
               })}
+              {!sec.orderIds.length && !canEdit && <span className="muted small">-</span>}
+            </div>
+            <div className="op-sec-act">
               {canEdit && (
-                <select
-                  className="op-link"
-                  value=""
-                  onChange={(e) => e.target.value && setSec(sec.id, (x) => ({ ...x, orderIds: [...x.orderIds, e.target.value] }))}
-                >
-                  <option value="">+ 주문 연결</option>
-                  {candidates
-                    .filter((o) => !sec.orderIds.includes(o.id))
-                    .map((o) => (
-                      <option key={o.id} value={o.id}>
-                        {o.name} · {dot(o.orderDate)}
-                        {isOrderDone(o) ? ' (완료)' : ''}
-                        {linkCount.get(o.id)?.size ? ` · 🔗${linkCount.get(o.id)!.size}` : ''}
-                      </option>
-                    ))}
-                </select>
+                <button className="op-add" onClick={() => setPicking(sec.id)}>
+                  + 주문 연결
+                </button>
+              )}
+              {canEdit && (sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && (
+                <button className="op-x" title="이 항목 지우기 (연결한 주문은 그대로)" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
+                  🗑
+                </button>
               )}
             </div>
           </div>
         ))}
       </div>
+      {pickSec && (
+        <OrderPick
+          title={`${s.storeName} · ${pickSec.label}`}
+          candidates={candidates}
+          picked={pickSec.orderIds}
+          linkCount={linkCount}
+          onToggle={(oid) => setSec(pickSec.id, (x) => ({ ...x, orderIds: x.orderIds.includes(oid) ? x.orderIds.filter((id) => id !== oid) : [...x.orderIds, oid] }))}
+          onClose={() => setPicking(null)}
+        />
+      )}
       {canEdit && (
         <div className="op-foot">
           <button
@@ -292,6 +292,87 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
         <p className="muted small" style={{ margin: 0 }}>
           만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대(선택) · 고리. 필요하면 항목을 더 넣을 수 있어요.
         </p>
+      </div>
+    </Modal>
+  );
+}
+
+/** 주문 고르기 창: 주문마다 주문일 · 매장코드 · 금액 · 진행 단계 · 패킹 · 다른 매장 연결을 보면서 체크 */
+function OrderPick({ title, candidates, picked, linkCount, onToggle, onClose }: { title: string; candidates: Order[]; picked: string[]; linkCount: Map<string, Set<string>>; onToggle: (oid: string) => void; onClose: () => void }) {
+  const [q, setQ] = useState('');
+  const [hideDone, setHideDone] = useState(true);
+  const nq = q.trim().toLowerCase();
+  const list = candidates.filter(
+    (o) => (picked.includes(o.id) || !hideDone || !isOrderDone(o)) && (!nq || `${o.name} ${o.storeCode ?? ''} ${o.expNo ?? ''} ${o.orderDate ?? ''} ${dot(o.orderDate)}`.toLowerCase().includes(nq)),
+  );
+  return (
+    <Modal title={`🔗 주문 연결 · ${title}`} onClose={onClose} wide>
+      <div className="op-pick">
+        <div className="op-pick-tools">
+          <input className="search" autoFocus placeholder="🔍 주문명 · 매장코드 · 수출번호 · 주문일" value={q} onChange={(e) => setQ(e.target.value)} />
+          <label className="small">
+            <input type="checkbox" checked={hideDone} onChange={(e) => setHideDone(e.target.checked)} /> 완료된 주문 숨기기
+          </label>
+          <span className="muted small">{picked.length}건 연결됨</span>
+        </div>
+        <div className="table-scroll">
+          <table className="op-pick-table">
+            <thead>
+              <tr>
+                <th />
+                <th>주문</th>
+                <th>주문일</th>
+                <th>매장코드</th>
+                <th className="num">원화</th>
+                <th>진행</th>
+                <th>관리부</th>
+                <th>다른 매장</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((o) => {
+                const on = picked.includes(o.id);
+                const n = linkCount.get(o.id)?.size ?? 0;
+                return (
+                  <tr key={o.id} className={`${on ? 'on' : ''} ${isOrderDone(o) ? 'done' : ''}`} onClick={() => onToggle(o.id)}>
+                    <td>
+                      <input type="checkbox" checked={on} readOnly />
+                    </td>
+                    <td className="op-pick-name">
+                      <b>{o.name}</b>
+                      {o.expNo && <span className="muted small"> {o.expNo}</span>}
+                    </td>
+                    <td className="nowrap">{dot(o.orderDate) || '-'}</td>
+                    <td>{o.storeCode || '-'}</td>
+                    <td className="num nowrap">{won(o.amountKRW) || '-'}</td>
+                    <td>
+                      <span className="op-steps" title={ORDER_STEPS.map((st) => `${o[st.key] ? '✓' : '·'} ${st.label}`).join('\n')}>
+                        {ORDER_STEPS.map((st) => (
+                          <i key={st.key} className={o[st.key] ? 'on' : ''} />
+                        ))}
+                      </span>
+                      <span className="muted small"> {ORDER_STEPS.filter((st) => o[st.key]).length}/5</span>
+                    </td>
+                    <td className="nowrap small">{o.packListDone ? <span className="op-tag ok">패킹 ✓</span> : o.packListDone === false ? <span className="muted">패킹 중</span> : '-'}</td>
+                    <td className="small">{n ? <span className="op-tag multi">🔗 {n}매장</span> : '-'}</td>
+                  </tr>
+                );
+              })}
+              {!list.length && (
+                <tr>
+                  <td colSpan={8} className="muted small">
+                    맞는 주문이 없어요.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="btn-row" style={{ justifyContent: 'flex-end' }}>
+          <button className="primary" onClick={onClose}>
+            완료
+          </button>
+        </div>
       </div>
     </Modal>
   );

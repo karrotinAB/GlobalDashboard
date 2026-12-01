@@ -559,7 +559,16 @@ function ReadersChip({ list, nameOf, big }: { list: [string, string][]; nameOf: 
   return (
     <span className="rp-read">
       <button className={`rp-read-btn ${big ? 'big' : ''} ${list.length ? '' : 'none'}`} onClick={() => setOpen((v) => !v)} title={list.map(([e]) => nameOf(e)).join(', ') || '아직 아무도 안 읽었어요'}>
-        👀 {big ? `읽음 ${list.length}명` : list.length}
+        👀{' '}
+        {list.length
+          ? // 누가 읽었는지 이름으로 바로 (세 글자 이름은 성 빼고 · 4명부터 '외 N')
+            (() => {
+              const names = list.map(([e]) => nameOf(e)).map((n) => (/^[가-힣]{3}$/.test(n) ? n.slice(1) : n));
+              return `${names.slice(0, 3).join(' · ')}${names.length > 3 ? ` 외 ${names.length - 3}` : ''}${big ? ' 읽음' : ''}`;
+            })()
+          : big
+            ? '아직 아무도 안 읽음'
+            : '0'}
       </button>
       {open && (
         <span className="rp-read-pop" onMouseLeave={() => setOpen(false)}>

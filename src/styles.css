@@ -10211,3 +10211,28 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .op-link { width: auto; min-width: 160px; }
 .cs-state.wait { background: #fde8e6; color: #a5402e; }
 .cs-row.wait { background: #fff6f3; }
+/* 오픈주문관리: 항목 한 줄 (이름 | 주문 | 연결) */
+.op-secs { gap: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.op-sec { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; align-items: center; gap: 10px; border: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 7px 12px; background: #fffdf9; }
+.op-sec:first-child { border-top: 0; }
+.op-sec-name { display: flex; align-items: center; gap: 6px; }
+.op-orders { flex-direction: row; flex-wrap: wrap; gap: 5px; }
+.op-order { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 8px; border-radius: 999px; background: #f6f1ec; font-size: 12.5px; max-width: 100%; }
+.op-o-name { flex: none; max-width: 220px; }
+.op-sec-act { display: flex; align-items: center; gap: 4px; }
+.op-add { border: 1px dashed #c9b3a6; background: #fff; border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; color: var(--ink); white-space: nowrap; }
+.op-add:hover { background: #fff6e8; }
+.op-x { border: 0; background: none; cursor: pointer; font-size: 11px; opacity: .5; padding: 0 3px; }
+.op-x:hover { opacity: 1; }
+@media (max-width: 700px) { .op-sec { grid-template-columns: 1fr auto; } .op-orders { grid-column: 1 / -1; grid-row: 2; } }
+.op-pick { display: flex; flex-direction: column; gap: 10px; }
+.op-pick-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.op-pick-tools .search { flex: 1 1 240px; }
+.op-pick-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.op-pick-table th { text-align: left; font-size: 12px; color: var(--muted, #8a7a70); padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.op-pick-table td { padding: 5px 6px; border-bottom: 1px solid #f0e8e2; cursor: pointer; }
+.op-pick-table tr:hover td { background: #fff8ec; }
+.op-pick-table tr.on td { background: #eef6f0; }
+.op-pick-table tr.done td { opacity: .6; }
+.op-pick-table .num { text-align: right; }
+.op-sec-name b { white-space: nowrap; }
