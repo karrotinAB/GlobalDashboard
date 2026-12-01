@@ -82,13 +82,19 @@ export default function Reports({ space }: { space?: 'trade' } = {}) {
   const unreadReport = (r: Report) => !!meL && (r.authorEmail ?? '').toLowerCase() !== meL && !r.readBy?.[meL] && lastActivity(r) >= since;
   const unreadReplies = (r: Report) =>
     !meL || !r.readBy?.[meL] ? [] : (r.replies ?? []).filter((x) => (x.email ?? '').toLowerCase() !== meL && x.at > r.readBy![meL] && x.at >= since);
-  const [unreadF, setUnreadF] = useState<'' | 'report' | 'reply'>('');
+  const [unreadF, setUnreadF0] = useState<'' | 'report' | 'reply'>('');
+  // 걸러 보는 중에 연 보고는 (열면 바로 '읽음'이 돼도) 필터를 바꿀 때까지 그대로 남김
+  const [keepIds, setKeepIds] = useState<Set<string>>(new Set());
+  const setUnreadF = (v: '' | 'report' | 'reply') => {
+    setUnreadF0(v);
+    setKeepIds(new Set());
+  };
   const nUnreadReport = (list ?? []).filter((r) => (!teamF || r.team === teamF) && unreadReport(r)).length;
   const nUnreadReply = (list ?? []).filter((r) => !teamF || r.team === teamF).reduce((a, r) => a + unreadReplies(r).length, 0);
   const shown = (list ?? []).filter((r) => {
     if (teamF && r.team !== teamF) return false;
-    if (unreadF === 'report' && !unreadReport(r)) return false;
-    if (unreadF === 'reply' && !unreadReplies(r).length) return false;
+    if (unreadF === 'report' && !unreadReport(r) && !keepIds.has(r.id) && r.id !== openId) return false;
+    if (unreadF === 'reply' && !unreadReplies(r).length && !keepIds.has(r.id) && r.id !== openId) return false;
     if (onlyOpen && myCheck && (!needsCheck(r, myCheck) || r.checks?.[myCheck])) return false;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return true;
@@ -224,6 +230,7 @@ export default function Reports({ space }: { space?: 'trade' } = {}) {
                           onClick={() => {
                             setOpenId(open ? null : r.id);
                             if (!open) markSeen(r); // 열어 보면 알림 꺼짐
+                            if (!open && unreadF) setKeepIds((k) => new Set(k).add(r.id));
                           }}
                         >
                           <span className="rp-caret">{open ? '▾' : '▸'}</span>
