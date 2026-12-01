@@ -91,11 +91,16 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
       ) : !shown.length ? (
         <p className="muted">위에서 볼 매장을 골라 주세요 (여러 개 고르면 같이 보여요).</p>
       ) : (
-        <div className={`op-grid ${shown.length > 1 ? 'multi' : ''}`}>
-          {shown.map((s) => (
-            <StoreCard key={s.id} s={s} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
-          ))}
-        </div>
+        shown.length > 1 ? (
+          // 여러 매장: 한 표로 (항목 = 줄 · 매장 = 칸) — 여러 매장에 같이 넣은 주문은 그 매장 칸들을 가로질러 하나로
+          <MultiView stores={shown} companies={companies} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={flip} />
+        ) : (
+          <div className="op-grid">
+            {shown.map((s) => (
+              <StoreCard key={s.id} s={s} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
+            ))}
+          </div>
+        )
       )}
       {creating && (
         <CreateStore
@@ -334,6 +339,152 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
         </p>
       </div>
     </Modal>
+  );
+}
+
+/** 여러 매장 한 표: 항목마다 한 줄 · 매장마다 한 칸
+ *  - 한 매장에만 연결한 주문 = 그 매장 칸에
+ *  - 여러 매장에 같이 연결한 주문 (합쳐서 넣은 주문) = 그 매장들 칸을 가로지르는 띠 하나
+ *  - '합쳐서 연결': 주문 하나를 이 줄의 모든 매장에 한 번에 */
+function MultiView({ stores, companies, orders, orderById, linkCount, canEdit, onClose }: { stores: OpenStore[]; companies: Map<string, Company>; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: (id: string) => void }) {
+  // 줄: 첫 매장 항목 순서 → 다른 매장에만 있는 항목은 뒤에 (이름이 같으면 같은 줄)
+  const rows: string[] = [];
+  for (const st of stores) for (const sec of st.sections) if (!rows.includes(sec.label)) rows.push(sec.label);
+  const secOf = (st: OpenStore, label: string) => st.sections.find((x) => x.label === label);
+  const [pick, setPick] = useState<{ label: string; store?: string } | null>(null); // store 가 없으면 '합쳐서 연결'
+  const saveSec = (st: OpenStore, label: string, f: (ids: string[]) => string[]) => {
+    const sec = secOf(st, label);
+    const sections = sec ? st.sections.map((x) => (x.label === label ? { ...x, orderIds: f(x.orderIds) } : x)) : [...st.sections, { id: uid(), kind: 'custom', label, orderIds: f([]) }];
+    void saveOpenStore({ ...st, sections });
+  };
+  const companyIds = new Set(stores.map((x) => x.companyId));
+  const candAll = orders.filter((o) => companyIds.has(o.companyId ?? '')).sort((a, b) => String(b.orderDate ?? b.createdAt ?? '').localeCompare(String(a.orderDate ?? a.createdAt ?? '')));
+  const cols = `200px repeat(${stores.length}, minmax(150px, 1fr))${canEdit ? ' 104px' : ''}`;
+  const chip = (oid: string, onX?: () => void) => {
+    const o = orderById.get(oid);
+    return (
+      <span key={oid} className={`op-order ${o && isOrderDone(o) ? 'done' : ''}`} title={o ? `${o.name} · 주문일 ${dot(o.orderDate)}${o.amountKRW ? ` · ${won(o.amountKRW)}` : ''}` : ''}>
+        {o ? (
+          <>
+            <span className="op-steps">
+              {ORDER_STEPS.map((st) => (
+                <i key={st.key} className={o[st.key] ? 'on' : ''} />
+              ))}
+            </span>
+            <span className="op-o-name">{o.name}</span>
+            {o.packListDone && <span className="op-tag ok">패킹 ✓</span>}
+          </>
+        ) : (
+          <span className="muted small">지워진 주문</span>
+        )}
+        {canEdit && onX && (
+          <button
+            className="op-x"
+            title="연결 끊기"
+            onClick={(e) => {
+              e.stopPropagation();
+              onX();
+            }}
+          >
+            ✕
+          </button>
+        )}
+      </span>
+    );
+  };
+  const pickStores = pick ? (pick.store ? stores.filter((x) => x.id === pick.store) : stores) : [];
+  return (
+    <section className="card op-multi">
+      <div className="op-mgrid" style={{ gridTemplateColumns: cols }}>
+        {/* 머리줄: 매장 */}
+        <div className="op-mh" />
+        {stores.map((st) => {
+          const c = companies.get(st.companyId);
+          return (
+            <div key={st.id} className="op-mh">
+              <span className="dot" style={{ background: c?.color ?? '#999' }} />
+              <div className="op-title">
+                <b>{st.storeName}</b>
+                <span className="muted small">
+                  {c?.name ?? ''} {st.storeId && `· ${st.storeId}`}
+                </span>
+                <label className="small op-open">
+                  오픈 <input type="date" value={st.openDate ?? ''} disabled={!canEdit} onChange={(e) => void saveOpenStore({ ...st, openDate: e.target.value || undefined })} />
+                </label>
+              </div>
+              <button className="icon-btn" title="이 매장 빼고 보기" onClick={() => onClose(st.id)}>
+                ✕
+              </button>
+            </div>
+          );
+        })}
+        {canEdit && <div className="op-mh" />}
+        {rows.map((label, ri) => {
+          const r = 2 + ri * 2; // 줄마다 2칸: 위 = 매장별 · 아래 = 같이 넣은 주문 띠
+          // 이 줄에서 매장마다 연결한 주문 → 2곳 이상에 있는 주문은 '같이'
+          const per = stores.map((st) => secOf(st, label)?.orderIds ?? []);
+          const together = [...new Set(per.flat())].filter((oid) => per.filter((ids) => ids.includes(oid)).length > 1);
+          return (
+            <div key={label} className="op-mrow" style={{ display: 'contents' }}>
+              <div className="op-mname" style={{ gridRow: `${r} / span 2`, gridColumn: 1 }}>
+                {label}
+              </div>
+              {stores.map((st, ci) => {
+                const sec = secOf(st, label);
+                const own = (sec?.orderIds ?? []).filter((oid) => !together.includes(oid));
+                return (
+                  <div
+                    key={st.id}
+                    className={`op-orders op-slot ${canEdit ? 'can' : ''} ${own.length ? '' : 'empty'} ${sec ? '' : 'none'}`}
+                    style={{ gridRow: r, gridColumn: ci + 2 }}
+                    role={canEdit ? 'button' : undefined}
+                    tabIndex={canEdit ? 0 : undefined}
+                    onClick={() => canEdit && setPick({ label, store: st.id })}
+                  >
+                    {own.map((oid) => chip(oid, () => saveSec(st, label, (ids) => ids.filter((x) => x !== oid))))}
+                    {!own.length && <span className="op-slot-ph">{canEdit ? (sec ? '+ 이 매장만' : '+ (항목 없음)') : '-'}</span>}
+                  </div>
+                );
+              })}
+              {canEdit && (
+                <div className="op-mact" style={{ gridRow: r, gridColumn: stores.length + 2 }}>
+                  <button className="op-add" onClick={() => setPick({ label })} title="주문 하나를 이 줄의 모든 매장에 한 번에 연결 (합쳐서 넣은 주문)">
+                    🔗 합쳐서 연결
+                  </button>
+                </div>
+              )}
+              {/* 같이 넣은 주문: 그 매장 칸들을 가로질러 */}
+              {together.map((oid) => {
+                const idx = stores.map((st, i) => (secOf(st, label)?.orderIds.includes(oid) ? i : -1)).filter((i) => i >= 0);
+                return (
+                  <div key={oid} className="op-mband" style={{ gridRow: r + 1, gridColumn: `${idx[0] + 2} / ${idx[idx.length - 1] + 3}` }} title={`같이 넣은 주문: ${idx.map((i) => stores[i].storeName).join(' · ')}`}>
+                    {chip(oid, () => idx.forEach((i) => saveSec(stores[i], label, (ids) => ids.filter((x) => x !== oid))))}
+                    <span className="op-mband-who">🔗 {idx.map((i) => stores[i].storeName).join(' · ')}</span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {pick && (
+        <OrderPick
+          title={`${pick.store ? stores.find((x) => x.id === pick.store)?.storeName : stores.map((x) => x.storeName).join(' + ')} · ${pick.label}${pick.store ? '' : ' (합쳐서)'}`}
+          candidates={pick.store ? candAll.filter((o) => o.companyId === stores.find((x) => x.id === pick.store)?.companyId) : candAll}
+          // 합쳐서: 모든 매장에 다 연결된 주문만 체크된 걸로
+          picked={(() => {
+            const lists = pickStores.map((st) => secOf(st, pick.label)?.orderIds ?? []);
+            return lists.length ? lists.reduce((a, b) => a.filter((x) => b.includes(x))) : [];
+          })()}
+          linkCount={linkCount}
+          onToggle={(oid) => {
+            const allHave = pickStores.every((st) => (secOf(st, pick.label)?.orderIds ?? []).includes(oid));
+            for (const st of pickStores) saveSec(st, pick.label, (ids) => (allHave ? ids.filter((x) => x !== oid) : ids.includes(oid) ? ids : [...ids, oid]));
+          }}
+          onClose={() => setPick(null)}
+        />
+      )}
+    </section>
   );
 }
 
