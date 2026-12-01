@@ -74,12 +74,16 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
   // 팀장님·이사님 업체 관리: 검색 + 내 업체 → 1조 → 2조 → 3조 순
   const [coQ, setCoQ] = useState('');
   const [onlyMine, setOnlyMine] = useState(false);
+  // 업체 / 그외 탭
+  const [coKind, setCoKind] = useState<'co' | 'other'>('co');
   const coList = (() => {
-    if (!hasMirror) return companies;
+    const kindOk = (c: Company) => (coKind === 'other' ? c.kind === 'other' : c.kind !== 'other');
+    if (!hasMirror) return companies.filter(kindOk);
     const rank = (c: Company) => (c.team ? Number(c.team) : 0);
     const q = coQ.trim().toLowerCase();
     return [...companies]
       .sort((a, b) => rank(a) - rank(b) || a.order - b.order || a.name.localeCompare(b.name))
+      .filter(kindOk)
       .filter((c) => !onlyMine || isMine(c))
       .filter((c) => !q || `${c.name} ${c.country ?? ''} ${(c.storeCodes ?? []).join(' ')} ${c.team ? `${c.team}조` : ''}`.toLowerCase().includes(q));
   })();
@@ -271,6 +275,14 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
           타임존을 넣으면 홈 화면에 그 나라 시계가 나와요. <b>매장코드</b>(ERP 매장코드 앞 4자리, 여러 개면 쉼표)를 넣으면 ERP 에 새 주문이 들어올 때 그
           업체 주문 관리에 '새 주문'으로 자동 등록돼요.
         </p>
+        <div className="seg co-kind-tabs">
+          <button className={coKind === 'co' ? 'on' : ''} onClick={() => setCoKind('co')}>
+            업체 <span className="muted small">{companies.filter((c) => c.kind !== 'other').length}</span>
+          </button>
+          <button className={coKind === 'other' ? 'on' : ''} onClick={() => setCoKind('other')} title="그외: 주문 관리 등에만 (시계 · 판매 · 수출 · 매장 설정엔 안 나옴)">
+            그외 <span className="muted small">{companies.filter((c) => c.kind === 'other').length}</span>
+          </button>
+        </div>
         {hasMirror && (
           <div className="co-search">
             <input className="search" placeholder="🔍 업체 이름 · 나라 · 매장코드" value={coQ} onChange={(e) => setCoQ(e.target.value)} />
@@ -323,7 +335,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
         </div>
         <button
           onClick={() =>
-            save('companies', { id: uid(), name: '새 업체', country: '', color: pickColor(companies.map((c) => c.color)), order: companies.length } satisfies Company)
+            save('companies', { id: uid(), name: '새 업체', country: '', color: pickColor(companies.map((c) => c.color)), order: companies.length, ...(coKind === 'other' ? { kind: 'other' as const } : {}) } satisfies Company)
           }
         >
           + 업체 추가

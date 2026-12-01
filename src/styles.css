@@ -10263,3 +10263,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .op-mband { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; padding: 3px 8px; border-radius: 8px; background: #eef3ff; border: 1px solid #c6d6f2; min-width: 0; }
 .op-mband .op-order { background: #fff; }
 .op-mband-who { font-size: 11.5px; color: #2f5f9e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.co-kind-tabs { margin: 4px 0 10px; }
