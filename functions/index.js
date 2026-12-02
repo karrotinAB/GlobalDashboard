@@ -1039,3 +1039,17 @@ export const endCompanySharesJob = onSchedule({ schedule: '5 0 * * *', region: R
   const r = await endCompanyShares().catch((e) => ({ error: e.message }));
   logger.info('company shares end', r);
 });
+
+// ------------------------------------------------------------------
+// 클레임 › 작성하기: 주문 상세 (수출번호 → 제품 줄 · 단가) — 한 번 받으면 저장해 두고 다시 안 부름
+// ------------------------------------------------------------------
+import { fetchOrderDetail } from './orderDetail.js';
+export const orderDetail = onCall({ region: REGION, timeoutSeconds: 120 }, async (req) => {
+  const role = await roleOf(req);
+  if (!['admin', 'member', 'trade', 'lead', 'director'].includes(role)) throw new HttpsError('permission-denied', '대시보드 사용자만 할 수 있어요');
+  try {
+    return await fetchOrderDetail(db, await apiKey(), req.data?.expNo, { refresh: !!req.data?.refresh });
+  } catch (e) {
+    throw new HttpsError('internal', e.message);
+  }
+});

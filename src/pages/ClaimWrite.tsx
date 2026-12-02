@@ -1,0 +1,474 @@
+// 클레임 › ✍️ 작성하기: Credit Note 만들기
+//   주문 고르기 → 주문 상세 API (getexorderdatadetail · 수출번호) 로 제품 줄 · 단가를 받아 둠 (서버가 저장)
+//   구간 3개 (1) Shortage · (2) Defective · (3) Excess — 코드를 여러 개 붙여 넣으면 단가를 찾아 줄로 · 수량은 직접
+//   아래 합계: Shortage Total · Surplus 30% (= Excess × 0.7) · Total (= Shortage + Defective − Surplus 30%) · 주문 합계 대비 %
+//   저장하면 클레임 한 줄로 (연결하기 탭에도 보임 · 클레임 금액 = Total) · 📥 엑셀 (보내 준 Credit Note 모양)
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase';
+import { DATA_MODE, useStore } from '../data/store';
+import { useAccess } from '../components/AuthGate';
+import { Modal } from '../components/ui';
+import { uid } from '../lib/date';
+import type { Claim, Company, Order } from '../types';
+
+export interface CNRow {
+  code: string;
+  name?: string;
+  qty?: number;
+  unit?: number; // 단가 (수출 통화)
+  tax?: number;
+  reason?: string;
+}
+type SecKey = 'shortage' | 'defective' | 'excess';
+export interface CreditNote {
+  orderIds: string[];
+  receiptDate?: string;
+  shipDate?: string;
+  buyer?: string;
+  note?: string;
+  sections: Record<SecKey, CNRow[]>;
+}
+type ClaimCN = Claim & { creditNote?: CreditNote };
+
+const SECS: { key: SecKey; title: string; label: string }[] = [
+  { key: 'shortage', title: '1) Shortage list', label: 'Shortage (부족)' },
+  { key: 'defective', title: '2) Defective goods list', label: 'Defective (불량)' },
+  { key: 'excess', title: '3) Excess list', label: 'Excess · Surplus (초과)' },
+];
+const SURPLUS = 0.7; // Excess 금액의 70% 를 뺌 ('Surplus 30%')
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const dot = (s?: string) => (s ? s.slice(0, 10).replace(/-/g, '.') : '');
+const fmt = (cur: string, n: number) => `${cur} ${n.toLocaleString('en-US', { minimumFractionDigits: cur === 'KRW' ? 0 : 2, maximumFractionDigits: cur === 'KRW' ? 0 : 2 })}`;
+const amt = (r: CNRow) => r2((r.qty ?? 0) * (r.unit ?? 0));
+const secSum = (rows: CNRow[]) => r2(rows.reduce((a, r) => a + amt(r) + (r.tax ?? 0), 0));
+/** 줄 칸 이름이 조금 달라도 (대소문자 · 밑줄) */
+const pick = (row: Record<string, unknown>, ...names: string[]) => {
+  const k = Object.keys(row).find((x) => names.some((n) => x.replace(/_/g, '').toLowerCase() === n.replace(/_/g, '').toLowerCase()));
+  return k ? row[k] : undefined;
+};
+const num = (v: unknown) => {
+  const n = Number(String(v ?? '').replace(/,/g, ''));
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export function calcCN(cn: CreditNote) {
+  const shortage = secSum(cn.sections.shortage);
+  const defective = secSum(cn.sections.defective);
+  const excess = secSum(cn.sections.excess);
+  const surplus = r2(excess * SURPLUS);
+  const total = r2(shortage + defective - surplus);
+  return { shortage, defective, excess, surplus, total };
+}
+
+export default function ClaimWrite({ tabs, companies, sheet }: { tabs: ReactNode; companies: Company[]; sheet?: Company }) {
+  const { data, save } = useStore();
+  const notes = (data.claims as ClaimCN[]).filter((c) => c.creditNote && (!sheet || c.companyId === sheet.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const [editing, setEditing] = useState<ClaimCN | null>(null);
+  if (editing) return <Editor init={editing} companies={companies} orders={data.orders} onClose={() => setEditing(null)} onSave={(c) => save('claims', c)} tabs={tabs} />;
+  const blank = (): ClaimCN => ({
+    id: uid(),
+    companyId: sheet?.id ?? companies[0]?.id ?? null,
+    source: 'manual',
+    title: 'Credit Note',
+    currency: sheet?.exportCurrency || 'USD',
+    docDone: false,
+    refunded: false,
+    createdAt: new Date().toISOString().slice(0, 10),
+    creditNote: { orderIds: [], note: "We'll deduct the amount from the next order.", sections: { shortage: [], defective: [], excess: [] } },
+  });
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>클레임</h1>
+          <p className="muted">주문을 고르고 Shortage · Defective · Excess 코드를 붙여 넣으면 그 주문 단가로 Credit Note 를 만들어요. 저장하면 연결하기 탭에도 클레임으로 들어가요.</p>
+        </div>
+        <button className="primary" onClick={() => setEditing(blank())}>
+          ✍️ 새 Credit Note
+        </button>
+      </div>
+      {tabs}
+      <section className="card">
+        {!notes.length ? (
+          <p className="muted">아직 만든 Credit Note 가 없어요. <b>✍️ 새 Credit Note</b> 로 시작해요.</p>
+        ) : (
+          <table className="cn-list">
+            <thead>
+              <tr>
+                <th>만든 날</th>
+                <th>업체 · 주문</th>
+                <th>Shortage</th>
+                <th>Defective</th>
+                <th>Excess</th>
+                <th className="r">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {notes.map((c) => {
+                const cn = c.creditNote!;
+                const t = calcCN(cn);
+                const co = companies.find((x) => x.id === c.companyId);
+                return (
+                  <tr key={c.id} onClick={() => setEditing(c)}>
+                    <td>{dot(c.createdAt)}</td>
+                    <td>
+                      <b>{cn.buyer || co?.name}</b> <span className="muted small">{c.title}</span>
+                    </td>
+                    <td>{cn.sections.shortage.length}줄</td>
+                    <td>{cn.sections.defective.length}줄</td>
+                    <td>{cn.sections.excess.length}줄</td>
+                    <td className="r">
+                      <b>{fmt(c.currency, t.total)}</b>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}
+
+type Detail = { expNo: string; rows: Record<string, unknown>[]; at?: string; fields?: string[]; err?: string; loading?: boolean };
+
+function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: ClaimCN; companies: Company[]; orders: Order[]; onClose: () => void; onSave: (c: ClaimCN) => void; tabs: ReactNode }) {
+  const access = useAccess();
+  const [c, setC] = useState<ClaimCN>(init);
+  const cn = c.creditNote!;
+  const setCN = (p: Partial<CreditNote>) => setC((x) => ({ ...x, creditNote: { ...x.creditNote!, ...p } }));
+  const co = companies.find((x) => x.id === c.companyId);
+  const cur = co?.exportCurrency || 'USD';
+  const picked = cn.orderIds.map((id) => orders.find((o) => o.id === id)).filter((o): o is Order => !!o);
+  const [picking, setPicking] = useState(false);
+  // 주문 상세 (수출번호마다): 코드 → 단가
+  const [details, setDetails] = useState<Record<string, Detail>>({});
+  const load = async (expNo: string, refresh = false) => {
+    setDetails((d) => ({ ...d, [expNo]: { expNo, rows: d[expNo]?.rows ?? [], loading: true } }));
+    try {
+      if (DATA_MODE === 'local') throw new Error('로컬 모드에서는 주문 상세를 못 불러와요');
+      const r = (await httpsCallable(functions, 'orderDetail', { timeout: 120000 })({ expNo, refresh })).data as Detail;
+      setDetails((d) => ({ ...d, [expNo]: { ...r, expNo } }));
+    } catch (e) {
+      const m = (e as Error).message;
+      setDetails((d) => ({ ...d, [expNo]: { expNo, rows: [], err: /not.?found|^internal$/i.test(m.trim()) ? '서버에 이 기능이 아직 안 올라갔어요 — deploy.bat' : m } }));
+    }
+  };
+  const expNos = [...new Set(picked.map((o) => String(o.expNo ?? '')).filter(Boolean))];
+  useEffect(() => {
+    for (const e of expNos) if (!details[e]) void load(e);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expNos.join(',')]);
+  const priceOf = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const d of Object.values(details))
+      for (const row of d.rows) {
+        const code = String(pick(row, 'SKU_CODE', 'SKUCODE', 'CODE') ?? '').trim();
+        const v = num(cur === 'KRW' ? pick(row, 'OUT_COST_K') : pick(row, 'OUT_COST_F'));
+        if (code && v !== undefined && !m.has(code)) m.set(code, v);
+      }
+    return m;
+  }, [details, cur]);
+  const orderTotal = r2(picked.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0));
+  const shipDefault = picked.map((o) => o.bundle?.shipDate || o.shipDate || o.outDate || '').filter(Boolean).sort().pop();
+  const shipDate = cn.shipDate || shipDefault;
+  const t = calcCN(cn);
+  const [bulk, setBulk] = useState<Record<SecKey, string>>({ shortage: '', defective: '', excess: '' });
+  const [miss, setMiss] = useState<Record<SecKey, string[]>>({ shortage: [], defective: [], excess: [] });
+  const addCodes = (k: SecKey) => {
+    const codes = bulk[k].split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
+    const have = new Set(cn.sections[k].map((r) => r.code));
+    const add = codes.filter((x) => !have.has(x)).map((code) => ({ code, unit: priceOf.get(code) }));
+    setCN({ sections: { ...cn.sections, [k]: [...cn.sections[k], ...add] } });
+    setMiss({ ...miss, [k]: codes.filter((x) => !priceOf.has(x)) });
+    setBulk({ ...bulk, [k]: '' });
+  };
+  const setRow = (k: SecKey, i: number, p: Partial<CNRow> | null) =>
+    setCN({ sections: { ...cn.sections, [k]: p === null ? cn.sections[k].filter((_, j) => j !== i) : cn.sections[k].map((r, j) => (j === i ? { ...r, ...p } : r)) } });
+  const doSave = () => {
+    const ids = cn.orderIds;
+    const next: ClaimCN = {
+      ...c,
+      currency: cur,
+      claimAmount: t.total,
+      shipDate: shipDate || undefined,
+      title: c.title && c.title !== 'Credit Note' ? c.title : `Credit Note${picked.length ? ` · ${picked.map((o) => o.name).join(' + ')}` : ''}`,
+      ...(ids.length === 1 ? { source: 'order' as const, sourceId: ids[0], sourceIds: undefined } : ids.length > 1 ? { source: 'multi' as const, sourceIds: ids.map((x) => `o:${x}`), sourceId: undefined } : { source: 'manual' as const }),
+      creditNote: { ...cn, shipDate: shipDate || undefined, buyer: cn.buyer || co?.name },
+    };
+    onSave(JSON.parse(JSON.stringify(next)) as ClaimCN);
+    setC(next);
+    alert('저장했어요 — 연결하기 탭에도 클레임으로 보여요 ✓');
+  };
+  const download = () => void exportCN({ ...cn, shipDate, buyer: cn.buyer || co?.name }, cur, orderTotal, access.accountName || '');
+  return (
+    <div className="page">
+      <div className="page-head">
+        <div>
+          <h1>클레임 · Credit Note</h1>
+        </div>
+        <span className="btn-row">
+          <button onClick={onClose}>← 목록</button>
+          <button onClick={download}>📥 엑셀</button>
+          <button className="primary" onClick={doSave}>
+            💾 저장
+          </button>
+        </span>
+      </div>
+      {tabs}
+      <section className="card cn-head">
+        <label>
+          업체{' '}
+          <select value={c.companyId ?? ''} onChange={(e) => setC({ ...c, companyId: e.target.value || null, creditNote: { ...cn, orderIds: [] } })}>
+            {companies.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="cn-orders">
+          <span className="muted small">주문</span>
+          {picked.map((o) => {
+            const d = details[String(o.expNo ?? '')];
+            return (
+              <span key={o.id} className="cn-order">
+                <b>{o.name}</b> <span className="muted small">{o.expNo ?? '수출번호 없음'}</span>
+                {d?.loading ? <span className="muted small"> · 불러오는 중…</span> : d?.err ? <span className="warn small"> · {d.err}</span> : d ? <span className="ok small"> · 제품 {d.rows.length}줄</span> : null}
+                {o.expNo && !d?.loading && (
+                  <button className="link small" title="주문 상세 새로 받기" onClick={() => void load(String(o.expNo), true)}>
+                    ↻
+                  </button>
+                )}
+                <button className="op-x" onClick={() => setCN({ orderIds: cn.orderIds.filter((x) => x !== o.id) })}>
+                  ✕
+                </button>
+              </span>
+            );
+          })}
+          <button className="op-add" onClick={() => setPicking(true)}>
+            + 주문 연결
+          </button>
+        </div>
+        <div className="cn-fields">
+          <label>
+            Date of claim receipt <input type="date" value={cn.receiptDate ?? ''} onChange={(e) => setCN({ receiptDate: e.target.value || undefined })} />
+          </label>
+          <label>
+            Date of shipment <input type="date" value={shipDate ?? ''} onChange={(e) => setCN({ shipDate: e.target.value || undefined })} />
+          </label>
+          <label>
+            BUYER <input value={cn.buyer ?? co?.name ?? ''} onChange={(e) => setCN({ buyer: e.target.value })} />
+          </label>
+          <label className="wide">
+            문구 <input value={cn.note ?? ''} onChange={(e) => setCN({ note: e.target.value })} />
+          </label>
+        </div>
+      </section>
+      {SECS.map((s) => (
+        <section key={s.key} className="card cn-sec">
+          <h3>{s.title}</h3>
+          <div className="cn-bulk">
+            <textarea rows={2} placeholder={`${s.label} 코드를 여러 개 붙여 넣어요 (줄바꿈 · 쉼표 · 띄어쓰기)`} value={bulk[s.key]} onChange={(e) => setBulk({ ...bulk, [s.key]: e.target.value })} />
+            <button className="primary" disabled={!bulk[s.key].trim()} onClick={() => addCodes(s.key)}>
+              불러오기
+            </button>
+          </div>
+          {miss[s.key].length > 0 && <p className="warn small">주문 상세에 없는 코드 {miss[s.key].length}개: {miss[s.key].join(', ')} — 단가를 직접 넣어 주세요</p>}
+          {cn.sections[s.key].length > 0 && (
+            <div className="table-scroll">
+              <table className="cn-table">
+                <thead>
+                  <tr>
+                    <th>CODE</th>
+                    <th>DESCRIPTION</th>
+                    <th className="r">CLAIM QTY</th>
+                    <th className="r">UNIT PRICE ({cur})</th>
+                    <th className="r">AMOUNT</th>
+                    <th className="r">TAX&amp;FEE</th>
+                    <th>RELEASE DATE</th>
+                    <th>REASON</th>
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {cn.sections[s.key].map((r, i) => (
+                    <tr key={`${r.code}-${i}`}>
+                      <td className="nowrap">{r.code}</td>
+                      <td>
+                        <input value={r.name ?? ''} placeholder="제품명" onChange={(e) => setRow(s.key, i, { name: e.target.value })} />
+                      </td>
+                      <td className="r">
+                        <input className="num" inputMode="numeric" value={r.qty ?? ''} placeholder="수량" onChange={(e) => setRow(s.key, i, { qty: num(e.target.value) || undefined })} />
+                      </td>
+                      <td className="r">
+                        <input className={`num ${r.unit === undefined ? 'need' : ''}`} inputMode="decimal" value={r.unit ?? ''} placeholder="단가" onChange={(e) => setRow(s.key, i, { unit: e.target.value === '' ? undefined : num(e.target.value) })} />
+                      </td>
+                      <td className="r nowrap">{amt(r) ? amt(r).toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''}</td>
+                      <td className="r">
+                        <input className="num" inputMode="decimal" value={r.tax ?? ''} onChange={(e) => setRow(s.key, i, { tax: e.target.value === '' ? undefined : num(e.target.value) })} />
+                      </td>
+                      <td className="nowrap">{dot(shipDate)}</td>
+                      <td>
+                        <input value={r.reason ?? ''} onChange={(e) => setRow(s.key, i, { reason: e.target.value })} />
+                      </td>
+                      <td>
+                        <button className="op-x" onClick={() => setRow(s.key, i, null)}>
+                          ✕
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={4} className="r">
+                      TOTAL
+                    </td>
+                    <td className="r">
+                      <b>{secSum(cn.sections[s.key].map((r) => ({ ...r, tax: 0 }))).toLocaleString('en-US', { maximumFractionDigits: 2 })}</b>
+                    </td>
+                    <td className="r">{r2(cn.sections[s.key].reduce((a, r) => a + (r.tax ?? 0), 0)) || ''}</td>
+                    <td colSpan={3} className="r">
+                      <b>{fmt(cur, secSum(cn.sections[s.key]))}</b>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+      <section className="card cn-sum">
+        <div>
+          <span>Shortage Total:</span>
+          <b>{fmt(cur, t.shortage)}</b>
+        </div>
+        {t.defective > 0 && (
+          <div>
+            <span>Defective Total:</span>
+            <b>{fmt(cur, t.defective)}</b>
+          </div>
+        )}
+        <div>
+          <span>Surplus 30%:</span>
+          <b>
+            {fmt(cur, t.surplus)} <span className="muted small">(Excess {fmt(cur, t.excess)} × 70%)</span>
+          </b>
+        </div>
+        <div className="cn-total">
+          <span>Total:</span>
+          <b>{fmt(cur, t.total)}</b>
+        </div>
+        <div className="cn-pct">
+          <b>{orderTotal ? `${((t.total / orderTotal) * 100).toFixed(2)}%` : '-'}</b>
+          <span>of the order total</span>
+          <b>{orderTotal ? fmt(cur, orderTotal) : '주문을 연결해 주세요'}</b>
+        </div>
+      </section>
+      {picking && (
+        <Modal title="🔗 주문 연결" onClose={() => setPicking(false)} wide>
+          <div className="cn-pick">
+            {orders
+              .filter((o) => o.companyId === c.companyId)
+              .sort((a, b) => String(b.orderDate ?? '').localeCompare(String(a.orderDate ?? '')))
+              .map((o) => {
+                const on = cn.orderIds.includes(o.id);
+                return (
+                  <button key={o.id} className={`src-row ${on ? 'on' : ''}`} onClick={() => setCN({ orderIds: on ? cn.orderIds.filter((x) => x !== o.id) : [...cn.orderIds, o.id] })}>
+                    <input type="checkbox" checked={on} readOnly tabIndex={-1} />
+                    <span className="src-icon">{o.bundle ? '🔗' : '💼'}</span>
+                    <span className="src-main">
+                      <b>{o.name}</b>
+                      <span className="muted small"> · {o.expNo ?? '수출번호 없음'}</span>
+                    </span>
+                    <span className="src-date">{dot(o.orderDate).slice(2)}</span>
+                    <span className="src-amt">{o.amountKRW ? `₩${Math.round(o.amountKRW).toLocaleString()}` : ''}</span>
+                    <span className="src-amt">{o.amountForeign ? `$${o.amountForeign.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : ''}</span>
+                    <span />
+                  </button>
+                );
+              })}
+          </div>
+          <div className="src-foot">
+            <span className="muted small">{cn.orderIds.length}개 고름</span>
+            <button className="primary" onClick={() => setPicking(false)}>
+              완료
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+/** 📥 엑셀: 보내 준 Credit Note 와 같은 자리 (A1 회사 머리글 · A10 CREDIT NOTE · 1) 2) 3) 표 · 아래 합계) */
+async function exportCN(cn: CreditNote, cur: string, orderTotal: number, by: string) {
+  const XLSX = await import('xlsx');
+  const t = calcCN(cn);
+  const A: (string | number | null)[][] = [];
+  const put = (r: number, c: number, v: string | number | null) => {
+    while (A.length <= r) A.push([]);
+    A[r][c] = v;
+  };
+  ['ARTBOX CO., LTD', '1490-24, SEOCHO-DONG, SEOCHO-GU', 'SEOUL, KOREA', 'Tel: 82-2-520-0288', 'Fax: 82-2-3471-4866', 'E-Mail: export@artbox.co.kr'].forEach((x, i) => put(i, 0, x));
+  put(9, 0, 'CREDIT NOTE');
+  put(11, 0, `Date of claim receipt: ${dot(cn.receiptDate)}`);
+  put(12, 0, `Date of shipment: ${dot(cn.shipDate)}`);
+  put(13, 0, `BUYER: ${cn.buyer ?? ''}`);
+  put(14, 0, `Total credit amount: ${fmt(cur, t.total)}`);
+  put(15, 0, cn.note ?? '');
+  let r = 18;
+  for (const s of SECS) {
+    put(r, 1, s.title);
+    r += 2;
+    ['CODE', 'DESCRIPTION', 'CLAIMQTY', `UNIT PRICE (${cur})`, 'AMOUNT', 'TAX&FEE', 'RELEASE DATE', 'REASON'].forEach((h, i) => put(r, 1 + i, h));
+    r++;
+    for (const row of cn.sections[s.key]) {
+      put(r, 1, row.code);
+      put(r, 2, row.name ?? '');
+      put(r, 3, row.qty ?? null);
+      put(r, 4, row.unit ?? null);
+      put(r, 5, amt(row));
+      put(r, 6, row.tax ?? null);
+      put(r, 7, dot(cn.shipDate));
+      put(r, 8, row.reason ?? '');
+      r++;
+    }
+    const rows = cn.sections[s.key];
+    put(r, 5, r2(rows.reduce((a, x) => a + amt(x), 0)));
+    put(r, 6, r2(rows.reduce((a, x) => a + (x.tax ?? 0), 0)));
+    put(r, 7, 'TOTAL: ');
+    put(r, 8, secSum(rows));
+    r += 3;
+  }
+  put(r, 5, ' Shortage Total: ');
+  put(r, 6, fmt(cur, t.shortage));
+  r++;
+  if (t.defective) {
+    put(r, 5, ' Defective Total: ');
+    put(r, 6, fmt(cur, t.defective));
+    r++;
+  }
+  put(r, 5, 'Surplus 30%:');
+  put(r, 6, fmt(cur, t.surplus));
+  r++;
+  put(r, 5, 'Total: ');
+  put(r, 6, fmt(cur, t.total));
+  r += 2;
+  put(r, 5, orderTotal ? `${((t.total / orderTotal) * 100).toFixed(2)}%` : '');
+  put(r, 6, 'of the order total ');
+  put(r, 7, orderTotal ? fmt(cur, orderTotal) : '');
+  r += 4;
+  put(r, 0, 'Thanks,');
+  put(r + 1, 0, 'Best Regards,');
+  put(r + 4, 0, by);
+  const ws = XLSX.utils.aoa_to_sheet(A.map((row) => Array.from({ length: Math.max(row.length, 9) }, (_, i) => row[i] ?? null)));
+  ws['!cols'] = [{ wch: 4 }, { wch: 12 }, { wch: 30 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 16 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  const name = `CREDIT_NOTE_${(cn.buyer ?? '').replace(/[^\w가-힣]+/g, '')}.${(cn.shipDate ?? '').replace(/-/g, '').slice(2)}.xlsx`;
+  XLSX.writeFile(wb, name);
+}

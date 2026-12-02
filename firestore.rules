@@ -98,6 +98,10 @@ service cloud.firestore {
       allow delete: if isAdmin() || ((isTeam() || isTrade()) && resource.data.get('authorEmail', '') == myEmail());
     }
 
+    // 주문 상세 (클레임 › 작성하기): 서버만 씀 · 대시보드 사용자는 읽기
+    match /orderDetails/{id} {
+      allow read: if isAny();
+    }
     // 🏪 오픈주문관리: 매장마다 한 장 (team = 조) · 모두 읽고 · 그 조 조원 · 관리자가 고침
     match /openStores/{id} {
       allow read: if isAny();

@@ -1,3 +1,4 @@
+import ClaimWrite from './ClaimWrite';
 import { useAccess } from '../components/AuthGate';
 import { useMirrorClaims } from '../lib/teamClaims';
 import { rectOf, viewW } from '../lib/zoom';
@@ -59,6 +60,21 @@ export default function Claims() {
     }
   };
   const [showCompanies, setShowCompanies] = useState(false);
+  const [ctab, setCtab] = useState<'link' | 'write'>(() => {
+    try {
+      return localStorage.getItem('gd:claimTab') === 'write' ? 'write' : 'link';
+    } catch {
+      return 'link';
+    }
+  });
+  const pickCtab = (t: 'link' | 'write') => {
+    setCtab(t);
+    try {
+      localStorage.setItem('gd:claimTab', t);
+    } catch {
+      /* 무시 */
+    }
+  };
   const [q, setQ] = useState('');
   const [msg, setMsg] = useState('');
   const [detail, setDetail] = useState<Claim | null>(null);
@@ -174,6 +190,19 @@ export default function Claims() {
   // IT 검토용: 조 업체도 바로 고칠 수 있게 (고친 건 IT팀 사본 · 가짜 데이터)
   if (sheet?.team && !auditorView) return <LinkedTeamView company={sheet} kind="claims" onBack={() => setCompanyFilter('')} />;
 
+  // 🔗 연결하기 (클레임 목록) · ✍️ 작성하기 (Credit Note — 저장하면 연결하기에도)
+  const ctabs = (
+    <div className="seg ord-tabs">
+      <button className={ctab === 'link' ? 'on' : ''} onClick={() => pickCtab('link')}>
+        🔗 연결하기
+      </button>
+      <button className={ctab === 'write' ? 'on' : ''} onClick={() => pickCtab('write')}>
+        ✍️ 작성하기
+      </button>
+    </div>
+  );
+  if (ctab === 'write') return <ClaimWrite tabs={ctabs} companies={companies} sheet={sheet} />;
+
   return (
     <div className="page">
       <div className="page-head">
@@ -184,6 +213,7 @@ export default function Claims() {
           </p>
         </div>
       </div>
+      {ctabs}
 
       {!sheet ? (
         <div className="pick-company">
