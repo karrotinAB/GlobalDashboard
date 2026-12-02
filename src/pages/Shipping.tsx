@@ -209,8 +209,8 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const on = !!g.ship[k];
     if (k === 'co' && !needsCo(g))
       return (
-        <span className="sh-step na-co" title="C/O 필요 없는 업체예요 (설정 › 매장 설정 ⚙ 에서 바꿀 수 있어요)">
-          ●
+        <span className="sh-step na" title="C/O 필요 없는 업체예요 (설정 › 매장 설정 ⚙ 에서 바꿀 수 있어요)">
+          –
         </span>
       );
     if (isPurchase(g) && NO_PURCHASE.includes(k))
