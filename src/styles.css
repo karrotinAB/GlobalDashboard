@@ -10325,3 +10325,8 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .cn-total { font-size: 16px; border-top: 1px solid var(--line); padding-top: 4px; }
 .cn-pct { margin-top: 6px; gap: 8px !important; }
 .cn-pick { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow: auto; }
+.cn-mode { align-items: center; margin-bottom: 4px; }
+.cn-mode .seg button { font-size: 12px; padding: 3px 10px; }
+.src-row.cn-bundle { border-left: 4px solid var(--bc, #c9b3a6); background: #fbf7f2; }
+.src-row.cn-bundle.on { background: #eef6f0; }
+.cn-pick-h { margin: 6px 0 2px; font-size: 12px; color: var(--muted, #8a7a70); }

@@ -3,7 +3,7 @@
 //   구간 3개 (1) Shortage · (2) Defective · (3) Excess — 코드를 여러 개 붙여 넣으면 단가를 찾아 줄로 · 수량은 직접
 //   아래 합계: Shortage Total · Surplus 30% (= Excess × 0.7) · Total (= Shortage + Defective − Surplus 30%) · 주문 합계 대비 %
 //   저장하면 클레임 한 줄로 (연결하기 탭에도 보임 · 클레임 금액 = Total) · 📥 엑셀 (보내 준 Credit Note 모양)
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
@@ -28,6 +28,7 @@ export interface CreditNote {
   buyer?: string;
   note?: string;
   sections: Record<SecKey, CNRow[]>;
+  surplusMode?: 'discount' | 'dispose'; // 남는 제품: 판매·사용 (30% 할인 → Excess × 70% 차감 · 기본) / 폐기 (전액 환불 → 차감 없음)
 }
 type ClaimCN = Claim & { creditNote?: CreditNote };
 
@@ -56,7 +57,7 @@ export function calcCN(cn: CreditNote) {
   const shortage = secSum(cn.sections.shortage);
   const defective = secSum(cn.sections.defective);
   const excess = secSum(cn.sections.excess);
-  const surplus = r2(excess * SURPLUS);
+  const surplus = cn.surplusMode === 'dispose' ? 0 : r2(excess * SURPLUS);
   const total = r2(shortage + defective - surplus);
   return { shortage, defective, excess, surplus, total };
 }
@@ -153,7 +154,7 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
       setDetails((d) => ({ ...d, [expNo]: { ...r, expNo } }));
     } catch (e) {
       const m = (e as Error).message;
-      setDetails((d) => ({ ...d, [expNo]: { expNo, rows: [], err: /not.?found|^internal$/i.test(m.trim()) ? '서버에 이 기능이 아직 안 올라갔어요 — deploy.bat' : m } }));
+      setDetails((d) => ({ ...d, [expNo]: { expNo, rows: [], err: /not.?found/i.test(m) || (/^internal\b/i.test(m.trim()) && m.trim().length < 20) ? '서버에 이 기능이 아직 안 올라갔어요 — deploy.bat 을 돌린 뒤 ↻' : m } }));
     }
   };
   const expNos = [...new Set(picked.map((o) => String(o.expNo ?? '')).filter(Boolean))];
@@ -171,6 +172,20 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
       }
     return m;
   }, [details, cur]);
+  // 주문 상세가 (나중에) 들어오면: 단가가 빈 줄을 자동으로 채움
+  useEffect(() => {
+    if (!priceOf.size) return;
+    let changed = false;
+    const next = { ...cn.sections };
+    for (const k of Object.keys(next) as SecKey[])
+      next[k] = next[k].map((r) => {
+        if (r.unit !== undefined || !priceOf.has(r.code)) return r;
+        changed = true;
+        return { ...r, unit: priceOf.get(r.code) };
+      });
+    if (changed) setCN({ sections: next });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceOf]);
   const orderTotal = r2(picked.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0));
   const shipDefault = picked.map((o) => o.bundle?.shipDate || o.shipDate || o.outDate || '').filter(Boolean).sort().pop();
   const shipDate = cn.shipDate || shipDefault;
@@ -352,10 +367,22 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
             <b>{fmt(cur, t.defective)}</b>
           </div>
         )}
+        <div className="cn-mode">
+          <span>남는 제품 (Excess)</span>
+          <span className="seg">
+            <button className={cn.surplusMode !== 'dispose' ? 'on' : ''} onClick={() => setCN({ surplusMode: 'discount' })} title="바이어가 팔거나 사용 → 원래 가격의 30% 할인 (Excess × 70% 를 뺌)">
+              판매·사용 (30% 할인)
+            </button>
+            <button className={cn.surplusMode === 'dispose' ? 'on' : ''} onClick={() => setCN({ surplusMode: 'dispose' })} title="바이어가 폐기 → Excess 를 빼지 않음 (전액 환불)">
+              폐기 (전액 환불)
+            </button>
+          </span>
+        </div>
         <div>
-          <span>Surplus 30%:</span>
+          <span>{cn.surplusMode === 'dispose' ? 'Surplus (disposed):' : 'Surplus 30%:'}</span>
           <b>
-            {fmt(cur, t.surplus)} <span className="muted small">(Excess {fmt(cur, t.excess)} × 70%)</span>
+            {fmt(cur, t.surplus)}{' '}
+            <span className="muted small">{cn.surplusMode === 'dispose' ? `(Excess ${fmt(cur, t.excess)} — 빼지 않음)` : `(Excess ${fmt(cur, t.excess)} × 70%)`}</span>
           </b>
         </div>
         <div className="cn-total">
@@ -371,6 +398,7 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
       {picking && (
         <Modal title="🔗 주문 연결" onClose={() => setPicking(false)} wide>
           <div className="cn-pick">
+            <BundleRows orders={orders.filter((o) => o.companyId === c.companyId)} picked={cn.orderIds} onSet={(ids) => setCN({ orderIds: ids })} />
             {orders
               .filter((o) => o.companyId === c.companyId)
               .sort((a, b) => String(b.orderDate ?? '').localeCompare(String(a.orderDate ?? '')))
@@ -452,7 +480,7 @@ async function exportCN(cn: CreditNote, cur: string, orderTotal: number, by: str
     put(r, 6, fmt(cur, t.defective));
     r++;
   }
-  put(r, 5, 'Surplus 30%:');
+  put(r, 5, cn.surplusMode === 'dispose' ? 'Surplus (disposed):' : 'Surplus 30%:');
   put(r, 6, fmt(cur, t.surplus));
   r++;
   put(r, 5, 'Total: ');
@@ -471,4 +499,53 @@ async function exportCN(cn: CreditNote, cur: string, orderTotal: number, by: str
   XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
   const name = `CREDIT_NOTE_${(cn.buyer ?? '').replace(/[^\w가-힣]+/g, '')}.${(cn.shipDate ?? '').replace(/-/g, '').slice(2)}.xlsx`;
   XLSX.writeFile(wb, name);
+}
+
+/** 주문 연결 창의 묶음 줄: 누르면 묶음 안 주문을 한 번에 (다시 누르면 한 번에 빼기) */
+function BundleRows({ orders, picked, onSet }: { orders: Order[]; picked: string[]; onSet: (ids: string[]) => void }) {
+  const groups = new Map<string, Order[]>();
+  for (const o of orders) if (o.bundle) groups.set(o.bundle.id, [...(groups.get(o.bundle.id) ?? []), o]);
+  const total = (os: Order[], k: 'amountKRW' | 'amountForeign') => os.reduce((a, o) => a + (o[k] ?? 0), 0);
+  const list = [...groups.values()].sort((a, b) => String(b[0].orderDate ?? '').localeCompare(String(a[0].orderDate ?? '')));
+  if (!list.length) return null;
+  return (
+    <>
+      <h4 className="cn-pick-h">📦 묶음 ({list.length})</h4>
+      {list.map((os) => {
+        const ids = os.map((o) => o.id);
+        const all = ids.every((id) => picked.includes(id));
+        const some = !all && ids.some((id) => picked.includes(id));
+        const krw = total(os, 'amountKRW');
+        const fx = total(os, 'amountForeign');
+        return (
+          <button
+            key={os[0].bundle!.id}
+            className={`src-row cn-bundle ${all ? 'on' : ''}`}
+            style={{ '--bc': os[0].bundle!.color } as CSSProperties}
+            onClick={() => onSet(all ? picked.filter((x) => !ids.includes(x)) : [...new Set([...picked, ...ids])])}
+          >
+            <input
+              type="checkbox"
+              checked={all}
+              readOnly
+              tabIndex={-1}
+              ref={(el) => {
+                if (el) el.indeterminate = some;
+              }}
+            />
+            <span className="src-icon">📦</span>
+            <span className="src-main">
+              <b>{os[0].bundle!.name || '묶음'}</b>
+              <span className="muted small"> · {os.length}건: {os.map((o) => o.name).join(', ')}</span>
+            </span>
+            <span className="src-date">{dot(os.map((o) => o.orderDate ?? '').sort().pop()).slice(2)}</span>
+            <span className="src-amt">{krw ? `₩${Math.round(krw).toLocaleString()}` : ''}</span>
+            <span className="src-amt">{fx ? `$${fx.toLocaleString('en-US', { maximumFractionDigits: 2 })}` : ''}</span>
+            <span className="tag gray small">묶음</span>
+          </button>
+        );
+      })}
+      <h4 className="cn-pick-h">💼 주문</h4>
+    </>
+  );
 }
