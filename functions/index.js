@@ -756,7 +756,10 @@ export const skuMissingLoad = onCall({ ...skuOpts }, async (req) => {
   }
 });
 // 매일 아침 7시 한 번 (IT실 안내). 7:15 · 7:30 · 7:45 는 처음 전부 훑기가 7시에 안 끝났을 때만 이어서 — 끝났으면 그날은 안 부름
+// ⏸ 잠시 멈춤 (영어 번역 빈 제품 자동 불러오기) — 다시 켜려면 아래 SKU_NIGHTLY_ON 을 true 로
+const SKU_NIGHTLY_ON = false;
 export const skuMissingNightly = onSchedule({ ...skuOpts, schedule: '0,15,30,45 7 * * *', timeZone: 'Asia/Seoul' }, async () => {
+  if (!SKU_NIGHTLY_ON) return;
   const meta = (await db.doc('skuMissing/_meta').get()).data() ?? {};
   const kstDay = (iso) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
   const today = kstDay(new Date().toISOString());

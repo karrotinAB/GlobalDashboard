@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useAccess } from './AuthGate';
 
 /** 도구 목록 (준비 중인 건 ready: false) — 휴대폰 메뉴에서도 씀 */
-export const TOOLS: { key: string; label: string; icon: string; href?: string; ready: boolean; adminOnly?: boolean }[] = [
-  { key: 'translate', label: '제품번역', icon: '🌐', href: '#/translate', ready: true },
+export const TOOLS: { key: string; label: string; icon: string; href?: string; ready: boolean; adminOnly?: boolean; hidden?: boolean }[] = [
+  // 제품번역: 지금은 관리자만 (다른 사람에게는 메뉴에서 아예 안 보임)
+  { key: 'translate', label: '제품번역', icon: '🌐', href: '#/translate', ready: false, adminOnly: true, hidden: true },
   { key: 'trip', label: '출장신청서', icon: '✈️', href: '#/trip', ready: true },
   { key: 'contract', label: '계약서', icon: '📄', href: '#/contract', ready: true },
   { key: 'coop', label: '업무협조전', icon: '🤝', href: '#/coop', ready: true },
@@ -35,7 +36,7 @@ export default function ToolsMenu({ page }: { page: string }) {
       </button>
       {open && (
         <div className="profile-menu tools-menu" role="menu">
-          {TOOLS.map((t, i) =>
+          {TOOLS.filter((t) => !t.hidden || admin).map((t, i) =>
             t.ready || (t.adminOnly && admin) ? (
               <a key={t.key} href={t.href} role="menuitem" className={`${page === t.key ? 'on' : ''} ${t.ready ? '' : 'tools-gray'}`} onClick={() => setOpen(false)} title={t.ready ? undefined : '준비 중 · 관리자만 들어갈 수 있어요'}>
                 <span className="tools-n">{i + 1}.</span>

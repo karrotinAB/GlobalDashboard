@@ -53,7 +53,6 @@ export const FEATURES: Feature[] = [
   { key: 'plazaGame', group: '광장', label: '마을 게시판 › 게임', ...all({ hash: '#/plaza?board=game', path: ['홈', '🪼 광장', '📋 마을 게시판', '🎮 게임'] }) },
   { key: 'plazaKing', group: '광장', label: '개근왕 (동상)', ...all({ hash: '#/plaza', path: ['홈', '🪼 광장', '🏆 동상 (이번달 개근왕)'] }) },
   // 도구함
-  { key: 'translate', group: '도구함', label: '제품번역', ...all({ hash: '#/translate', path: ['🧰 도구함', '🌐 제품번역'] }) },
   { key: 'trip', group: '도구함', label: '출장신청서', ...all({ hash: '#/trip', path: ['🧰 도구함', '✈️ 출장신청서'] }) },
   { key: 'contract', group: '도구함', label: '계약서 (무역사무 · 관리자)', trade: { hash: '#/contract', path: ['🧰 도구함', '📄 계약서'] }, leader: null },
   { key: 'coop', group: '도구함', label: '업무협조전', ...all({ hash: '#/coop', path: ['🧰 도구함', '🤝 업무협조전'] }) },
