@@ -206,7 +206,7 @@ export default function Claims() {
       </button>
     </div>
   );
-  if (ctab === 'write') return <ClaimWrite key={cnOpen ?? 'list'} tabs={ctabs} companies={companies} sheet={sheet} openId={cnOpen} onOpened={() => setCnOpen(null)} />;
+  if (ctab === 'write') return <ClaimWrite tabs={ctabs} companies={companies} sheet={sheet} openId={cnOpen} onOpened={() => setCnOpen(null)} />;
 
   return (
     <div className="page">

@@ -29,6 +29,7 @@ export interface CreditNote {
   buyer?: string;
   note?: string;
   sections: Record<SecKey, CNRow[]>;
+  attached?: boolean; // 연결하기에 원래 있던 클레임에 붙인 것 (그 클레임 이름 · 연결은 안 바꿈)
   surplusMode?: 'discount' | 'dispose'; // 남는 제품: 판매·사용 (30% 할인 → Excess × 70% 차감 · 기본) / 폐기 (전액 환불 → 차감 없음)
 }
 type ClaimCN = Claim & { creditNote?: CreditNote };
@@ -72,7 +73,7 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
     if (openId) onOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  if (editing) return <Editor init={editing} companies={companies} orders={data.orders} onClose={() => setEditing(null)} onSave={(c) => save('claims', c)} tabs={tabs} />;
+  if (editing) return <Editor init={editing} companies={companies} orders={data.orders} claims={data.claims as ClaimCN[]} onClose={() => setEditing(null)} onSave={(c) => save('claims', c)} tabs={tabs} />;
   const blank = (): ClaimCN => ({
     id: uid(),
     companyId: sheet?.id ?? companies[0]?.id ?? null,
@@ -141,7 +142,7 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
 
 type Detail = { expNo: string; rows: Record<string, unknown>[]; at?: string; fields?: string[]; sample?: string; err?: string; loading?: boolean };
 
-function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: ClaimCN; companies: Company[]; orders: Order[]; onClose: () => void; onSave: (c: ClaimCN) => void; tabs: ReactNode }) {
+function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { init: ClaimCN; companies: Company[]; orders: Order[]; claims: ClaimCN[]; onClose: () => void; onSave: (c: ClaimCN) => void; tabs: ReactNode }) {
   const access = useAccess();
   const [c, setC] = useState<ClaimCN>(init);
   const cn = c.creditNote!;
@@ -236,15 +237,29 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
   };
   const setRow = (k: SecKey, i: number, p: Partial<CNRow> | null) =>
     setCN({ sections: { ...cn.sections, [k]: p === null ? cn.sections[k].filter((_, j) => j !== i) : cn.sections[k].map((r, j) => (j === i ? { ...r, ...p } : r)) } });
+  // 붙일 곳: 새 클레임 (기본) 또는 연결하기에 이미 있는 클레임 (아직 Credit Note 가 없는 것) — 처음 저장하기 전에만 고름
+  const saved = claims.some((x) => x.id === c.id);
+  const [attachTo, setAttachTo] = useState('');
+  const attachable = claims.filter((x) => x.companyId === c.companyId && !x.creditNote && x.id !== c.id).sort((a, b) => String(b.shipDate ?? b.createdAt).localeCompare(String(a.shipDate ?? a.createdAt)));
   const doSave = () => {
     const ids = cn.orderIds;
+    const target = !saved && attachTo ? claims.find((x) => x.id === attachTo) : undefined;
+    if (target) {
+      // 기존 클레임에 붙이기: 그 클레임의 이름 · 묶음/주문 연결은 그대로, Credit Note 와 클레임 금액(Total)만
+      const merged: ClaimCN = { ...target, claimAmount: t.total, currency: cur, creditNote: { ...cn, attached: true, shipDate: shipDate || undefined, buyer: cn.buyer || co?.name } };
+      onSave(JSON.parse(JSON.stringify(merged)) as ClaimCN);
+      setC(merged);
+      setAttachTo('');
+      alert(`'${target.title}' 클레임에 붙였어요 — 연결하기 파일 칸에 📄 Credit Note 가 보여요 ✓`);
+      return;
+    }
     const next: ClaimCN = {
       ...c,
       currency: cur,
       claimAmount: t.total,
       shipDate: shipDate || undefined,
-      title: c.title && c.title !== 'Credit Note' ? c.title : `Credit Note${picked.length ? ` · ${picked.map((o) => o.name).join(' + ')}` : ''}`,
-      ...(ids.length === 1 ? { source: 'order' as const, sourceId: ids[0], sourceIds: undefined } : ids.length > 1 ? { source: 'multi' as const, sourceIds: ids.map((x) => `o:${x}`), sourceId: undefined } : { source: 'manual' as const }),
+      title: cn.attached || (c.title && c.title !== 'Credit Note') ? c.title : `Credit Note${picked.length ? ` · ${picked.map((o) => o.name).join(' + ')}` : ''}`,
+      ...(cn.attached ? {} : ids.length === 1 ? { source: 'order' as const, sourceId: ids[0], sourceIds: undefined } : ids.length > 1 ? { source: 'multi' as const, sourceIds: ids.map((x) => `o:${x}`), sourceId: undefined } : { source: 'manual' as const }),
       creditNote: { ...cn, shipDate: shipDate || undefined, buyer: cn.buyer || co?.name },
     };
     onSave(JSON.parse(JSON.stringify(next)) as ClaimCN);
@@ -278,6 +293,22 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
             ))}
           </select>
         </label>
+        {!saved && (
+          <label className="cn-attach small">
+            저장할 곳{' '}
+            <select value={attachTo} onChange={(e) => setAttachTo(e.target.value)}>
+              <option value="">새 클레임으로 (연결하기에 새 줄)</option>
+              {attachable.map((x) => (
+                <option key={x.id} value={x.id}>
+                  기존 클레임에 붙이기: {x.title}
+                  {x.shipDate ? ` · ${dot(x.shipDate)}` : ''}
+                  {x.claimAmount ? ` · ${fmt(x.currency === 'FOREIGN' ? cur : x.currency, x.claimAmount)}` : ''}
+                </option>
+              ))}
+            </select>
+            {attachTo && <span className="muted">— 그 클레임 금액이 Credit Note Total 로 바뀌어요</span>}
+          </label>
+        )}
         <div className="cn-orders">
           <span className="muted small">주문</span>
           {picked.map((o) => {
