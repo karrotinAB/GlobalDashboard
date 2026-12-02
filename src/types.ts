@@ -39,6 +39,7 @@ export interface Company {
   memoUpdatedBy?: string;
   kind?: 'other'; // 구분: 없음 = 업체 (시계 · 수출 통화 · 판매/수출) · 'other' = 그외 (주문 관리 등에만, 시계 · 판매 · 수출 · 매장 설정엔 안 나옴)
   exportForm?: string; // 수출 형태 (거래처 정보 EXPORT_FORM_GUBN: 직수출 / 구매확인서) — 매장 설정에서 자동. 구매확인서면 수출 통화 기본 KRW
+  coRequired?: boolean; // C/O (원산지증명서) 필요한 업체 — 출고 관리에 C/O 칸
   exportCurrency?: string; // 수출 외화 통화 (없으면 USD). USD 가 아니면 화면에는 USD 로 바꿔서 보여주고 원래 외화는 아래 작게
 }
 
@@ -141,6 +142,7 @@ export interface ShipInfo {
   truck?: boolean; // 배차
   onBoard?: boolean; // ON BOARD
   onBoardDate?: string; // ON BOARD 날짜 (쓰면 ON BOARD 완료)
+  co?: boolean; // C/O (원산지증명서) — C/O 필요한 업체만
   closeOut?: boolean; // 출고마감
   papers?: boolean; // 결재서류
   log?: ShipLog[]; // 누가 뭘 바꿨는지 (최근 200개) — 상세 창 '📜 기록'

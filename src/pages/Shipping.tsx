@@ -30,11 +30,11 @@ type Group = {
   shipDate?: string; // 관리부출고 날짜 (= 주문 관리 출고일)
   companyId: string | null;
 };
-type StepKey = 'fx' | 'license' | 'truck' | 'onBoard' | 'closeOut' | 'papers';
+type StepKey = 'fx' | 'license' | 'truck' | 'onBoard' | 'co' | 'closeOut' | 'papers';
 /** 무역사무도 체크하는 단계 (조원은 ON BOARD 까지 모두) */
-const STEP_NAME: Record<StepKey, string> = { fx: '외화정리', license: '수출면장', truck: '배차', onBoard: 'ON BOARD', closeOut: '출고마감', papers: '결재서류' };
+const STEP_NAME: Record<StepKey, string> = { fx: '외화정리', license: '수출면장', truck: '배차', onBoard: 'ON BOARD', co: 'C/O', closeOut: '출고마감', papers: '결재서류' };
 const FIELD_NAME: Record<string, string> = { docCls: 'DOC CLS', cargoCls: 'CARGO CLS', docClsTime: 'DOC CLS 시간', cargoClsTime: 'CARGO CLS 시간', etd: 'ETD', eta: 'ETA', etdPort: 'ETD 항구', etaPort: 'ETA 항구', calLabel: '달력 이름', onBoardDate: 'ON BOARD 날짜' };
-const TRADE_STEPS: StepKey[] = ['fx', 'license', 'truck', 'onBoard', 'closeOut', 'papers']; // 무역사무도 ON BOARD (조원 칸) 누를 수 있음
+const TRADE_STEPS: StepKey[] = ['fx', 'license', 'truck', 'onBoard', 'co', 'closeOut', 'papers']; // 무역사무도 ON BOARD (조원 칸) 누를 수 있음
 type Mode = 'team' | 'trade';
 
 const dot = (iso?: string) => (iso ? iso.slice(2).replace(/-/g, '.') : '');
@@ -150,6 +150,8 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const base = groups.filter((g) => (!co || g.companyId === co) && (!teamF || g.team === teamF) && hit(g));
   const isDone = (g: Group) => !!g.ship.papers; // 완료 = 결재서류 체크 → '완료' 탭으로
   const shown = base.filter((g) => (tab === 'all' ? true : tab === 'done' ? isDone(g) : !isDone(g)));
+  // C/O 칸: 보이는 것 중 C/O 필요한 업체가 하나라도 있으면
+  const showCo = shown.some((g) => !!companyById.get(g.companyId ?? '')?.coRequired);
   const coIds = [...new Set(groups.filter((g) => !teamF || g.team === teamF).map((g) => g.companyId).filter((x): x is string => !!x))];
   const teams = [...new Set(groups.map((g) => g.team).filter((x): x is string => !!x))].sort();
 
@@ -201,8 +203,16 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   // 구매확인서 업체 (국내 수출 형태): 외화정리 · 수출면장 · ON BOARD 는 없는 단계 → 못 누름
   const isPurchase = (g: Group) => companyById.get(g.companyId ?? '')?.exportForm === '구매확인서';
   const NO_PURCHASE: string[] = ['fx', 'license', 'onBoard'];
+  // C/O (원산지증명서): 설정 › 업체 관리에서 'C/O' 체크한 업체만
+  const needsCo = (g: Group) => !!companyById.get(g.companyId ?? '')?.coRequired;
   const step = (g: Group, k: StepKey, label: string) => {
     const on = !!g.ship[k];
+    if (k === 'co' && !needsCo(g))
+      return (
+        <span className="sh-step na-co" title="C/O 필요 없는 업체예요 (설정 › 업체 관리에서 바꿀 수 있어요)">
+          ○
+        </span>
+      );
     if (isPurchase(g) && NO_PURCHASE.includes(k))
       return (
         <span className="sh-step na" title={`구매확인서 업체라 ${label}은 없어요`}>
@@ -485,6 +495,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   <th className="sh-c">배차</th>
                   <th className="sh-c">관리부출고</th>
                   <th className="sh-c sh-th-team" title="조원이 체크하는 칸">ON BOARD</th>
+                  {showCo && <th className="sh-c" title="C/O (원산지증명서) — C/O 필요한 업체만 (설정 › 업체 관리)">C/O</th>}
                   <th className="sh-c">출고마감</th>
                   <th className="sh-c">결재서류</th>
                 </tr>
@@ -588,6 +599,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                               );
                             })()}
                         </td>
+                        {showCo && <td className="sh-c">{step(g, 'co', 'C/O')}</td>}
                         <td className="sh-c">
                           {step(g, 'closeOut', '출고마감')}
                           {clip(g, 'closeOut')}
@@ -650,6 +662,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   {stepTxt('truck', '배차')}
                   <span className={`sh-pill ${g.shipDate ? 'on' : ''}`}>{g.shipDate ? '●' : '○'} 관리부출고{g.shipDate ? ` ${dot(g.shipDate)}` : ''}</span>
                   {stepTxt('onBoard', 'ON BOARD')}
+                  {companyById.get(g.companyId ?? '')?.coRequired && stepTxt('co', 'C/O')}
                   {stepTxt('closeOut', '출고마감')}
                   {stepTxt('papers', '결재서류')}
                 </div>

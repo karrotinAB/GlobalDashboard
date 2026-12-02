@@ -10289,3 +10289,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .pz-mail-pop { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); font-size: 18px; line-height: 1; pointer-events: none; animation: pz-mail-float 1.6s ease-in-out infinite; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
 .pz-house.flip .pz-mail-pop { transform: translateX(-50%) scaleX(-1); }
 @keyframes pz-mail-float { 0%, 100% { margin-bottom: 2px; opacity: .85; } 50% { margin-bottom: 12px; opacity: 1; } }
+.sh-step.na-co { color: #ddd2cb; cursor: default; }
+.c-co { text-align: center; }
