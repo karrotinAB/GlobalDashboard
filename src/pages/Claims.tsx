@@ -67,6 +67,11 @@ export default function Claims() {
       return 'link';
     }
   });
+  const [cnOpen, setCnOpen] = useState<string | null>(null); // 연결하기 파일 칸의 📄 Credit Note → 작성하기에서 바로 열기
+  const openCN = (id: string) => {
+    setCnOpen(id);
+    pickCtab('write');
+  };
   const pickCtab = (t: 'link' | 'write') => {
     setCtab(t);
     try {
@@ -201,7 +206,7 @@ export default function Claims() {
       </button>
     </div>
   );
-  if (ctab === 'write') return <ClaimWrite tabs={ctabs} companies={companies} sheet={sheet} />;
+  if (ctab === 'write') return <ClaimWrite key={cnOpen ?? 'list'} tabs={ctabs} companies={companies} sheet={sheet} openId={cnOpen} onOpened={() => setCnOpen(null)} />;
 
   return (
     <div className="page">
@@ -394,6 +399,14 @@ export default function Claims() {
                   </td>
                   <td className="k-files" data-label="파일">
                     <div className="files">
+                      {/* 작성하기에서 만든 Credit Note: 누르면 작성하기에서 그 Credit Note 열기 */}
+                      {!!(c as Claim & { creditNote?: unknown }).creditNote && (
+                        <span className="file-chip cn-chip">
+                          <button className="link" title="작성하기에서 열기 (고치기 · 📥 엑셀)" onClick={() => openCN(c.id)}>
+                            📄 Credit Note
+                          </button>
+                        </span>
+                      )}
                       {(c.files ?? []).map((f) => (
                         <span key={f.url} className="file-chip">
                           <a href={f.url} target="_blank" rel="noreferrer" title={f.name}>

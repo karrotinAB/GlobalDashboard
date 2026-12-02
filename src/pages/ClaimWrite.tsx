@@ -63,10 +63,15 @@ export function calcCN(cn: CreditNote) {
   return { shortage, defective, excess, surplus, total };
 }
 
-export default function ClaimWrite({ tabs, companies, sheet }: { tabs: ReactNode; companies: Company[]; sheet?: Company }) {
+export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }: { tabs: ReactNode; companies: Company[]; sheet?: Company; openId?: string | null; onOpened?: () => void }) {
   const { data, save } = useStore();
   const notes = (data.claims as ClaimCN[]).filter((c) => c.creditNote && (!sheet || c.companyId === sheet.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const [editing, setEditing] = useState<ClaimCN | null>(null);
+  // 연결하기에서 📄 Credit Note 를 눌러 들어왔으면 그것부터 열기
+  const [editing, setEditing] = useState<ClaimCN | null>(() => (openId ? (data.claims as ClaimCN[]).find((c) => c.id === openId && c.creditNote) ?? null : null));
+  useEffect(() => {
+    if (openId) onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   if (editing) return <Editor init={editing} companies={companies} orders={data.orders} onClose={() => setEditing(null)} onSave={(c) => save('claims', c)} tabs={tabs} />;
   const blank = (): ClaimCN => ({
     id: uid(),
