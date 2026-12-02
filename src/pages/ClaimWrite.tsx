@@ -188,7 +188,15 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceOf]);
   const orderTotal = r2(picked.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0));
-  const shipDefault = picked.map((o) => o.bundle?.shipDate || o.shipDate || o.outDate || '').filter(Boolean).sort().pop();
+  // Date of shipment: 출고 관리의 ON BOARD 날짜 (묶음이면 묶음 것 · 안 적었으면 ON BOARD 가 따라가는 ETD) — 관리부 출고일 아님
+  const shipDefault = picked
+    .map((o) => {
+      const sh = o.bundle?.ship ?? o.ship;
+      return sh?.onBoardDate || sh?.etd || '';
+    })
+    .filter(Boolean)
+    .sort()
+    .pop();
   const shipDate = cn.shipDate || shipDefault;
   const t = calcCN(cn);
   const [bulk, setBulk] = useState<Record<SecKey, string>>({ shortage: '', defective: '', excess: '' });
