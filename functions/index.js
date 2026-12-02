@@ -60,7 +60,10 @@ async function runSync({ companyId, team } = {}) {
 
 async function runTeam(key, team, companyId) {
   const orders = db.collection(colOf(team, 'orders'));
-  const snap = companyId ? await orders.where('companyId', '==', companyId).get() : await orders.get();
+  // 자동 갱신(업체 지정 없음)은 최근 6개월 주문만 읽음 — 예전엔 끝난 지 오래된 주문까지 30분마다 전부 읽어서 Firestore 읽기가 많았음
+  //   (업체 하나를 버튼으로 갱신할 때는 그 업체 것 전부)
+  const since = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
+  const snap = companyId ? await orders.where('companyId', '==', companyId).get() : await orders.where('orderDate', '>=', since).get();
   const now = Date.now();
   let checked = 0;
   let updated = 0;

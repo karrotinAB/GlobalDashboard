@@ -62,7 +62,8 @@ export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetch
   // 매장 + 주문일자 → 주문들 (여러 조에 걸쳐도 한 번만 부름)
   const groups = new Map();
   for (const team of teams) {
-    const snap = await db.collection(colOf(team, 'orders')).where('erp', '==', true).get();
+    // 최근 주문만 읽음 (주문일자 범위) — ERP 등록 여부는 아래 needsPack 에서 거름 (예전엔 ERP 등록 주문 전부를 매시간 읽었음)
+    const snap = await db.collection(colOf(team, 'orders')).where('orderDate', '>=', since).get();
     for (const d of snap.docs) {
       const o = d.data();
       if (!needsPack(o, since)) continue;
