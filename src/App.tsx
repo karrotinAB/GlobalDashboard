@@ -247,7 +247,7 @@ export default function App() {
               <button className={`drawer-tools-head ${toolsOpen ? 'open' : ''}`} onClick={() => setToolsOpen(!toolsOpen)} aria-expanded={toolsOpen}>
                 🧰 도구함 <span className="drawer-tools-caret">{toolsOpen ? '▴' : '▾'}</span>
               </button>
-              {toolsOpen && TOOLS.map((t) =>
+              {toolsOpen && TOOLS.filter((t) => !t.hidden || isToolAdmin({ role, realRole, auditor })).map((t) =>
                 t.ready || (t.adminOnly && isToolAdmin({ role, realRole, auditor })) ? (
                   <a key={t.key} href={t.href} className={`drawer-tool ${page === t.key ? 'active' : ''} ${t.ready ? '' : 'soon'}`} onClick={closeDrawer}>
                     {t.icon} {t.label}

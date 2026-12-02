@@ -11,7 +11,8 @@ export const TOOLS: { key: string; label: string; icon: string; href?: string; r
   { key: 'coop', label: '업무협조전', icon: '🤝', href: '#/coop', ready: true },
 ];
 /** 관리자 (IT 검토용 계정 빼고 · 로컬 포함) — 준비 중 도구에 들어갈 수 있음 */
-export const isToolAdmin = (a: { role: string | null; realRole?: string | null; auditor?: boolean }) => ((a.realRole ?? a.role) === 'admin' && !a.auditor) || a.role === null;
+// 지금 보는 화면 기준 ('👤 일반 유저' 로 보는 중이면 일반 유저처럼 — 관리자 도구가 안 보임)
+export const isToolAdmin = (a: { role: string | null; realRole?: string | null; auditor?: boolean }) => (a.role === 'admin' && !a.auditor) || a.role === null;
 
 export default function ToolsMenu({ page }: { page: string }) {
   const admin = isToolAdmin(useAccess());
