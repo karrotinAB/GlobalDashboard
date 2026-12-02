@@ -642,6 +642,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
   const [royalty, setRoyalty] = useState(!!c.royalty);
   const [from, setFrom] = useState(c.royaltyFrom ?? '');
   const [cur, setCur] = useState(c.salesCurrency ?? '');
+  const [co, setCo] = useState(!!c.coRequired);
   const guess = guessCurrency(c.country);
   return (
     <Modal title={`${c.name} 설정`} onClose={onClose}>
@@ -688,13 +689,20 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
             <span className="muted small">판매 데이터 금액의 통화 (원화·달러 환산용)</span>
           </label>
         )}
+        <label className="co-set-row">
+          <input type="checkbox" checked={co} onChange={(e) => setCo(e.target.checked)} />
+          <span>
+            <b className="flag-word co">C/O</b> 필요한 업체
+            <span className="muted small"> — 원산지증명서 · 출고 관리에 C/O 칸이 생겨요</span>
+          </span>
+        </label>
       </div>
       <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
         <button onClick={onClose}>닫기</button>
         <button
           className="primary"
           onClick={() => {
-            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined });
+            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined });
             onClose();
           }}
         >

@@ -10291,3 +10291,4 @@ button.big { font-size: 15px; padding: 10px 22px; }
 @keyframes pz-mail-float { 0%, 100% { margin-bottom: 2px; opacity: .85; } 50% { margin-bottom: 12px; opacity: 1; } }
 .sh-step.na-co { color: #ddd2cb; cursor: default; }
 .c-co { text-align: center; }
+.flag-word.co { color: #2f5f9e; }

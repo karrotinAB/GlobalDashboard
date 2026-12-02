@@ -303,7 +303,6 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
                 <th className="m-hide">매장코드 (4자리)</th>
                 <th className="m-hide">타임존</th>
                 <th className="m-hide" title="이 업체 주문 외화가 USD 가 아니면 골라 주세요. 화면에는 USD 로 바꿔서 보여주고 원래 외화는 아래 작게">수출 통화</th>
-                <th className="m-hide" title="C/O(원산지증명서)가 필요한 업체 — 체크하면 출고 관리에 C/O 칸이 생겨요">C/O</th>
                 <th>색</th>
                 <th className="m-hide">순서</th>
                 <th className="m-hide" />
@@ -584,7 +583,6 @@ function CompanyRow({
         <td className="m-hide">{(c.storeCodes ?? []).join(', ')}</td>
         <td className="m-hide">{c.timezone ?? ''}</td>
         <td className="m-hide">{c.exportCurrency || 'USD'}</td>
-        <td className="m-hide c-co">{c.coRequired ? '✓' : ''}</td>
         <td>
           <span className="dot" style={{ background: c.color }} />
         </td>
@@ -691,9 +689,6 @@ function CompanyRow({
       <td className="m-hide">{codesEl}</td>
       <td className={`m-hide ${other ? 'co-off' : ''}`}>{tzEl}</td>
       <td className={`m-hide ${other ? 'co-off' : ''}`}>{curEl}</td>
-      <td className="m-hide c-co">
-        <input type="checkbox" checked={!!c.coRequired} onChange={(e) => onSave({ ...c, coRequired: e.target.checked || undefined })} title="C/O(원산지증명서)가 필요한 업체 — 출고 관리에 C/O 칸이 생겨요" />
-      </td>
       <td className="c-color">{colorEl}</td>
       <td className="m-hide">{orderEl}</td>
       <td className="m-hide">{delEl}</td>
@@ -727,9 +722,6 @@ function CompanyRow({
               <label>
                 <span>수출 통화 (기본 USD)</span>
                 {curEl}
-              </label>
-              <label className="check-line">
-                <input type="checkbox" checked={!!c.coRequired} onChange={(e) => onSave({ ...c, coRequired: e.target.checked || undefined })} /> C/O(원산지증명서) 필요한 업체
               </label>
               <div className="mset-row">
                 <label>

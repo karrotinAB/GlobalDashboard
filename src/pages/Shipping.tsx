@@ -203,13 +203,13 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   // 구매확인서 업체 (국내 수출 형태): 외화정리 · 수출면장 · ON BOARD 는 없는 단계 → 못 누름
   const isPurchase = (g: Group) => companyById.get(g.companyId ?? '')?.exportForm === '구매확인서';
   const NO_PURCHASE: string[] = ['fx', 'license', 'onBoard'];
-  // C/O (원산지증명서): 설정 › 업체 관리에서 'C/O' 체크한 업체만
+  // C/O (원산지증명서): 설정 › 매장 설정 ⚙ 에서 'C/O' 체크한 업체만
   const needsCo = (g: Group) => !!companyById.get(g.companyId ?? '')?.coRequired;
   const step = (g: Group, k: StepKey, label: string) => {
     const on = !!g.ship[k];
     if (k === 'co' && !needsCo(g))
       return (
-        <span className="sh-step na-co" title="C/O 필요 없는 업체예요 (설정 › 업체 관리에서 바꿀 수 있어요)">
+        <span className="sh-step na-co" title="C/O 필요 없는 업체예요 (설정 › 매장 설정 ⚙ 에서 바꿀 수 있어요)">
           ○
         </span>
       );
@@ -495,7 +495,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   <th className="sh-c">배차</th>
                   <th className="sh-c">관리부출고</th>
                   <th className="sh-c sh-th-team" title="조원이 체크하는 칸">ON BOARD</th>
-                  {showCo && <th className="sh-c" title="C/O (원산지증명서) — C/O 필요한 업체만 (설정 › 업체 관리)">C/O</th>}
+                  {showCo && <th className="sh-c" title="C/O (원산지증명서) — C/O 필요한 업체만 (설정 › 매장 설정 ⚙)">C/O</th>}
                   <th className="sh-c">출고마감</th>
                   <th className="sh-c">결재서류</th>
                 </tr>
