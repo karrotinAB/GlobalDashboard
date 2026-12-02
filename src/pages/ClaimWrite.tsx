@@ -1,3 +1,4 @@
+import type React from 'react';
 // 클레임 › ✍️ 작성하기: Credit Note 만들기
 //   주문 고르기 → 주문 상세 API (getexorderdatadetail · 수출번호) 로 제품 줄 · 단가를 받아 둠 (서버가 저장)
 //   구간 3개 (1) Shortage · (2) Defective · (3) Excess — 코드를 여러 개 붙여 넣으면 단가를 찾아 줄로 · 수량은 직접
@@ -200,6 +201,25 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
     setMiss({ ...miss, [k]: codes.filter((x) => !priceOf.has(x)) });
     setBulk({ ...bulk, [k]: '' });
   };
+  // 엑셀에서 한 칸(세로로 여러 줄)을 복사해 붙여 넣으면: 이 줄부터 아래로 차례로 채움 (수량 · 단가 · 제품명 · TAX · REASON)
+  const pasteDown = (k: SecKey, i: number, field: 'qty' | 'unit' | 'name' | 'tax' | 'reason') => (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const text = e.clipboardData.getData('text');
+    const vals = text.replace(/\r/g, '').split('\n').map((x) => x.split('\t')[0].trim());
+    while (vals.length && vals[vals.length - 1] === '') vals.pop();
+    if (vals.length < 2) return; // 한 칸만이면 평소처럼
+    e.preventDefault();
+    const isNum = field === 'qty' || field === 'unit' || field === 'tax';
+    setCN({
+      sections: {
+        ...cn.sections,
+        [k]: cn.sections[k].map((r, j) => {
+          if (j < i || j >= i + vals.length) return r;
+          const v = vals[j - i];
+          return { ...r, [field]: isNum ? (v === '' ? undefined : num(v)) : v || undefined };
+        }),
+      },
+    });
+  };
   const setRow = (k: SecKey, i: number, p: Partial<CNRow> | null) =>
     setCN({ sections: { ...cn.sections, [k]: p === null ? cn.sections[k].filter((_, j) => j !== i) : cn.sections[k].map((r, j) => (j === i ? { ...r, ...p } : r)) } });
   const doSave = () => {
@@ -313,21 +333,21 @@ function Editor({ init, companies, orders, onClose, onSave, tabs }: { init: Clai
                     <tr key={`${r.code}-${i}`}>
                       <td className="nowrap">{r.code}</td>
                       <td>
-                        <input value={r.name ?? ''} placeholder="제품명" onChange={(e) => setRow(s.key, i, { name: e.target.value })} />
+                        <input value={r.name ?? ''} placeholder="제품명" onPaste={pasteDown(s.key, i, 'name')} onChange={(e) => setRow(s.key, i, { name: e.target.value })} />
                       </td>
                       <td className="r">
-                        <input className="num" inputMode="numeric" value={r.qty ?? ''} placeholder="수량" onChange={(e) => setRow(s.key, i, { qty: num(e.target.value) || undefined })} />
+                        <input className="num" inputMode="numeric" value={r.qty ?? ''} placeholder="수량" title="엑셀에서 수량 칸을 세로로 복사해 붙여 넣으면 아래로 차례로 채워요" onPaste={pasteDown(s.key, i, 'qty')} onChange={(e) => setRow(s.key, i, { qty: num(e.target.value) || undefined })} />
                       </td>
                       <td className="r">
-                        <input className={`num ${r.unit === undefined ? 'need' : ''}`} inputMode="decimal" value={r.unit ?? ''} placeholder="단가" onChange={(e) => setRow(s.key, i, { unit: e.target.value === '' ? undefined : num(e.target.value) })} />
+                        <input className={`num ${r.unit === undefined ? 'need' : ''}`} inputMode="decimal" value={r.unit ?? ''} placeholder="단가" onPaste={pasteDown(s.key, i, 'unit')} onChange={(e) => setRow(s.key, i, { unit: e.target.value === '' ? undefined : num(e.target.value) })} />
                       </td>
                       <td className="r nowrap">{amt(r) ? amt(r).toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''}</td>
                       <td className="r">
-                        <input className="num" inputMode="decimal" value={r.tax ?? ''} onChange={(e) => setRow(s.key, i, { tax: e.target.value === '' ? undefined : num(e.target.value) })} />
+                        <input className="num" inputMode="decimal" value={r.tax ?? ''} onPaste={pasteDown(s.key, i, 'tax')} onChange={(e) => setRow(s.key, i, { tax: e.target.value === '' ? undefined : num(e.target.value) })} />
                       </td>
                       <td className="nowrap">{dot(shipDate)}</td>
                       <td>
-                        <input value={r.reason ?? ''} onChange={(e) => setRow(s.key, i, { reason: e.target.value })} />
+                        <input value={r.reason ?? ''} onPaste={pasteDown(s.key, i, 'reason')} onChange={(e) => setRow(s.key, i, { reason: e.target.value })} />
                       </td>
                       <td>
                         <button className="op-x" onClick={() => setRow(s.key, i, null)}>
