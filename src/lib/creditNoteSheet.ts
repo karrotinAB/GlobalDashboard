@@ -2,7 +2,7 @@
  * Credit Note 시트 한 장의 모양 (칸 · 글씨 · 색 · 테두리 · 숫자 형식) — 엑셀 다운로드와 화면 미리보기가 같이 씀
  * 자리: A1~A6 회사 머리글 · A9 CREDIT NOTE · A11~A15 정보 · B17~ 1) 2) 3) 표 · 마지막에 Total
  */
-export type CNStyle = 'head' | 'title' | 'info' | 'sec' | 'th' | 'code' | 'td' | 'money' | 'taxv' | 'date' | 'sum' | 'sumBlank' | 'totLbl' | 'totVal' | 'memo' | 'grandLbl' | 'grandVal';
+export type CNStyle = 'pctVal' | 'pctLbl' | 'head' | 'title' | 'info' | 'sec' | 'th' | 'code' | 'td' | 'money' | 'taxv' | 'date' | 'sum' | 'sumBlank' | 'totLbl' | 'totVal' | 'memo' | 'grandLbl' | 'grandVal';
 export interface CNCell {
   r: number; // 1부터
   c: number; // 1 = A
@@ -26,6 +26,8 @@ export interface CNSheetIn {
   note?: string;
   sections: { title: string; rows: CNRowIn[] }[]; // shortage · defective · excess 순서
   surplusRate?: number; // Excess 에서 빼는 비율 (0.7) · 0 이면 줄 없음
+  surplusMode?: 'discount' | 'dispose';
+  orderTotal?: number; // 연결한 주문 금액 합계 (맨 아래 '% of the order total')
 }
 
 export const CN_HEAD = ['ARTBOX CO., LTD', '1490-24, SEOCHO-DONG, SEOCHO-GU', 'SEOUL, KOREA', 'Tel: 82-2-520-0288', 'Fax: 82-2-3471-4866', 'E-Mail: export@artbox.co.kr'];
@@ -88,15 +90,33 @@ export function cnSheet(x: CNSheetIn): { cells: CNCell[]; lastRow: number; total
   const [sh, de, ex] = secTot;
   const rate = x.surplusRate ?? 0;
   const surplus = ex && rate && ex.val ? r2(ex.val * rate) : 0;
+  // 화면 아래 합계와 같은 줄: Shortage Total · (Defective Total) · Surplus · Total · % of the order total
   r--;
-  if (surplus) {
-    put(r, 6, 'grandLbl', `Surplus ${Math.round((1 - rate) * 100)}%: `);
-    put(r, 7, 'grandVal', -surplus, `-I${ex.row}*${rate}`);
+  if (sh) {
+    put(r, 6, 'grandLbl', 'Shortage Total: ');
+    put(r, 7, 'grandVal', sh.val, `I${sh.row}`);
+    r++;
+  }
+  if (de && de.val) {
+    put(r, 6, 'grandLbl', 'Defective Total: ');
+    put(r, 7, 'grandVal', de.val, `I${de.row}`);
+    r++;
+  }
+  if (ex && ex.val) {
+    put(r, 6, 'grandLbl', x.surplusMode === 'dispose' ? 'Surplus (disposed): ' : `Surplus ${Math.round((1 - rate) * 100)}%: `);
+    put(r, 7, 'grandVal', -surplus, surplus ? `-I${ex.row}*${rate}` : undefined);
     r++;
   }
   const total = r2((sh?.val ?? 0) + (de?.val ?? 0) - surplus);
   put(r, 6, 'grandLbl', 'Total: ');
-  put(r, 7, 'grandVal', total, [de && `I${de.row}`, sh && `I${sh.row}`].filter(Boolean).join('+') + (surplus ? `+G${r - 1}` : ''));
+  put(r, 7, 'grandVal', total, [de && `I${de.row}`, sh && `I${sh.row}`].filter(Boolean).join('+') + (surplus ? `-I${ex.row}*${rate}` : ''));
+  const totalRow = r;
+  if (x.orderTotal) {
+    r += 2;
+    put(r, 6, 'pctVal', r2((total / x.orderTotal) * 100) / 100, `G${totalRow}/H${r}`);
+    put(r, 7, 'pctLbl', 'of the order total');
+    put(r, 8, 'grandVal', x.orderTotal);
+  }
   // 정보 줄 (Total 은 위에서 계산한 값)
   put(11, 1, 'info', `Date of claim receipt: ${dot(x.receiptDate)}`);
   put(12, 1, 'info', `Date of shipment: ${dot(x.shipDate)}`);
@@ -168,6 +188,12 @@ export async function downloadCN(x: CNSheetIn, fileName: string) {
         break;
       case 'grandVal':
         Object.assign(cell, { font: F(11, true), numFmt: fm.acct });
+        break;
+      case 'pctVal':
+        Object.assign(cell, { font: F(10, true), alignment: { horizontal: 'right' }, numFmt: '0.00%' });
+        break;
+      case 'pctLbl':
+        Object.assign(cell, { font: F(10), alignment: { horizontal: 'center' } });
         break;
     }
   }

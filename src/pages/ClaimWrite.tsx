@@ -80,7 +80,8 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
   const viewing = viewId ? (data.claims as ClaimCN[]).find((c) => c.id === viewId && c.creditNote) : undefined;
   if (viewing) {
     const cur = companies.find((x) => x.id === viewing.companyId)?.exportCurrency || (viewing.currency !== 'FOREIGN' ? viewing.currency : '') || 'USD';
-    const sin = sheetIn(viewing.creditNote!, cur);
+    const vOrders = data.orders.filter((o) => viewing.creditNote!.orderIds.includes(o.id));
+    const sin = sheetIn(viewing.creditNote!, cur, r2(vOrders.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0)));
     return (
       <div className="page">
         <div className="page-head">
@@ -318,7 +319,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     alert('저장했어요 — 연결하기 탭에도 클레임으로 보여요 ✓');
   };
   const download = () => {
-    const sin = sheetIn({ ...cn, shipDate, buyer: cn.buyer || co?.name }, cur);
+    const sin = sheetIn({ ...cn, shipDate, buyer: cn.buyer || co?.name }, cur, orderTotal);
     void downloadCN(sin, cnFileName(sin));
   };
   return (
@@ -573,8 +574,10 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
 }
 
 /** 시트 모양에 넣을 값 (엑셀 · 미리보기 같이) */
-function sheetIn(cn: CreditNote, cur: string): CNSheetIn {
+function sheetIn(cn: CreditNote, cur: string, orderTotal?: number): CNSheetIn {
   return {
+    orderTotal: orderTotal || undefined,
+    surplusMode: cn.surplusMode,
     cur,
     receiptDate: cn.receiptDate,
     shipDate: cn.shipDate,
@@ -598,6 +601,7 @@ function CNPreview({ x }: { x: CNSheetIn }) {
     if (k.st === 'money') return x.cur === 'USD' ? `$${n(k.v)}` : `${x.cur} ${n(k.v)}`;
     if (k.st === 'sum' || k.st === 'totVal' || k.st === 'grandVal') return k.v === 0 ? `${x.cur}  -` : `${k.v < 0 ? '-' : ''}${x.cur} ${n(k.v)}`;
     if (k.st === 'taxv') return k.v.toFixed(2);
+    if (k.st === 'pctVal') return `${(k.v * 100).toFixed(2)}%`;
     return String(k.v);
   };
   return (

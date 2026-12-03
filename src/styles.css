@@ -10388,3 +10388,5 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .bn-sign-space { display: flex; gap: 14mm; height: 18mm; align-items: center; color: #aaa; font-size: 9pt; }
 .bn-bank .bn-area { margin-top: 2mm; width: 140mm; }
 body.pc-printing #pc-print-root .bn-sign-space span { visibility: hidden; }
+.cn-sheet .s-pctVal { font-weight: 700; text-align: right; }
+.cn-sheet .s-pctLbl { text-align: center; }
