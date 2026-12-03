@@ -234,7 +234,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     if (!noName.length || DATA_MODE === 'local') return;
     noName.forEach((x) => askedNames.current.add(x));
     setNameNote(`제품명 ${noName.length}개 찾는 중…${noName.length > 5 ? ' (회사 API 는 2초에 하나씩이라 조금 걸려요)' : ''}`);
-    void skuNames(noName).then((r) => {
+    void skuNames(noName, (done, total) => done && setNameNote(`제품명 찾는 중… ${done} / ${total} (회사 API 는 2초에 하나씩이라 조금 걸려요)`)).then((r) => {
       setC((prev) => {
         const pcn = prev.creditNote!;
         const next = { ...pcn.sections };

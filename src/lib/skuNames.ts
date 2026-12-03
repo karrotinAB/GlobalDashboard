@@ -57,18 +57,29 @@ export interface SkuNameResult {
   note?: string; // 서버 오류 · 멈춘 이유
 }
 /** 저장소 → 없으면 서버가 찾아서 저장소에 넣음 (회사 API 는 2초에 하나씩이라 새 코드가 많으면 조금 걸림) */
-export async function skuNames(codes: string[]): Promise<SkuNameResult> {
+export async function skuNames(codes: string[], onProgress?: (done: number, total: number) => void): Promise<SkuNameResult> {
   const list = [...new Set(codes.map((c) => String(c).trim()).filter((c) => /^\d{4,10}$/.test(c)))];
   if (DATA_MODE === 'local' || !list.length) return { names: {}, left: list };
   const names = await storedSkuNames(list);
   const want = list.filter((c) => !names[c]);
   if (!want.length) return { names, left: [] };
+  // 서버는 한 번에 최대 60개 · 100초 → 40개씩 나눠서 끝까지 (회사 API 2초에 하나)
+  const call = httpsCallable(functions, 'skuNameLookup', { timeout: 160000 });
+  let note: string | undefined;
   try {
-    const r = (await httpsCallable(functions, 'skuNameLookup', { timeout: 160000 })({ codes: want })).data as { names: Record<string, string>; stopped?: string };
-    for (const [c, kor] of Object.entries(r.names ?? {})) names[c] = { ...names[c], kor };
-    // 서버가 새로 넣은 묶음은 다음에 다시 읽게
-    for (const p of new Set(Object.keys(r.names ?? {}).map(prefixOf))) chunks.delete(p);
-    return { names, left: list.filter((c) => !names[c]), note: r.stopped || undefined };
+    for (let i = 0; i < want.length; i += 40) {
+      onProgress?.(i, want.length);
+      const part = want.slice(i, i + 40);
+      const r = (await call({ codes: part })).data as { names: Record<string, string>; stopped?: string; asked?: number };
+      for (const [c, kor] of Object.entries(r.names ?? {})) names[c] = { ...names[c], kor };
+      // 서버가 새로 넣은 묶음은 다음에 다시 읽게
+      for (const p of new Set(Object.keys(r.names ?? {}).map(prefixOf))) chunks.delete(p);
+      if (r.stopped && !/시간/.test(r.stopped)) {
+        note = r.stopped; // 회사 API 오류 · 제한 → 멈춤
+        break;
+      }
+    }
+    return { names, left: list.filter((c) => !names[c]), note };
   } catch (e) {
     const m = (e as Error).message;
     return { names, left: list.filter((c) => !names[c]), note: /not.?found/i.test(m) || /^internal$/i.test(m.trim()) ? '서버에 아직 안 올라갔어요 — deploy.bat 을 돌린 뒤 다시' : m };
