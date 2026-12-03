@@ -433,20 +433,6 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
 
   return (
     <div className="page">
-      {invFor && (
-        <InvoiceNoModal
-          o={invFor}
-          orders={invFor.bundle ? data.orders.filter((x) => x.bundle?.id === invFor.bundle!.id) : [invFor]}
-          coCode={companyById.get(invFor.companyId ?? '')?.invoiceCode}
-          storeAbbr={storeAbbrOf(invFor)}
-          onSave={(v, code) => {
-            const co = companyById.get(invFor.companyId ?? '');
-            if (co && code.trim() && code.trim() !== co.invoiceCode) save('companies', { ...co, invoiceCode: code.trim() });
-            saveInvoice(invFor, v);
-          }}
-          onClose={() => setInvFor(null)}
-        />
-      )}
       <div className="page-head">
         <div>
           <h1>주문 관리</h1>
@@ -721,7 +707,22 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           </button>
         </div>
       )}
-      {inspecting && <ErpInspector o={data.orders.find((x) => x.id === inspecting.id) ?? inspecting} canQuery={canQuery} onClose={() => setInspecting(null)} />}
+      {inspecting && <ErpInspector o={data.orders.find((x) => x.id === inspecting.id) ?? inspecting} canQuery={canQuery} onClose={() => setInspecting(null)} onEditInvoice={auditorView ? undefined : (x) => setInvFor(x)} />}
+      {/* 인보이스 번호 창 (ERP 내역 창 위에도 뜨게 뒤에 둠) */}
+      {invFor && (
+        <InvoiceNoModal
+          o={invFor}
+          orders={invFor.bundle ? data.orders.filter((x) => x.bundle?.id === invFor.bundle!.id) : [invFor]}
+          coCode={companyById.get(invFor.companyId ?? '')?.invoiceCode}
+          storeAbbr={storeAbbrOf(invFor)}
+          onSave={(v, code) => {
+            const co = companyById.get(invFor.companyId ?? '');
+            if (co && code.trim() && code.trim() !== co.invoiceCode) save('companies', { ...co, invoiceCode: code.trim() });
+            saveInvoice(invFor, v);
+          }}
+          onClose={() => setInvFor(null)}
+        />
+      )}
     </div>
   );
 
@@ -1230,7 +1231,7 @@ type InspectResult = { api1: RawCall | null; api2: RawCall[] };
 const numOf = (v: unknown) => (v === null || v === undefined || v === '' ? undefined : Number(v));
 
 /** 관리자 확인용: 이 주문으로 ERP API 를 다시 불러서 받은 그대로 보여줌 (아무것도 저장/수정 안 함) */
-function ErpInspector({ o, canQuery, onClose }: { o: Order; canQuery: boolean; onClose: () => void }) {
+function ErpInspector({ o, canQuery, onClose, onEditInvoice }: { o: Order; canQuery: boolean; onClose: () => void; onEditInvoice?: (o: Order) => void }) {
   const [orderDate, setOrderDate] = useState(o.orderDate ?? '');
   const [storeCode, setStoreCode] = useState(o.storeCode ?? '');
   const [res, setRes] = useState<InspectResult | null>(null);
@@ -1268,7 +1269,7 @@ function ErpInspector({ o, canQuery, onClose }: { o: Order; canQuery: boolean; o
         자동 갱신(30분마다)으로 저장해 둔 ERP 내역이에요 — 여는 것만으로는 API 를 부르지 않아요.
         {canQuery ? ' [ERP 에서 다시 조회]를 누르면 지금 ERP 값을 직접 불러와요 (API 2~3번 · 대시보드 금액은 안 바뀜).' : ''}
       </p>
-      {!res && <SavedErp o={o} />}
+      {!res && <SavedErp o={o} onEditInvoice={onEditInvoice} />}
       {canQuery && (
       <div className="insp-form">
         <label>
@@ -1417,7 +1418,7 @@ function BundleColor({ color, onPick }: { color: string; onPick: (c: string) => 
 }
 
 /** 저장해 둔 ERP 내역 (자동 갱신 때 받은 값) — API 안 부름 */
-function SavedErp({ o }: { o: Order }) {
+function SavedErp({ o, onEditInvoice }: { o: Order; onEditInvoice?: (o: Order) => void }) {
   const rows = o.outRows ?? [];
   const ok = rows.filter((r) => r.status === '출고승인');
   return (
@@ -1452,7 +1453,12 @@ function SavedErp({ o }: { o: Order }) {
       </table>
       <p className="saved-inv">
         🧾 인보이스 번호 <b>{invoiceOf(o) ?? '—'}</b>
-        {o.bundle?.invoiceNo ? <span className="muted small"> (묶음 {o.bundle.name || ''} 에 저장)</span> : !invoiceOf(o) && <span className="muted small"> · 인보이스 칸을 체크할 때 적어요</span>}
+        {o.bundle?.invoiceNo ? <span className="muted small"> (묶음 {o.bundle.name || ''} 에 저장)</span> : !invoiceOf(o) && !onEditInvoice && <span className="muted small"> · 인보이스 칸을 체크할 때 적어요</span>}
+        {onEditInvoice && (
+          <button className="link small" style={{ marginLeft: 8 }} onClick={() => onEditInvoice(o)}>
+            {invoiceOf(o) ? '✏️ 수정' : '＋ 적기'}
+          </button>
+        )}
       </p>
       <p className="muted small">
         EXP_NO {o.expNo ?? '-'}
