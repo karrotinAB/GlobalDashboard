@@ -73,8 +73,14 @@ export async function importNewOrders(db, colOf, spaces, apiKey, { days = 3, fet
         if (!companyId) continue;
         const seenRef = db.doc(`apiImports/${m.space}_${expNo || `${storeId}_${orderDate}`}`);
         if ((await seenRef.get()).exists) continue; // 한 번 만든 적 있음 (지웠어도 다시 안 만듦)
-        if (!m.orders) m.orders = (await db.collection(colOf(m.space, 'orders')).get()).docs.map((d) => d.data());
-        const dup = m.orders.some((o) => (expNo && String(o.expNo ?? '') === expNo) || (String(o.storeCode ?? '').trim() === storeId && o.orderDate === orderDate));
+        // 이미 있는 주문인지: 수출번호 · 매장코드로만 찾아봄 (예전엔 그 조 주문 전체를 읽었음)
+        const col = db.collection(colOf(m.space, 'orders'));
+        const same = (o) => (expNo && String(o.expNo ?? '') === expNo) || (String(o.storeCode ?? '').trim() === storeId && o.orderDate === orderDate);
+        if (!m.orders) m.orders = [];
+        let dup = m.orders.some(same);
+        if (!dup && expNo) dup = !(await col.where('expNo', '==', expNo).limit(1).get()).empty;
+        if (!dup) dup = (await col.where('storeCode', '==', storeId).get()).docs.some((d) => same(d.data()));
+        if (!dup && /^\d+$/.test(storeId)) dup = (await col.where('storeCode', '==', Number(storeId)).get()).docs.some((d) => same(d.data())); // 숫자로 적힌 예전 주문
         if (!dup) {
           const now = new Date().toISOString();
           const order = {

@@ -44,7 +44,12 @@ async function allSpaces() {
   return [...TEAMS, ...new Set(personal)];
 }
 
-async function runSync({ companyId, team } = {}) {
+// 서울 시각 (시 · 분)
+const kstNow = () => {
+  const d = new Date(Date.now() + 9 * 3600000);
+  return { h: d.getUTCHours(), m: d.getUTCMinutes() };
+};
+async function runSync({ companyId, team, deep = true } = {}) {
   const key = await apiKey();
   const teams = team && (TEAMS.includes(team) || isPersonal(team)) ? [team] : await allSpaces();
   // ① 새 주문 자동 등록 (매장코드가 있는 업체만) → ② 금액 갱신 (새로 만든 주문도 같이)
@@ -52,17 +57,18 @@ async function runSync({ companyId, team } = {}) {
   if (imp.created || imp.errors?.length) logger.info('order import', imp);
   let all = { checked: 0, updated: 0, errors: [...(imp.errors ?? [])].slice(0, 5) };
   for (const t of teams) {
-    const r = await runTeam(key, t, companyId);
+    const r = await runTeam(key, t, companyId, deep);
     all = { checked: all.checked + r.checked, updated: all.updated + r.updated, errors: [...all.errors, ...r.errors].slice(0, 10) };
   }
   return { ...all, imported: imp.created ?? 0, at: new Date().toISOString() };
 }
 
-async function runTeam(key, team, companyId) {
+async function runTeam(key, team, companyId, deep = true) {
   const orders = db.collection(colOf(team, 'orders'));
   // 자동 갱신(업체 지정 없음)은 최근 6개월 주문만 읽음 — 예전엔 끝난 지 오래된 주문까지 30분마다 전부 읽어서 Firestore 읽기가 많았음
   //   (업체 하나를 버튼으로 갱신할 때는 그 업체 것 전부)
-  const since = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
+  //   30분마다 도는 것은 최근 35일 주문만 · 하루 첫 번째(9:00)와 버튼은 6개월 (오래된 주문은 하루 한 번이면 충분)
+  const since = new Date(Date.now() - (deep ? 183 : 35) * 86400000).toISOString().slice(0, 10);
   const snap = companyId ? await orders.where('companyId', '==', companyId).get() : await orders.where('orderDate', '>=', since).get();
   const now = Date.now();
   let checked = 0;
@@ -96,7 +102,8 @@ async function runTeam(key, team, companyId) {
 
 // 평일(월~금) 업무시간에만: 서울 시간 9:00 ~ 18:30, 30분마다
 export const syncOrderAmounts = onSchedule({ schedule: '*/30 9-18 * * 1-5', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
-  await runSync();
+  const { h, m } = kstNow();
+  await runSync({ deep: h === 9 && m < 25 });
 });
 
 export const syncOrderAmountsNow = onCall({ region: REGION }, async (req) => {
@@ -959,7 +966,7 @@ export const syncPackOrder = onCall({ region: REGION }, async (req) => {
     throw new HttpsError('internal', e.message);
   }
 });
-async function runPackSync() {
+async function runPackSync({ days } = {}) {
   // 한 번에 하나만: 이미 돌고 있으면 (10분 안에 시작한 게 있으면) 안 돌림 — 버튼 · 자동이 겹치면 API 를 두 배로 부르고 진행 표시가 섞임
   const lock = db.doc('apiImports/_packLock');
   const got = await db.runTransaction(async (tx) => {
@@ -970,12 +977,12 @@ async function runPackSync() {
   });
   if (!got) return { skipped: '이미 확인하는 중이에요 — 끝나면 결과가 나와요' };
   try {
-    return await runPackSyncLocked();
+    return await runPackSyncLocked(days);
   } finally {
     await lock.delete().catch(() => {});
   }
 }
-async function runPackSyncLocked() {
+async function runPackSyncLocked(days) {
   // 진행 상황: 각 조 config/packSyncLive 에 (사이트가 실시간으로 보여 줌) — 너무 자주 안 쓰게 20초에 한 번
   let lastWrite = 0;
   const onProgress = async (p) => {
@@ -985,7 +992,7 @@ async function runPackSyncLocked() {
   };
   let r;
   try {
-    r = await syncPackStatus(db, colOf, { teams: TEAMS, onProgress });
+    r = await syncPackStatus(db, colOf, { teams: TEAMS, onProgress, days });
   } finally {
     await Promise.all(TEAMS.map((t) => db.doc(`${colOf(t, 'config')}/packSyncLive`).set({ id: 'packSyncLive', running: false, at: new Date().toISOString() }).catch(() => {})));
   }
@@ -993,11 +1000,12 @@ async function runPackSyncLocked() {
   logger.info('pack sync', r);
   return r;
 }
+// 1시간마다는 최근 35일 주문만 · 하루 첫 번째(9:15)는 90일 전부
 export const syncPackStatusJob = onSchedule({ schedule: '15 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
-  await runPackSync().catch((e) => logger.warn('pack sync', e.message));
+  await runPackSync({ days: kstNow().h === 9 ? 90 : 35 }).catch((e) => logger.warn('pack sync', e.message));
 });
 export const syncPackStatusSat = onSchedule({ schedule: '15 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
-  await runPackSync().catch((e) => logger.warn('pack sync', e.message));
+  await runPackSync({ days: kstNow().h === 9 ? 90 : 35 }).catch((e) => logger.warn('pack sync', e.message));
 });
 export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 540 }, async (req) => {
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');

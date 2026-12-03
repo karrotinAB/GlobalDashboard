@@ -51,12 +51,12 @@ export function statusOf(rows, o, today = todayIso()) {
 }
 
 /** 진행중 ERP 등록 주문들의 패킹 상태를 API 로 확인해서 바뀐 칸만 저장 */
-export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 480000, onProgress } = {}) {
+export async function syncPackStatus(db, colOf, { teams = ['1', '2', '3'], fetchImpl = fetch, wait = sleep, budgetMs = 480000, onProgress, days = DAYS } = {}) {
   const t0 = Date.now();
   const sec = (await db.doc('secrets/sku').get()).data() ?? {};
   const cfg = await exCfg(db, sec);
   const last = { at: 0 };
-  const since = new Date(Date.now() - DAYS * 86400000).toISOString().slice(0, 10);
+  const since = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
   // matched: API 에 그 주문 줄이 있었음 · noRow: 불렀는데 그 주문 줄이 없음 (아직 관리부 데이터 없음) · changes: 바뀐 주문 이름 (최근 것)
   const result = { called: 0, checked: 0, updated: 0, matched: 0, noRow: 0, changes: [], errors: [], stopped: '' };
   // 매장 + 주문일자 → 주문들 (여러 조에 걸쳐도 한 번만 부름)
