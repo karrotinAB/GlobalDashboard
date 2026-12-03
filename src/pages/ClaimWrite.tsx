@@ -386,14 +386,14 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
                         <input value={r.name ?? ''} placeholder="제품명" onPaste={pasteDown(s.key, i, 'name')} onChange={(e) => setRow(s.key, i, { name: e.target.value })} />
                       </td>
                       <td className="r">
-                        <input className="num" inputMode="numeric" value={r.qty ?? ''} placeholder="수량" title="엑셀에서 수량 칸을 세로로 복사해 붙여 넣으면 아래로 차례로 채워요" onPaste={pasteDown(s.key, i, 'qty')} onChange={(e) => setRow(s.key, i, { qty: num(e.target.value) || undefined })} />
+                        <NumInput className="num" inputMode="numeric" value={r.qty} placeholder="수량" title="엑셀에서 수량 칸을 세로로 복사해 붙여 넣으면 아래로 차례로 채워요" onPaste={pasteDown(s.key, i, 'qty')} onValue={(v) => setRow(s.key, i, { qty: v || undefined })} />
                       </td>
                       <td className="r">
-                        <input className={`num ${r.unit === undefined ? 'need' : ''}`} inputMode="decimal" value={r.unit ?? ''} placeholder="단가" onPaste={pasteDown(s.key, i, 'unit')} onChange={(e) => setRow(s.key, i, { unit: e.target.value === '' ? undefined : num(e.target.value) })} />
+                        <NumInput className={`num ${r.unit === undefined ? 'need' : ''}`} inputMode="decimal" value={r.unit} placeholder="단가" onPaste={pasteDown(s.key, i, 'unit')} onValue={(v) => setRow(s.key, i, { unit: v })} />
                       </td>
                       <td className="r nowrap">{amt(r) ? amt(r).toLocaleString('en-US', { maximumFractionDigits: 2 }) : ''}</td>
                       <td className="r">
-                        <input className="num" inputMode="decimal" value={r.tax ?? ''} onPaste={pasteDown(s.key, i, 'tax')} onChange={(e) => setRow(s.key, i, { tax: e.target.value === '' ? undefined : num(e.target.value) })} />
+                        <NumInput className="num" inputMode="decimal" value={r.tax} onPaste={pasteDown(s.key, i, 'tax')} onValue={(v) => setRow(s.key, i, { tax: v })} />
                       </td>
                       <td className="nowrap">{dot(shipDate)}</td>
                       <td>
@@ -632,5 +632,27 @@ function BundleRows({ orders, picked, onSet }: { orders: Order[]; picked: string
       })}
       <h4 className="cn-pick-h">💼 주문</h4>
     </>
+  );
+}
+
+/** 숫자 칸: 쓰는 동안은 쓴 글자 그대로 (0. · 0.7 처럼 소수점이 안 사라지게) · 숫자로는 바로 반영 */
+function NumInput({ value, onValue, ...rest }: { value?: number; onValue: (v: number | undefined) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [text, setText] = useState(value === undefined ? '' : String(value));
+  // 밖에서 값이 바뀌면 (붙여넣기 · 자동 단가) 따라감 — 쓰는 중인 글자와 같은 숫자면 그대로
+  useEffect(() => {
+    const cur = text.trim() === '' ? undefined : num(text);
+    if (cur !== value) setText(value === undefined ? '' : String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      {...rest}
+      value={text}
+      onChange={(e) => {
+        const t = e.target.value.replace(/[^\d.,-]/g, '');
+        setText(t);
+        onValue(t.trim() === '' ? undefined : num(t));
+      }}
+    />
   );
 }
