@@ -79,7 +79,8 @@ async function runTeam(key, team, companyId) {
       if (Object.keys(changed).length) {
         await d.ref.update({ ...changed, ...stamp });
         updated++;
-      } else if (next) {
+      } else if (next && (!o.apiSyncedAt || Date.parse(stamp.apiSyncedAt) - Date.parse(o.apiSyncedAt) > 6 * 3600000)) {
+        // 바뀐 게 없으면 '확인한 시각'만 6시간에 한 번 (예전엔 30분마다 모든 주문에 써서, 열어 둔 화면마다 주문 수만큼 읽기가 생겼음)
         await d.ref.update(stamp);
       }
     } catch (e) {
@@ -975,10 +976,10 @@ async function runPackSync() {
   }
 }
 async function runPackSyncLocked() {
-  // 진행 상황: 각 조 config/packSyncLive 에 (사이트가 실시간으로 보여 줌) — 너무 자주 안 쓰게 3초에 한 번
+  // 진행 상황: 각 조 config/packSyncLive 에 (사이트가 실시간으로 보여 줌) — 너무 자주 안 쓰게 20초에 한 번
   let lastWrite = 0;
   const onProgress = async (p) => {
-    if (Date.now() - lastWrite < 3000 && p.done > 0) return;
+    if (Date.now() - lastWrite < 20000 && p.done > 0) return; // 20초에 한 번 (쓸 때마다 열어 둔 화면 × 3조 만큼 읽기)
     lastWrite = Date.now();
     await Promise.all(TEAMS.map((t) => db.doc(`${colOf(t, 'config')}/packSyncLive`).set({ id: 'packSyncLive', ...p, at: new Date().toISOString() }).catch(() => {})));
   };
