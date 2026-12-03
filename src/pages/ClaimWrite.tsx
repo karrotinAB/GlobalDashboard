@@ -4,7 +4,7 @@ import type React from 'react';
 //   구간 3개 (1) Shortage · (2) Defective · (3) Excess — 코드를 여러 개 붙여 넣으면 단가를 찾아 줄로 · 수량은 직접
 //   아래 합계: Shortage Total · Surplus 30% (= Excess × 0.7) · Total (= Shortage + Defective − Surplus 30%) · 주문 합계 대비 %
 //   저장하면 클레임 한 줄로 (연결하기 탭에도 보임 · 클레임 금액 = Total) · 📥 엑셀 (보내 준 Credit Note 모양)
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
@@ -225,6 +225,28 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     if (changed) setCN({ sections: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceOf]);
+  // 제품명이 빈 줄: 한글 제품명을 찾아 채움 (저장해 둔 것 → 번역 목록 → 회사 API getproductinfo 하나씩 · 서버 skuNameLookup)
+  const askedNames = useRef(new Set<string>());
+  const [nameNote, setNameNote] = useState('');
+  const noName = [...new Set((Object.keys(cn.sections) as SecKey[]).flatMap((k) => cn.sections[k].filter((r) => !r.name && /^\d{4,10}$/.test(r.code)).map((r) => r.code)))].filter((x) => !askedNames.current.has(x));
+  useEffect(() => {
+    if (!noName.length || DATA_MODE === 'local') return;
+    noName.forEach((x) => askedNames.current.add(x));
+    setNameNote(`제품명 ${noName.length}개 찾는 중…${noName.length > 5 ? ' (회사 API 는 2초에 하나씩이라 조금 걸려요)' : ''}`);
+    httpsCallable(functions, 'skuNameLookup', { timeout: 160000 })({ codes: noName })
+      .then((res) => {
+        const r = res.data as { names: Record<string, string>; left: number; stopped?: string };
+        setC((prev) => {
+          const pcn = prev.creditNote!;
+          const next = { ...pcn.sections };
+          for (const k of Object.keys(next) as SecKey[]) next[k] = next[k].map((row) => (!row.name && r.names[row.code] ? { ...row, name: r.names[row.code] } : row));
+          return { ...prev, creditNote: { ...pcn, sections: next } };
+        });
+        setNameNote(r.left ? `제품명 ${r.left}개는 못 찾았어요${r.stopped ? ` (${r.stopped})` : ''} — 직접 써 주세요` : '');
+      })
+      .catch((e: Error) => setNameNote(/not.?found/i.test(e.message) || /^internal$/i.test(e.message.trim()) ? '제품명 찾기: 서버에 아직 안 올라갔어요 — deploy.bat 을 돌린 뒤 다시 열어 주세요' : `제품명 찾기 오류: ${e.message}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noName.join(',')]);
   const orderTotal = r2(picked.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0));
   // Date of shipment: 출고 관리의 ON BOARD 날짜 (묶음이면 묶음 것 · 안 적었으면 ON BOARD 가 따라가는 ETD) — 관리부 출고일 아님
   const shipDefault = picked
@@ -395,6 +417,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
               불러오기
             </button>
           </div>
+          {nameNote && s.key === SECS.find((x) => cn.sections[x.key].length)?.key && <p className="muted small">🔎 {nameNote}</p>}
           {miss[s.key].length > 0 && <p className="warn small">주문 상세에 없는 코드 {miss[s.key].length}개: {miss[s.key].join(', ')} — 단가를 직접 넣어 주세요</p>}
           {cn.sections[s.key].length > 0 && (
             <div className="table-scroll">

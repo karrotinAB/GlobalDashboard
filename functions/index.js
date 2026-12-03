@@ -1053,3 +1053,15 @@ export const orderDetail = onCall({ region: REGION, timeoutSeconds: 120 }, async
     throw new HttpsError('internal', e.message);
   }
 });
+
+// 제품 한글명 (클레임 › Credit Note 제품명 채우기): 저장해 둔 것 → 번역 목록 → getproductinfo.asp 하나씩
+import { skuNames } from './skuNames.js';
+export const skuNameLookup = onCall({ region: REGION, timeoutSeconds: 150 }, async (req) => {
+  const role = await roleOf(req);
+  if (!['admin', 'member', 'trade', 'lead', 'director'].includes(role)) throw new HttpsError('permission-denied', '대시보드 사용자만 할 수 있어요');
+  try {
+    return await skuNames(db, Array.isArray(req.data?.codes) ? req.data.codes : []);
+  } catch (e) {
+    throw new HttpsError('internal', e.message);
+  }
+});

@@ -185,7 +185,7 @@ async function readList(db) {
 }
 // 문서 하나 = 제품코드를 256 칸에 고르게 나눈 묶음 h000 ~ h255 (Firestore 문서는 1MB 까지 · 앞 2자리 묶음은 한쪽에 몰려 넘쳤음)
 //   한 칸 ≈ 목록 전체 / 256 → 수백만 개까지 1MB 아래
-const shardOf = (c) => {
+export const shardOf = (c) => {
   let h = 0;
   for (const ch of String(c)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return `h${String(h % 256).padStart(3, '0')}`;
