@@ -11,6 +11,7 @@ import { DATA_MODE, useStore } from '../data/store';
 import { Modal } from '../components/ui';
 import { uid } from '../lib/date';
 import type { Claim, Company, Order } from '../types';
+import { skuNames } from '../lib/skuNames';
 import { CN_PINK, CN_WIDTHS, cnSheet, downloadCN, type CNCell, type CNSheetIn } from '../lib/creditNoteSheet';
 
 export interface CNRow {
@@ -225,7 +226,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     if (changed) setCN({ sections: next });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [priceOf]);
-  // 제품명이 빈 줄: 한글 제품명을 찾아 채움 (저장해 둔 것 → 번역 목록 → 회사 API getproductinfo 하나씩 · 서버 skuNameLookup)
+  // 제품명이 빈 줄: 한글 제품명을 찾아 채움 (📚 제품명 중앙 저장소 lib/skuNames → 없으면 서버가 번역 목록 · 회사 API 에서 찾아 저장소에)
   const askedNames = useRef(new Set<string>());
   const [nameNote, setNameNote] = useState('');
   const noName = [...new Set((Object.keys(cn.sections) as SecKey[]).flatMap((k) => cn.sections[k].filter((r) => !r.name && /^\d{4,10}$/.test(r.code)).map((r) => r.code)))].filter((x) => !askedNames.current.has(x));
@@ -233,18 +234,15 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     if (!noName.length || DATA_MODE === 'local') return;
     noName.forEach((x) => askedNames.current.add(x));
     setNameNote(`제품명 ${noName.length}개 찾는 중…${noName.length > 5 ? ' (회사 API 는 2초에 하나씩이라 조금 걸려요)' : ''}`);
-    httpsCallable(functions, 'skuNameLookup', { timeout: 160000 })({ codes: noName })
-      .then((res) => {
-        const r = res.data as { names: Record<string, string>; left: number; stopped?: string };
-        setC((prev) => {
-          const pcn = prev.creditNote!;
-          const next = { ...pcn.sections };
-          for (const k of Object.keys(next) as SecKey[]) next[k] = next[k].map((row) => (!row.name && r.names[row.code] ? { ...row, name: r.names[row.code] } : row));
-          return { ...prev, creditNote: { ...pcn, sections: next } };
-        });
-        setNameNote(r.left ? `제품명 ${r.left}개는 못 찾았어요${r.stopped ? ` (${r.stopped})` : ''} — 직접 써 주세요` : '');
-      })
-      .catch((e: Error) => setNameNote(/not.?found/i.test(e.message) || /^internal$/i.test(e.message.trim()) ? '제품명 찾기: 서버에 아직 안 올라갔어요 — deploy.bat 을 돌린 뒤 다시 열어 주세요' : `제품명 찾기 오류: ${e.message}`));
+    void skuNames(noName).then((r) => {
+      setC((prev) => {
+        const pcn = prev.creditNote!;
+        const next = { ...pcn.sections };
+        for (const k of Object.keys(next) as SecKey[]) next[k] = next[k].map((row) => (!row.name && r.names[row.code]?.kor ? { ...row, name: r.names[row.code].kor } : row));
+        return { ...prev, creditNote: { ...pcn, sections: next } };
+      });
+      setNameNote(r.left.length ? `제품명 ${r.left.length}개는 못 찾았어요${r.note ? ` (${r.note})` : ''} — 직접 써 주세요` : '');
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noName.join(',')]);
   const orderTotal = r2(picked.reduce((a, o) => a + ((cur === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0));

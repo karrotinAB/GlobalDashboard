@@ -258,6 +258,10 @@ service cloud.firestore {
     match /skuInfo/{id} {
       allow read: if isAny();
     }
+    // 📚 제품명 중앙 저장소 (제품코드 → 한글명 · 영문명): 서버 함수만 씀 · 누구나 읽음
+    match /skuNames/{id} {
+      allow read: if isAny();
+    }
     match /skuMeta/{id} {
       allow read: if isAny();
     }

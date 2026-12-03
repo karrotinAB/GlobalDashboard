@@ -10354,3 +10354,9 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .cn-sheet .s-memo { font-size: 12px; }
 .cn-sheet .s-grandLbl { font-weight: 700; text-align: right; }
 .cn-sheet .s-grandVal { font-weight: 700; font-size: 14px; text-align: right; }
+
+.gp-new { font-size: 10px; font-weight: 700; color: #fff; background: #e46a8a; border-radius: 6px; padding: 0 5px; margin-left: 4px; }
+
+/* 교통비 신청서 내역: 긴 글은 줄바꿈 · 칸이 높아짐 */
+.ps-in.ps-wrap { display: block; overflow: hidden; white-space: pre-wrap; word-break: break-all; line-height: 1.35; min-height: 1.35em; }
+.ps-text.ps-wrap { word-break: break-all; }

@@ -1,6 +1,6 @@
 // 전도금: [전도금 기록하기] (모든 사용자) · [관리] (전도금 담당자 · 관리자)
 //   한 달을 1~15일 / 16일~말일 두 번으로 나눠서, 그 기간에 쓴 전도금 내역과 교통비를 기록
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { useAccess } from '../components/AuthGate';
 import PettyReceipts from '../components/PettyReceipts';
@@ -1140,7 +1140,7 @@ function PrintSheets({ period, canEdit }: { period: Period; canEdit: boolean }) 
                       <td className="c">{e.to}</td>
                       <td className="r">{(e.amount ?? 0).toLocaleString('ko-KR')}</td>
                       <td className="c">
-                        <input
+                        <WrapText
                           className="ps-in c"
                           readOnly={!canEdit}
                           key={`${e.id}:${e.content ?? ''}:${e.memo ?? ''}`}
@@ -1233,5 +1233,45 @@ function PrintSheets({ period, canEdit }: { period: Period; canEdit: boolean }) 
       )}
       {all === null && <p className="muted small">불러오는 중…</p>}
     </>
+  );
+}
+
+/** 긴 글은 아래로 줄바꿈되며 칸이 높아지는 글 칸 (프린트에도) · Enter 는 줄바꿈 대신 저장 */
+function WrapText(props: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'rows'>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = '0px';
+    el.style.height = `${el.scrollHeight}px`;
+  };
+  useLayoutEffect(fit);
+  useEffect(() => {
+    // 프린트할 때 칸 폭이 달라져서 다시 맞춤
+    window.addEventListener('beforeprint', fit);
+    window.addEventListener('resize', fit);
+    return () => {
+      window.removeEventListener('beforeprint', fit);
+      window.removeEventListener('resize', fit);
+    };
+  }, []);
+  return (
+    <textarea
+      {...props}
+      ref={ref}
+      rows={1}
+      className={`${props.className ?? ''} ps-wrap`}
+      onInput={(x) => {
+        fit();
+        props.onInput?.(x);
+      }}
+      onKeyDown={(x) => {
+        if (x.key === 'Enter') {
+          x.preventDefault();
+          x.currentTarget.blur();
+        }
+        props.onKeyDown?.(x);
+      }}
+    />
   );
 }

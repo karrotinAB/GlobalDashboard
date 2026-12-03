@@ -76,6 +76,7 @@ export default function GuidePicker() {
                     onChange={(e) => flip(ids, e.target.checked)}
                   />
                   <b>{g.section}</b>
+                  {ids.some((id) => GUIDE_DECK.find((s) => s.id === id)?.fresh) && <span className="gp-new">NEW</span>}
                 </label>
                 <button className="link small" onClick={() => setOpen(open === g.section ? null : g.section)}>
                   {ids.some((id) => stars.has(id)) && <span className="gp-star">★{ids.filter((id) => stars.has(id)).length}</span>} {on}/{ids.length}장 {open === g.section ? '▴' : '▾'}
@@ -91,6 +92,7 @@ export default function GuidePicker() {
                         <label key={id} className="small">
                           <input type="checkbox" checked={pick.has(id)} onChange={(e) => flip([id], e.target.checked)} /> {x.title}
                           {stars.has(id) && <span className="gp-star"> ★</span>}
+                          {GUIDE_DECK[x.i].fresh && <span className="gp-new"> NEW</span>}
                         </label>
                       );
                     })}

@@ -1,4 +1,5 @@
 import ClaimWrite from './ClaimWrite';
+import { useLsTab } from '../lib/lsTab';
 import { useAccess } from '../components/AuthGate';
 import { useMirrorClaims } from '../lib/teamClaims';
 import { rectOf, viewW } from '../lib/zoom';
@@ -67,6 +68,7 @@ export default function Claims() {
       return 'link';
     }
   });
+  useLsTab('gd:claimTab', (v) => setCtab(v === 'write' ? 'write' : 'link')); // 설명 모드가 탭을 바꿀 때
   const [cnOpen, setCnOpen] = useState<string | null>(null); // 연결하기 파일 칸의 📄 Credit Note → 작성하기에서 바로 열기
   const openCN = (id: string) => {
     setCnOpen(id);
