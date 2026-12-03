@@ -8,10 +8,10 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
-import { useAccess } from '../components/AuthGate';
 import { Modal } from '../components/ui';
 import { uid } from '../lib/date';
 import type { Claim, Company, Order } from '../types';
+import { CN_PINK, CN_WIDTHS, cnSheet, downloadCN, type CNCell, type CNSheetIn } from '../lib/creditNoteSheet';
 
 export interface CNRow {
   code: string;
@@ -68,12 +68,44 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
   const { data, save } = useStore();
   const notes = (data.claims as ClaimCN[]).filter((c) => c.creditNote && (!sheet || c.companyId === sheet.id)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   // 연결하기에서 📄 Credit Note 를 눌러 들어왔으면 그것부터 열기
-  const [editing, setEditing] = useState<ClaimCN | null>(() => (openId ? (data.claims as ClaimCN[]).find((c) => c.id === openId && c.creditNote) ?? null : null));
+  const [editing, setEditing] = useState<ClaimCN | null>(null);
+  // 목록에서 누르면 미리보기 (엑셀로 내려받는 그 모양) 먼저 → ✏️ 수정 으로 작성 화면
+  const [viewId, setViewId] = useState<string | null>(() => (openId && (data.claims as ClaimCN[]).some((c) => c.id === openId && c.creditNote) ? openId : null));
   useEffect(() => {
     if (openId) onOpened?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (editing) return <Editor init={editing} companies={companies} orders={data.orders} claims={data.claims as ClaimCN[]} onClose={() => setEditing(null)} onSave={(c) => save('claims', c)} tabs={tabs} />;
+  const viewing = viewId ? (data.claims as ClaimCN[]).find((c) => c.id === viewId && c.creditNote) : undefined;
+  if (viewing) {
+    const cur = companies.find((x) => x.id === viewing.companyId)?.exportCurrency || (viewing.currency !== 'FOREIGN' ? viewing.currency : '') || 'USD';
+    const sin = sheetIn(viewing.creditNote!, cur);
+    return (
+      <div className="page">
+        <div className="page-head">
+          <div>
+            <h1>Credit Note 미리보기</h1>
+            <p className="muted">{viewing.title} — 엑셀로 내려받으면 이 모양 그대로예요.</p>
+          </div>
+          <span className="btn-row">
+            <button onClick={() => setViewId(null)}>← 목록</button>
+            <button onClick={() => void downloadCN(sin, cnFileName(sin))}>📥 엑셀</button>
+            <button
+              className="primary"
+              onClick={() => {
+                setEditing(viewing);
+                setViewId(null);
+              }}
+            >
+              ✏️ 수정
+            </button>
+          </span>
+        </div>
+        {tabs}
+        <CNPreview x={sin} />
+      </div>
+    );
+  }
   const blank = (): ClaimCN => ({
     id: uid(),
     companyId: sheet?.id ?? companies[0]?.id ?? null,
@@ -118,7 +150,7 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
                 const t = calcCN(cn);
                 const co = companies.find((x) => x.id === c.companyId);
                 return (
-                  <tr key={c.id} onClick={() => setEditing(c)}>
+                  <tr key={c.id} onClick={() => setViewId(c.id)}>
                     <td>{dot(c.createdAt)}</td>
                     <td>
                       <b>{cn.buyer || co?.name}</b> <span className="muted small">{c.title}</span>
@@ -143,7 +175,6 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
 type Detail = { expNo: string; rows: Record<string, unknown>[]; at?: string; fields?: string[]; sample?: string; err?: string; loading?: boolean };
 
 function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { init: ClaimCN; companies: Company[]; orders: Order[]; claims: ClaimCN[]; onClose: () => void; onSave: (c: ClaimCN) => void; tabs: ReactNode }) {
-  const access = useAccess();
   const [c, setC] = useState<ClaimCN>(init);
   const cn = c.creditNote!;
   const setCN = (p: Partial<CreditNote>) => setC((x) => ({ ...x, creditNote: { ...x.creditNote!, ...p } }));
@@ -266,7 +297,10 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
     setC(next);
     alert('저장했어요 — 연결하기 탭에도 클레임으로 보여요 ✓');
   };
-  const download = () => void exportCN({ ...cn, shipDate, buyer: cn.buyer || co?.name }, cur, orderTotal, access.accountName || '');
+  const download = () => {
+    const sin = sheetIn({ ...cn, shipDate, buyer: cn.buyer || co?.name }, cur);
+    void downloadCN(sin, cnFileName(sin));
+  };
   return (
     <div className="page">
       <div className="page-head">
@@ -517,73 +551,61 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
   );
 }
 
-/** 📥 엑셀: 보내 준 Credit Note 와 같은 자리 (A1 회사 머리글 · A10 CREDIT NOTE · 1) 2) 3) 표 · 아래 합계) */
-async function exportCN(cn: CreditNote, cur: string, orderTotal: number, by: string) {
-  const XLSX = await import('xlsx');
-  const t = calcCN(cn);
-  const A: (string | number | null)[][] = [];
-  const put = (r: number, c: number, v: string | number | null) => {
-    while (A.length <= r) A.push([]);
-    A[r][c] = v;
+/** 시트 모양에 넣을 값 (엑셀 · 미리보기 같이) */
+function sheetIn(cn: CreditNote, cur: string): CNSheetIn {
+  return {
+    cur,
+    receiptDate: cn.receiptDate,
+    shipDate: cn.shipDate,
+    buyer: cn.buyer,
+    note: cn.note,
+    sections: SECS.map((x) => ({ title: x.title, rows: cn.sections[x.key] })),
+    surplusRate: cn.surplusMode === 'dispose' ? 0 : SURPLUS,
   };
-  ['ARTBOX CO., LTD', '1490-24, SEOCHO-DONG, SEOCHO-GU', 'SEOUL, KOREA', 'Tel: 82-2-520-0288', 'Fax: 82-2-3471-4866', 'E-Mail: export@artbox.co.kr'].forEach((x, i) => put(i, 0, x));
-  put(9, 0, 'CREDIT NOTE');
-  put(11, 0, `Date of claim receipt: ${dot(cn.receiptDate)}`);
-  put(12, 0, `Date of shipment: ${dot(cn.shipDate)}`);
-  put(13, 0, `BUYER: ${cn.buyer ?? ''}`);
-  put(14, 0, `Total credit amount: ${fmt(cur, t.total)}`);
-  put(15, 0, cn.note ?? '');
-  let r = 18;
-  for (const s of SECS) {
-    put(r, 1, s.title);
-    r += 2;
-    ['CODE', 'DESCRIPTION', 'CLAIMQTY', `UNIT PRICE (${cur})`, 'AMOUNT', 'TAX&FEE', 'RELEASE DATE', 'REASON'].forEach((h, i) => put(r, 1 + i, h));
-    r++;
-    for (const row of cn.sections[s.key]) {
-      put(r, 1, row.code);
-      put(r, 2, row.name ?? '');
-      put(r, 3, row.qty ?? null);
-      put(r, 4, row.unit ?? null);
-      put(r, 5, amt(row));
-      put(r, 6, row.tax ?? null);
-      put(r, 7, dot(cn.shipDate));
-      put(r, 8, row.reason ?? '');
-      r++;
-    }
-    const rows = cn.sections[s.key];
-    put(r, 5, r2(rows.reduce((a, x) => a + amt(x), 0)));
-    put(r, 6, r2(rows.reduce((a, x) => a + (x.tax ?? 0), 0)));
-    put(r, 7, 'TOTAL: ');
-    put(r, 8, secSum(rows));
-    r += 3;
-  }
-  put(r, 5, ' Shortage Total: ');
-  put(r, 6, fmt(cur, t.shortage));
-  r++;
-  if (t.defective) {
-    put(r, 5, ' Defective Total: ');
-    put(r, 6, fmt(cur, t.defective));
-    r++;
-  }
-  put(r, 5, cn.surplusMode === 'dispose' ? 'Surplus (disposed):' : 'Surplus 30%:');
-  put(r, 6, fmt(cur, t.surplus));
-  r++;
-  put(r, 5, 'Total: ');
-  put(r, 6, fmt(cur, t.total));
-  r += 2;
-  put(r, 5, orderTotal ? `${((t.total / orderTotal) * 100).toFixed(2)}%` : '');
-  put(r, 6, 'of the order total ');
-  put(r, 7, orderTotal ? fmt(cur, orderTotal) : '');
-  r += 4;
-  put(r, 0, 'Thanks,');
-  put(r + 1, 0, 'Best Regards,');
-  put(r + 4, 0, by);
-  const ws = XLSX.utils.aoa_to_sheet(A.map((row) => Array.from({ length: Math.max(row.length, 9) }, (_, i) => row[i] ?? null)));
-  ws['!cols'] = [{ wch: 4 }, { wch: 12 }, { wch: 30 }, { wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 16 }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-  const name = `CREDIT_NOTE_${(cn.buyer ?? '').replace(/[^\w가-힣]+/g, '')}.${(cn.shipDate ?? '').replace(/-/g, '').slice(2)}.xlsx`;
-  XLSX.writeFile(wb, name);
+}
+const cnFileName = (x: CNSheetIn) => `CREDIT_NOTE_${(x.buyer ?? '').replace(/[^\w가-힣]+/g, '')}${x.shipDate ? `.${x.shipDate.replace(/-/g, '').slice(2, 8)}` : ''}.xlsx`;
+
+/** 미리보기: 엑셀 시트를 화면에 그대로 (칸 폭 · 분홍 머리 · 테두리 · 숫자 형식) */
+function CNPreview({ x }: { x: CNSheetIn }) {
+  const { cells } = cnSheet(x);
+  const last = Math.max(...cells.map((k) => k.r)) + 1;
+  const at = new Map(cells.map((k) => [`${k.r}:${k.c}`, k]));
+  const d = x.cur === 'KRW' ? 0 : 2;
+  const n = (v: number) => Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const show = (k: CNCell) => {
+    if (typeof k.v !== 'number') return k.v ?? '';
+    if (k.st === 'money') return x.cur === 'USD' ? `$${n(k.v)}` : `${x.cur} ${n(k.v)}`;
+    if (k.st === 'sum' || k.st === 'totVal' || k.st === 'grandVal') return k.v === 0 ? `${x.cur}  -` : `${k.v < 0 ? '-' : ''}${x.cur} ${n(k.v)}`;
+    if (k.st === 'taxv') return k.v.toFixed(2);
+    return String(k.v);
+  };
+  return (
+    <section className="card cn-sheet-wrap">
+      <div className="cn-sheet" style={{ ['--pink' as string]: `#${CN_PINK.slice(2)}` } as CSSProperties}>
+        <table style={{ width: `${CN_WIDTHS.reduce((t, w) => t + Math.round(w * 7.4), 0)}px` }}>
+          <colgroup>
+            {CN_WIDTHS.map((w, i) => (
+              <col key={i} style={{ width: `${Math.round(w * 7.4)}px` }} />
+            ))}
+          </colgroup>
+          <tbody>
+            {Array.from({ length: last }, (_, i) => i + 1).map((r) => (
+              <tr key={r} className={r === 9 ? 'tall' : ''}>
+                {CN_WIDTHS.map((_, ci) => {
+                  const k = at.get(`${r}:${ci + 1}`);
+                  return (
+                    <td key={ci} className={k ? `s-${k.st}` : ''}>
+                      {k ? show(k) : ''}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 /** 주문 연결 창의 묶음 줄: 누르면 묶음 안 주문을 한 번에 (다시 누르면 한 번에 빼기) */
@@ -656,3 +678,4 @@ function NumInput({ value, onValue, ...rest }: { value?: number; onValue: (v: nu
     />
   );
 }
+

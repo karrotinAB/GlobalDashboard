@@ -10335,3 +10335,22 @@ button.big { font-size: 15px; padding: 10px 22px; }
 .cn-chip .link { font-weight: 700; color: #2f5f9e; }
 .cn-attach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .cn-attach select { font: inherit; max-width: 100%; }
+
+/* Credit Note 미리보기 — 엑셀 시트 모양 */
+.cn-sheet-wrap { overflow-x: auto; }
+.cn-sheet { background: #fff; color: #000; padding: 18px 14px; width: max-content; margin: 0 auto; box-shadow: 0 1px 6px rgba(0,0,0,.12); font-family: 'Malgun Gothic', '맑은 고딕', sans-serif; }
+.cn-sheet table { border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.cn-sheet td { height: 20px; padding: 0 3px; white-space: nowrap; overflow: visible; vertical-align: middle; }
+.cn-sheet tr.tall td { height: 40px; }
+.cn-sheet .s-title { font-size: 26px; font-weight: 700; }
+.cn-sheet .s-info, .cn-sheet .s-sec { font-weight: 700; }
+.cn-sheet .s-th { font-weight: 700; text-align: center; background: var(--pink); border: 1px solid #000; }
+.cn-sheet .s-code { font-size: 14px; text-align: center; border: 1px solid #000; }
+.cn-sheet .s-td, .cn-sheet .s-money, .cn-sheet .s-taxv { font-size: 12px; text-align: center; border: 1px solid #000; white-space: normal; }
+.cn-sheet .s-sumBlank { background: var(--pink); border: 1px solid #000; }
+.cn-sheet .s-sum { font-size: 12px; text-align: center; background: var(--pink); border: 1px solid #000; }
+.cn-sheet .s-totLbl { font-weight: 700; text-align: right; background: var(--pink); border: 1px solid #000; border-right: 0; }
+.cn-sheet .s-totVal { font-weight: 700; text-align: right; background: var(--pink); border: 1px solid #000; border-left: 0; }
+.cn-sheet .s-memo { font-size: 12px; }
+.cn-sheet .s-grandLbl { font-weight: 700; text-align: right; }
+.cn-sheet .s-grandVal { font-weight: 700; font-size: 14px; text-align: right; }
