@@ -15,6 +15,7 @@ export interface PettyFile {
   name: string;
   url: string;
   path?: string;
+  preview?: string; // PDF 영수증: 앞 몇 쪽을 그림으로 바꾼 것 (화면 · 프린트에 내용이 보이게)
 }
 export interface PettyEntry {
   id: string;
@@ -203,7 +204,7 @@ export async function uploadReceipt(email: string, file: File): Promise<PettyFil
       fr.onerror = () => rej(fr.error);
       fr.readAsDataURL(file);
     });
-    return { name: file.name, url };
+    return { name: file.name, url, ...(await pdfPreview(file, null)) };
   }
   const name = file.name || `영수증-${Date.now()}.png`;
   // 올리는 사람 폴더에 (담당자가 팀장님·이사님 대신 올려도)
@@ -211,7 +212,30 @@ export async function uploadReceipt(email: string, file: File): Promise<PettyFil
   const path = `petty/${owner}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
   await uploadBytes(r, file);
-  return { name, url: await getDownloadURL(r), path };
+  return { name, url: await getDownloadURL(r), path, ...(await pdfPreview(file, `${path}-preview.jpg`)) };
+}
+/** PDF 면 내용을 그림으로 바꿔 같이 올림 (실패해도 영수증 올리기는 그대로) */
+async function pdfPreview(file: File, path: string | null): Promise<{ preview?: string }> {
+  if (!(file.type === 'application/pdf' || /\.pdf$/i.test(file.name))) return {};
+  try {
+    const { pdfToImage } = await import('./pdfPreview');
+    const blob = await pdfToImage(await file.arrayBuffer(), path ? {} : { width: 800, quality: 0.7 });
+    if (!path)
+      return {
+        preview: await new Promise<string>((res, rej) => {
+          const fr = new FileReader();
+          fr.onload = () => res(String(fr.result));
+          fr.onerror = () => rej(fr.error);
+          fr.readAsDataURL(blob);
+        }),
+      };
+    const r = storageRef(storage, path);
+    await uploadBytes(r, blob, { contentType: 'image/jpeg' });
+    return { preview: await getDownloadURL(r) };
+  } catch (e) {
+    console.warn('PDF 미리보기 실패', e);
+    return {};
+  }
 }
 
 export const won = (n?: number) => (n === undefined || Number.isNaN(n) ? '' : `₩${Math.round(n).toLocaleString('ko-KR')}`);

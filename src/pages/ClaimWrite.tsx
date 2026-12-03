@@ -229,6 +229,21 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
   // 제품명이 빈 줄: 한글 제품명을 찾아 채움 (📚 제품명 중앙 저장소 lib/skuNames → 없으면 서버가 번역 목록 · 회사 API 에서 찾아 저장소에)
   const askedNames = useRef(new Set<string>());
   const [nameNote, setNameNote] = useState('');
+  // 🔎 제품명 다시 불러오기: 이미 적힌 이름도 저장소(sku_nickname_kor)의 이름으로 바꿈 (못 찾은 건 그대로)
+  const refillNames = () => {
+    const codes = [...new Set((Object.keys(cn.sections) as SecKey[]).flatMap((k) => cn.sections[k].map((r) => r.code)))];
+    if (!codes.length || !confirm(`제품명 ${codes.length}개를 다시 불러올까요? (직접 고친 이름도 바뀌어요 · 다 되면 💾 저장)`)) return;
+    setNameNote(`제품명 ${codes.length}개 다시 불러오는 중…`);
+    void skuNames(codes).then((r) => {
+      setC((prev) => {
+        const pcn = prev.creditNote!;
+        const next = { ...pcn.sections };
+        for (const k of Object.keys(next) as SecKey[]) next[k] = next[k].map((row) => (r.names[row.code]?.kor ? { ...row, name: r.names[row.code].kor } : row));
+        return { ...prev, creditNote: { ...pcn, sections: next } };
+      });
+      setNameNote(r.left.length ? `제품명 ${r.left.length}개는 못 찾았어요${r.note ? ` (${r.note})` : ''}` : '제품명을 다시 불러왔어요 — 💾 저장을 눌러 주세요');
+    });
+  };
   const noName = [...new Set((Object.keys(cn.sections) as SecKey[]).flatMap((k) => cn.sections[k].filter((r) => !r.name && /^\d{4,10}$/.test(r.code)).map((r) => r.code)))].filter((x) => !askedNames.current.has(x));
   useEffect(() => {
     if (!noName.length || DATA_MODE === 'local') return;
@@ -329,6 +344,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
         </div>
         <span className="btn-row">
           <button onClick={onClose}>← 목록</button>
+          <button onClick={refillNames} title="모든 줄의 제품명을 한글명(sku_nickname_kor)으로 다시 채우기">🔎 제품명 다시 불러오기</button>
           <button onClick={download}>📥 엑셀</button>
           <button className="primary" onClick={doSave}>
             💾 저장

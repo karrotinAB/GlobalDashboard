@@ -1,4 +1,4 @@
-// 📚 제품명 중앙 저장소: 제품코드 → 한글명 (+ 영문명)
+// 📚 제품명 중앙 저장소: 제품코드 → 한글명 (sku_nickname_kor) (+ 영문명)
 //   Firestore skuNames/{제품코드 앞 5자리} = { data: '{"코드":["한글명","영문명"]}', at } — 서버(skuNameLookup)만 씀 · 누구나 읽음
 //   어느 페이지에서든: const names = await skuNames(['12345678', …])  → { '12345678': { kor, eng } }
 //     저장소에 없는 코드는 서버가 찾아서 (번역 목록 → 회사 API getproductinfo) 저장소에 넣고 돌려줌
@@ -22,6 +22,7 @@ function chunk(p: string, fresh = false): Promise<Chunk> {
       p,
       getDoc(doc(db, 'skuNames', p))
         .then((d) => {
+          if (d.get('v') !== 2) return {}; // 예전 (sku_name_kor) 것은 안 씀 → 서버가 다시 찾음
           try {
             return JSON.parse((d.get('data') as string) ?? '{}') as Chunk;
           } catch {

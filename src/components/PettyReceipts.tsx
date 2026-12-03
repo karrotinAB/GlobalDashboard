@@ -2,7 +2,7 @@
 //   가운데 = 지금 고친 장 (영수증을 끌어서 옮기고, 오른쪽 아래 모서리로 크기 바꾸고, 위 글자도 끌어서 옮김)
 //   오른쪽 = 모든 장 미리보기 (항목별로 묶음, 누르면 그 장을 고침)
 //   종이영수증은 그 자리(1/4)를 비워 두고 글자만 찍음 → 인쇄 후 종이를 붙이면 돼요
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { zoomOf } from '../lib/zoom';
 import { fmtCur } from '../lib/sales';
 import { itemOf, savePettyPeriod, type PettyEntry, type PettyPeriod, type RcptPos, type SheetRow } from '../lib/petty';
@@ -19,6 +19,36 @@ const DEF_FS = 9;
 type Box = { e: PettyEntry; item: string; label: string; page: string; x: number; y: number; w: number; h: number; fs: number; lx: number; ly: number; bold?: boolean; hl?: boolean; hlc?: string; text?: string; moved: boolean };
 
 const isImg = (e: PettyEntry) => !!e.receipt && (/\.(png|jpe?g|gif|webp|heic|bmp)$/i.test(e.receipt.name) || e.receipt.url.startsWith('data:image'));
+const isPdfName = (name?: string, url?: string) => /\.pdf$/i.test(name ?? '') || (url ?? '').startsWith('data:application/pdf');
+const DrawnCtx = createContext<Record<string, string>>({});
+/** 보여 줄 그림: 사진은 그대로 · PDF 는 올릴 때 만든 그림 (예전 PDF 는 화면에서 바로 그려 봄) */
+const shownOf = (e: PettyEntry, drawn: Record<string, string>) => (!e.receipt ? undefined : isImg(e) ? e.receipt.url : e.receipt.preview || drawn[e.id]);
+/** 예전에 올린 PDF (그림이 없는 것): pdf.js 로 앞 몇 쪽을 그려서 보여 줌 · 저장소가 막으면 파일 이름만 */
+function usePdfDrawn(entries: PettyEntry[]) {
+  const [drawn, setDrawn] = useState<Record<string, string>>({});
+  const todo = entries.filter((e) => e.receipt && !isImg(e) && !e.receipt.preview && isPdfName(e.receipt.name, e.receipt.url));
+  const sig = todo.map((e) => e.id).join(',');
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const { pdfToImage } = await import('../lib/pdfPreview');
+      for (const e of todo) {
+        if (drawn[e.id]) continue;
+        try {
+          const b = await pdfToImage(e.receipt!.url);
+          if (alive) setDrawn((d) => ({ ...d, [e.id]: URL.createObjectURL(b) }));
+        } catch {
+          /* 저장소가 바로 읽기를 막으면 파일 이름만 */
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+  return drawn;
+}
 
 export function labelOf(e: PettyEntry) {
   const what = e.kind === 'transport' ? e.content || `${e.from ?? ''}→${e.to ?? ''} ${e.mode === '기타' ? e.modeOther || '기타' : e.mode ?? ''} 교통비` : e.content || e.purpose || '';
@@ -31,16 +61,17 @@ export function labelOf(e: PettyEntry) {
 export const HL_COLORS = ['#fff36b', '#b6f2a9', '#ffc6dd', '#bfe3ff', '#ffd59a'];
 
 /** 영수증 사진의 세로/가로 비율 (불러오면 채워짐 · 사진이 아니면 없음) */
-function useAspects(entries: PettyEntry[]) {
+function useAspects(entries: PettyEntry[], drawn: Record<string, string> = {}) {
   const [asp, setAsp] = useState<Record<string, number>>({});
-  const sig = entries.map((e) => (e.receipt && isImg(e) ? `${e.id}|${e.receipt.url.slice(0, 80)}` : '')).join(',');
+  const sig = entries.map((e) => (shownOf(e, drawn) ? `${e.id}|${shownOf(e, drawn)!.slice(0, 80)}` : '')).join(',');
   useEffect(() => {
     let alive = true;
     for (const e of entries) {
-      if (!e.receipt || !isImg(e) || asp[e.id]) continue;
+      const src = shownOf(e, drawn);
+      if (!src || asp[e.id]) continue;
       const img = new Image();
       img.onload = () => alive && img.naturalWidth > 0 && setAsp((a) => ({ ...a, [e.id]: img.naturalHeight / img.naturalWidth }));
-      img.src = e.receipt.url;
+      img.src = src;
     }
     return () => {
       alive = false;
@@ -125,7 +156,8 @@ export default function PettyReceipts({
   // 끄는 중에는 화면에서만 바꾸고, 손을 떼면 저장
   const [draft, setDraft] = useState<Record<string, RcptPos>>(saved);
   useEffect(() => setDraft(per.rcpt ?? {}), [per.rcpt]);
-  const asp = useAspects(entries);
+  const drawn = usePdfDrawn(entries);
+  const asp = useAspects(entries, drawn);
   const { boxes, pages, noReceipt, paperN } = useLayout(entries, rows, draft, transportItem, asp);
   const [cur, setCur] = useState('');
   const page = pages.includes(cur) ? cur : pages[0] ?? '';
@@ -251,6 +283,7 @@ export default function PettyReceipts({
     );
 
   return (
+    <DrawnCtx.Provider value={drawn}>
     <div className="rc-wrap">
       <div className="rc-main">
         <div className="rc-toolbar">
@@ -350,6 +383,7 @@ export default function PettyReceipts({
         ))}
       </div>
     </div>
+    </DrawnCtx.Provider>
   );
 }
 
@@ -371,6 +405,7 @@ function RcPage({
   onEdit?: (b: Box) => void;
   onEditDone?: (b: Box, text: string) => void;
 }) {
+  const drawn = useContext(DrawnCtx);
   const u = (mm: number) => (scale ? `${mm * scale}px` : `${mm}mm`);
   const pt = (p: number) => (scale ? `${p * 0.3528 * scale}px` : `${p}pt`);
   return (
@@ -415,8 +450,8 @@ function RcPage({
               </div>
             )}
             <div className="rc-img" style={{ top: u(labelHOf(b.label, b.fs)) }}>
-              {b.e.receipt && isImg(b.e) ? (
-                <img src={b.e.receipt.url} alt="" draggable={false} />
+              {b.e.receipt && shownOf(b.e, drawn) ? (
+                <img src={shownOf(b.e, drawn)} alt="" draggable={false} />
               ) : b.e.receipt ? (
                 <span className="rc-file">📄 {b.e.receipt.name}</span>
               ) : (
