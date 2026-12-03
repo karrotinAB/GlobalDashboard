@@ -10,7 +10,7 @@ import { DateCell } from '../components/OrderCells';
 import { Modal } from '../components/ui';
 import { fmtCur, useOrderUsd } from '../lib/sales';
 import { deleteRequestFile, uploadShipFile } from '../lib/trade';
-import { invoiceOf, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
+import { autoInvoiceOf, invoiceOf, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
 import { useAccess } from '../components/AuthGate';
 import { isPersonal } from '../lib/team';
 import TradeShipping from './TradeShipping';
@@ -761,7 +761,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
           companyName={companyById.get(bankGroup.companyId ?? '')?.name ?? ''}
           cur={curOf(bankGroup)}
           amount={Math.round(packing(bankGroup) * 100) / 100}
-          loadedInvoice={[...new Set(bankGroup.orders.map(invoiceOf).filter(Boolean))].join(', ') || undefined}
+          loadedInvoice={[...new Set(bankGroup.orders.map(invoiceOf).filter(Boolean))].join(', ') || autoInvoiceOf(bankGroup.orders, companyById.get(bankGroup.companyId ?? '')) || undefined}
           claims={linkedClaims(bankGroup).map((c) => ({ id: c.id, label: claimLabel(c), amount: c.claimAmount ?? 0, sameCur: claimCur(c) === curOf(bankGroup) }))}
           saved={bankGroup.ship.bankNote}
           readOnly={readOnly}

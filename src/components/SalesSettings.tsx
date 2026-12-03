@@ -115,6 +115,21 @@ function CompanyAreas({ c, seen, forms }: { c: Company; seen: Map<string, string
       <div className="area-co-head">
         <span className="dot" style={{ background: c.color }} />
         <b>{c.name}</b>
+        <label className="co-inv-code" title="인보이스 번호 앞 업체 세자리 (예: GSK) — 주문 관리 인보이스 번호를 이걸로 1차로 만들어요">
+          업체 약자
+          <input
+            key={`ic${c.invoiceCode ?? ''}`}
+            defaultValue={c.invoiceCode ?? ''}
+            placeholder="GSK"
+            maxLength={6}
+            className={c.invoiceCode ? '' : 'need'}
+            onBlur={(e) => {
+              const v = e.target.value.trim().toUpperCase();
+              if (v !== (c.invoiceCode ?? '')) save('companies', { ...c, invoiceCode: v || undefined });
+            }}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
         {/* 밖에서는 보기만: 노랑 = 로열티 · 초록 = 판매데이터 · 통화 (바꾸려면 ⚙) */}
         <span className="co-flags">
           <span className={`flag-box royalty ${c.royalty ? 'on' : ''}`} title={c.royalty ? `로열티 받는 매장${c.royaltyFrom ? ` (${c.royaltyFrom.replace('-', '.')}부터)` : ''}` : '로열티 안 받음'}>

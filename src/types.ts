@@ -375,3 +375,18 @@ export function invoiceRule(co: string, store: string, dates: string[]): string 
   const S = store.trim().toUpperCase();
   return [C, S, first].filter(Boolean).join('.');
 }
+
+/** 매장 약자: 설정 > 매장 설정의 지점 약자 → (주문 이름이 세자리 영문이면) 주문 이름 */
+export function storeAbbrOfOrder(o: Order, co?: Company): string {
+  const sc = o.storeCode?.trim() ?? '';
+  const v = (sc && co?.storeAbbr?.[sc]) || '';
+  if (v) return v.trim().toUpperCase();
+  const m = o.name.trim().match(/^([A-Za-z]{3})$/);
+  return m ? m[1].toUpperCase() : '';
+}
+/** 저장한 번호가 없을 때 1차로 넣어주는 번호 (업체 약자 = 설정 > 매장 설정) — 업체 약자가 없으면 '' */
+export function autoInvoiceOf(orders: Order[], co?: Company): string {
+  if (!co?.invoiceCode) return '';
+  const stores = [...new Set(orders.map((o) => storeAbbrOfOrder(o, co)))];
+  return invoiceRule(co.invoiceCode, stores.length === 1 ? stores[0] : '', orders.map((o) => o.orderDate ?? ''));
+}

@@ -13,7 +13,7 @@ import { useAccess } from '../components/AuthGate';
 import CompanyPicker from '../components/CompanyPicker';
 import { LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
-import { invoiceOf, invoiceRule, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
+import { autoInvoiceOf, invoiceOf, invoiceRule, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
@@ -1419,6 +1419,9 @@ function BundleColor({ color, onPick }: { color: string; onPick: (c: string) => 
 
 /** 저장해 둔 ERP 내역 (자동 갱신 때 받은 값) — API 안 부름 */
 function SavedErp({ o, onEditInvoice }: { o: Order; onEditInvoice?: (o: Order) => void }) {
+  const { data } = useStore();
+  const { companyById } = useLookups();
+  const auto = invoiceOf(o) ? '' : autoInvoiceOf(o.bundle ? data.orders.filter((x) => x.bundle?.id === o.bundle!.id) : [o], companyById.get(o.companyId ?? ''));
   const rows = o.outRows ?? [];
   const ok = rows.filter((r) => r.status === '출고승인');
   return (
@@ -1452,8 +1455,14 @@ function SavedErp({ o, onEditInvoice }: { o: Order; onEditInvoice?: (o: Order) =
         </tbody>
       </table>
       <p className="saved-inv">
-        🧾 인보이스 번호 <b>{invoiceOf(o) ?? '—'}</b>
-        {o.bundle?.invoiceNo ? <span className="muted small"> (묶음 {o.bundle.name || ''} 에 저장)</span> : !invoiceOf(o) && !onEditInvoice && <span className="muted small"> · 인보이스 칸을 체크할 때 적어요</span>}
+        🧾 인보이스 번호 <b>{invoiceOf(o) ?? (auto || '—')}</b>
+        {o.bundle?.invoiceNo ? (
+          <span className="muted small"> (묶음 {o.bundle.name || ''} 에 저장)</span>
+        ) : invoiceOf(o) ? null : auto ? (
+          <span className="muted small"> (규칙대로 만든 번호 · 아직 저장 안 함)</span>
+        ) : (
+          <span className="muted small"> · 설정 › 매장 설정에 업체 약자를 넣으면 자동으로 만들어요</span>
+        )}
         {onEditInvoice && (
           <button className="link small" style={{ marginLeft: 8 }} onClick={() => onEditInvoice(o)}>
             {invoiceOf(o) ? '✏️ 수정' : '＋ 적기'}
