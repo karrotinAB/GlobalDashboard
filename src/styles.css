@@ -10419,3 +10419,8 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 .bn-img .bn-img-btns { opacity: 0; transition: opacity 0.15s; background: #fff; padding: 0 4px; border-radius: 4px; }
 .bn-img:hover .bn-img-btns, .bn-img:not(.has) .bn-img-btns { opacity: 1; }
 .bn-img.has .bn-img-btns { bottom: auto; top: 0; }
+/* Bank Note 머리: 원본처럼 흐리게 (로고 · 회사 이름 · 주소 · 아래 줄) */
+.bn-top { border-bottom-color: #8a8a8a; }
+.bn-top .bn-img img { opacity: 0.55; }
+.bn-page .bn-coname, .bn-page .bn-top-r .bn-area, .bn-page .bn-top .ps-text { color: #7a7a7a; font-size: 9.5pt; }
+.bn-top-r .bn-area { line-height: 1.75; }
