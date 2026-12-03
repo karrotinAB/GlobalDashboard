@@ -30,11 +30,12 @@ export default function BankNoteModal({
   companyName,
   cur,
   amount,
-  shipDay,
+  loadedInvoice,
   claims,
   saved,
   readOnly,
   onSave,
+  onDelete,
   onClose,
 }: {
   team?: string;
@@ -42,11 +43,12 @@ export default function BankNoteModal({
   companyName: string;
   cur: string;
   amount: number; // 이번 출고 금액 (패킹 승인)
-  shipDay?: string; // 인보이스 번호 기본값에 쓰는 날짜 (ETD 등)
+  loadedInvoice?: string; // 주문 관리에서 적은 인보이스 번호 (묶음 · 주문)
   claims: BankClaim[];
   saved?: BankNoteShip;
   readOnly?: boolean;
   onSave: (b: BankNoteShip) => void;
+  onDelete?: () => void; // 이 출고의 Bank Note 지우기 (회사 · 통장 · 업체 To 는 그대로)
   onClose: () => void;
 }) {
   const [sender, senderReady] = useBankSender();
@@ -59,7 +61,6 @@ export default function BankNoteModal({
   useEffect(() => {
     if (toReady) setT(to0 ?? { to: companyName });
   }, [toReady, to0, companyName]);
-  const yymmdd = (shipDay || today()).replace(/-/g, '').slice(2, 8);
   const [b, setB] = useState<BankNoteShip>(() => ({ date: saved?.date ?? today(), invoiceNo: saved?.invoiceNo, labels: saved?.labels ?? {}, bankId: saved?.bankId }));
   // 🏦 받는 통장: 통화에 맞는 기본 (외화 / 원화) · ⚙ 에서 고치기 · 추가 · 이번 것만 다른 통장 고르기
   const bk = banksOf(s);
@@ -73,7 +74,7 @@ export default function BankNoteModal({
       setBanks([{ id, name: cur === 'KRW' ? '원화 통장' : '외화 통장', text }], cur === 'KRW' ? { defKRW: id } : { defForeign: id });
     }
   };
-  const invoiceNo = b.invoiceNo ?? (t.prefix ? `${t.prefix}.${yymmdd}` : '');
+  const invoiceNo = b.invoiceNo ?? loadedInvoice ?? '';
   const minus = claims.filter((c) => c.sameCur);
   const total = r2(amount - minus.reduce((a, c) => a + c.amount, 0));
   const [msg, setMsg] = useState('');
@@ -92,7 +93,7 @@ export default function BankNoteModal({
   return (
     <Modal title="🏦 Bank Note" onClose={onClose} wide>
       <div className="bn-bar no-print">
-        <span className="muted small">회색 칸은 눌러서 바로 고쳐요. 💾 저장하면 이 업체 To · 인보이스 앞부분은 다음에 자동으로 채워져요. (회사 · 은행 정보는 모든 조가 같이 써요)</span>
+        <span className="muted small">회색 칸은 눌러서 바로 고쳐요. 💾 저장하면 이 업체 To 는 다음에 자동으로 채워져요. 인보이스 번호는 주문 관리에서 불러와요. (회사 · 은행 정보는 모든 조가 같이 써요)</span>
         <span className="btn-row">
           {msg && <span className="small ok">{msg}</span>}
           {!ro && (
@@ -101,6 +102,16 @@ export default function BankNoteModal({
             </button>
           )}
           <button onClick={() => printSheet('bn-sheet')}>🖨 프린트 / PDF</button>
+          {!ro && saved && onDelete && (
+            <button
+              className="danger"
+              onClick={() => {
+                if (confirm('이 출고의 Bank Note 를 지울까요?\n(인보이스 번호 · 날짜 · 클레임 줄 이름이 지워져요. 회사 · 통장 정보, 업체 To, 주문 관리의 인보이스 번호는 그대로예요)')) onDelete();
+              }}
+            >
+              🗑 삭제
+            </button>
+          )}
         </span>
       </div>
       <div className="bn-wrap">
@@ -138,16 +149,17 @@ export default function BankNoteModal({
                   <input className="ps-in bn-in c" readOnly={ro} value={invoiceNo} placeholder="인보이스 번호" onChange={(e) => setB({ ...b, invoiceNo: e.target.value })} />
                   {!ro && (
                     <span className="bn-prefix no-print">
-                      앞부분{' '}
-                      <input
-                        value={t.prefix ?? ''}
-                        placeholder="CSK"
-                        onChange={(e) => {
-                          setT({ ...t, prefix: e.target.value.trim() });
-                          if (!b.invoiceNo || b.invoiceNo === invoiceNo) setB({ ...b, invoiceNo: undefined });
-                        }}
-                      />
-                      .{yymmdd}
+                      {loadedInvoice ? (
+                        b.invoiceNo !== undefined && b.invoiceNo !== loadedInvoice ? (
+                          <button className="link small" onClick={() => setB({ ...b, invoiceNo: undefined })}>
+                            ↻ 주문 관리 번호 불러오기 ({loadedInvoice})
+                          </button>
+                        ) : (
+                          '주문 관리에서 불러온 번호 · 고쳐도 돼요'
+                        )
+                      ) : (
+                        '주문 관리에서 인보이스 체크할 때 번호를 적으면 여기 자동으로 들어와요'
+                      )}
                     </span>
                   )}
                 </td>

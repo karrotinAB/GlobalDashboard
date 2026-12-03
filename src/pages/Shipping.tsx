@@ -10,7 +10,7 @@ import { DateCell } from '../components/OrderCells';
 import { Modal } from '../components/ui';
 import { fmtCur, useOrderUsd } from '../lib/sales';
 import { deleteRequestFile, uploadShipFile } from '../lib/trade';
-import type { Claim, Company, Order, RequestFile, ShipInfo } from '../types';
+import { invoiceOf, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
 import { useAccess } from '../components/AuthGate';
 import { isPersonal } from '../lib/team';
 import TradeShipping from './TradeShipping';
@@ -382,7 +382,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const kinds = ['shortage', 'defective', 'excess'].filter((k) => (secs[k] ?? []).length);
     const kind = kinds.length === 1 && kinds[0] !== 'excess' ? (kinds[0] === 'shortage' ? 'Shortage' : 'Defective') : 'Claim';
     const os = [...ordersOf(c, orders), ...orders.filter((o) => (cn?.orderIds ?? []).includes(o.id))];
-    const inv = [...new Set(os.map((o) => (o.bundle?.ship ?? o.ship)?.bankNote?.invoiceNo).filter(Boolean))].join(', ');
+    const inv = [...new Set(os.map((o) => invoiceOf(o) || (o.bundle?.ship ?? o.ship)?.bankNote?.invoiceNo).filter(Boolean))].join(', ');
     return `${kind} (${inv || c.title})`;
   };
 
@@ -728,7 +728,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                 <div className="sh-bank">
                   <b className="small">🏦 Bank Note</b>
                   <span className="muted small">
-                    {g.ship.bankNote?.invoiceNo ? `인보이스 ${g.ship.bankNote.invoiceNo} · ` : ''}이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)
+                    {g.ship.bankNote?.invoiceNo || invoiceOf(g.orders[0]) ? `인보이스 ${g.ship.bankNote?.invoiceNo || [...new Set(g.orders.map(invoiceOf).filter(Boolean))].join(', ')} · ` : ''}이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)
                   </span>
                   <button className="small" onClick={() => setBankKey(g.key)}>
                     {g.ship.bankNote ? '열기' : '만들기'}
@@ -761,11 +761,15 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
           companyName={companyById.get(bankGroup.companyId ?? '')?.name ?? ''}
           cur={curOf(bankGroup)}
           amount={Math.round(packing(bankGroup) * 100) / 100}
-          shipDay={bankGroup.ship.onBoardDate || bankGroup.ship.etd || bankGroup.shipDate}
+          loadedInvoice={[...new Set(bankGroup.orders.map(invoiceOf).filter(Boolean))].join(', ') || undefined}
           claims={linkedClaims(bankGroup).map((c) => ({ id: c.id, label: claimLabel(c), amount: c.claimAmount ?? 0, sameCur: claimCur(c) === curOf(bankGroup) }))}
           saved={bankGroup.ship.bankNote}
           readOnly={readOnly}
           onSave={(b) => saveShip(bankGroup, { bankNote: b })}
+          onDelete={() => {
+            saveShip(bankGroup, { bankNote: undefined });
+            setBankKey(null);
+          }}
           onClose={() => setBankKey(null)}
         />
       )}

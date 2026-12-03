@@ -93,6 +93,18 @@ export default function ClaimWrite({ tabs, companies, sheet, openId, onOpened }:
             <button onClick={() => setViewId(null)}>← 목록</button>
             <button onClick={() => void downloadCN(sin, cnFileName(sin))}>📥 엑셀</button>
             <button
+              className="danger"
+              onClick={() => {
+                if (!confirm(`이 Claim Note 를 지울까요?\n(${viewing.title})\n클레임 자체는 '연결하기' 에 그대로 남아요.`)) return;
+                const { creditNote: _gone, ...rest } = viewing;
+                void _gone;
+                save('claims', { ...rest, creditNote: undefined } as ClaimCN);
+                setViewId(null);
+              }}
+            >
+              🗑 삭제
+            </button>
+            <button
               className="primary"
               onClick={() => {
                 setEditing(viewing);

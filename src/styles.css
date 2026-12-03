@@ -10424,3 +10424,9 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 .bn-top .bn-img img { opacity: 0.55; }
 .bn-page .bn-coname, .bn-page .bn-top-r .bn-area, .bn-page .bn-top .ps-text { color: #7a7a7a; font-size: 9.5pt; }
 .bn-top-r .bn-area { line-height: 1.75; }
+
+/* 인보이스 번호 창: 업체 약자 · 매장 약자 */
+.inv-rule { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: flex-end; margin: 4px 0 10px; }
+.inv-rule label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted, #8a7a7a); }
+.inv-rule input { width: 90px; text-transform: uppercase; }
+.saved-inv { margin: 4px 0 8px; }

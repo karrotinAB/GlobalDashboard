@@ -29,6 +29,7 @@ export interface Company {
   salesOn?: boolean; // 판매 데이터 수집 중 (설정 > 매장 설정에서 켬) — 켠 업체만 수집·홈에 보임
   orderNameByStore?: boolean; // (예전) = orderNameMode 'abbr'
   orderNameMode?: 'abbr' | 'storeName'; // 주문 관리: 자동 이름(ERP 번호 · 새 주문) 대신 매장 약자 / 매장명(회사 API STORE_NAME) — 관리자 설정
+  invoiceCode?: string; // 인보이스 번호 앞 업체 약자 (예: GSK) — 주문 관리 인보이스 체크 창에서 적으면 기억
   storeAbbr?: Record<string, string>; // 지점(STORE_ID)별 판매 API 약자 (자동으로 불러온 이름이 약자가 아닐 때 직접)
   storeAreas?: Record<string, number>; // 지점(STORE_ID)별 평수 — 판매 데이터의 평당 금액용 (설정에서 입력)
   team?: string; // 팀장님·이사님 화면에서 조 업체를 같이 보여줄 때 붙는 조 (저장 안 함)
@@ -108,6 +109,7 @@ export interface Order {
   outRows?: { date: string | null; status: string; k: number | null; f: number | null }[]; // API 2 줄별 내역 (확인용)
   planKRW?: number; // API 1 예정 금액 (확인용)
   planForeign?: number;
+  invoiceNo?: string; // 인보이스 번호 (묶음이 아닐 때 — 묶음이면 bundle.invoiceNo)
   bundle?: OrderBundle; // 같이 출고되는 묶음
   ship?: ShipInfo; // 출고 관리 (묶음 아닌 주문)
   sort?: number; // 직접 옮긴 순서 (클수록 위). 없으면 주문일자 순
@@ -120,6 +122,7 @@ export interface OrderBundle {
   name?: string; // 예: 4번째 컨테이너
   shipDate?: string; // 묶음 출고일 (YYYY-MM-DD) — 묶음 머리줄에서 씀
   ship?: ShipInfo; // 출고 관리 (묶음 안 주문 모두에 같이 저장)
+  invoiceNo?: string; // 인보이스 번호 (묶음 하나에 하나 — 주문 관리 '인보이스' 체크할 때 적음)
 }
 
 /** 출고 관리: 묶음(또는 묶음 아닌 주문) 하나의 출고 진행 — 관리부출고 날짜는 주문 관리 '출고일'(shipDate) */
@@ -357,3 +360,18 @@ export const TRADE_TAGS: { key: TradeTag; label: string }[] = [
   { key: 'docs', label: '일반 서류' },
 ];
 export const tradeTagLabel = (t?: string) => TRADE_TAGS.find((x) => x.key === t)?.label;
+
+/** 주문의 인보이스 번호: 묶음이면 묶음 것 */
+export const invoiceOf = (o: Order): string | undefined => o.bundle?.invoiceNo || o.invoiceNo || undefined;
+
+/** 인보이스 번호 규칙: 업체 약자.매장 약자.주문일(yymmdd) — 주문일이 여러 날이면 업체약자+첫날(yymmdd)-마지막날(mmdd)
+ *   예) GSK.AMD.260501 · CSK260918-1030 */
+export function invoiceRule(co: string, store: string, dates: string[]): string {
+  const ds = [...new Set(dates.filter(Boolean).map((d) => d.slice(0, 10).replace(/-/g, '')))].sort();
+  const C = co.trim().toUpperCase();
+  if (!C || !ds.length) return '';
+  const first = ds[0].slice(2, 8);
+  if (ds.length > 1) return `${C}${first}-${ds[ds.length - 1].slice(4, 8)}`;
+  const S = store.trim().toUpperCase();
+  return [C, S, first].filter(Boolean).join('.');
+}

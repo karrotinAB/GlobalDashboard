@@ -13,7 +13,7 @@ import { useAccess } from '../components/AuthGate';
 import CompanyPicker from '../components/CompanyPicker';
 import { LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
-import { isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
+import { invoiceOf, invoiceRule, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
@@ -393,7 +393,29 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     saveMany('orders', changed);
   };
 
-  const toggle = (o: Order, key: OrderStepKey) => save('orders', { ...o, [key]: !o[key] });
+  // '인보이스' 를 체크할 때는 인보이스 번호를 적는 창 (묶음이면 묶음에 저장 · 묶음 주문 모두 체크)
+  const [invFor, setInvFor] = useState<Order | null>(null);
+  const toggle = (o: Order, key: OrderStepKey) => {
+    if (key === 'invoice' && !o.invoice) return setInvFor(o);
+    save('orders', { ...o, [key]: !o[key] });
+  };
+  // 매장 약자: 업체 설정의 지점 약자 → 판매 API 지점 이름 → (주문 이름이 약자 모양이면) 주문 이름
+  const storeAbbrOf = (o: Order) => {
+    const sc = o.storeCode?.trim() ?? '';
+    const co = companyById.get(o.companyId ?? '');
+    const v = (sc && (co?.storeAbbr?.[sc] || byStoreBranches[sc])) || '';
+    if (v && /^[A-Za-z]{2,5}$/.test(v.trim())) return v.trim().toUpperCase();
+    const m = o.name.trim().match(/^([A-Za-z]{3})$/);
+    return m ? m[1].toUpperCase() : v.trim();
+  };
+  const saveInvoice = (o: Order, no: string) => {
+    const v = no.trim() || undefined;
+    if (o.bundle) {
+      const bid = o.bundle.id;
+      void saveMany('orders', data.orders.filter((x) => x.bundle?.id === bid).map((x) => ({ ...x, invoice: true, bundle: { ...x.bundle!, invoiceNo: v } })));
+    } else save('orders', { ...o, invoice: true, invoiceNo: v });
+    setInvFor(null);
+  };
 
   const sheet = companyById.get(companyFilter); // 지금 보고 있는 업체 시트 (없으면 전체)
   // 휴대폰: 표 대신 목록 (주문명 · 진행 점 · 금액) → 누르면 아래로 상세가 펼쳐짐
@@ -411,6 +433,20 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
 
   return (
     <div className="page">
+      {invFor && (
+        <InvoiceNoModal
+          o={invFor}
+          orders={invFor.bundle ? data.orders.filter((x) => x.bundle?.id === invFor.bundle!.id) : [invFor]}
+          coCode={companyById.get(invFor.companyId ?? '')?.invoiceCode}
+          storeAbbr={storeAbbrOf(invFor)}
+          onSave={(v, code) => {
+            const co = companyById.get(invFor.companyId ?? '');
+            if (co && code.trim() && code.trim() !== co.invoiceCode) save('companies', { ...co, invoiceCode: code.trim() });
+            saveInvoice(invFor, v);
+          }}
+          onClose={() => setInvFor(null)}
+        />
+      )}
       <div className="page-head">
         <div>
           <h1>주문 관리</h1>
@@ -1414,6 +1450,10 @@ function SavedErp({ o }: { o: Order }) {
           </tr>
         </tbody>
       </table>
+      <p className="saved-inv">
+        🧾 인보이스 번호 <b>{invoiceOf(o) ?? '—'}</b>
+        {o.bundle?.invoiceNo ? <span className="muted small"> (묶음 {o.bundle.name || ''} 에 저장)</span> : !invoiceOf(o) && <span className="muted small"> · 인보이스 칸을 체크할 때 적어요</span>}
+      </p>
       <p className="muted small">
         EXP_NO {o.expNo ?? '-'}
         {o.apiSyncedAt ? ` · ${new Date(o.apiSyncedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 에 확인한 값` : ' · 아직 ERP 에서 확인 전'}
@@ -1477,4 +1517,70 @@ export default function Orders() {
     </div>
   );
   return tab === 'pack' ? <OrdersPacking tabs={tabs} /> : tab === 'open' ? <OpenOrders tabs={tabs} /> : <OrdersList tabs={tabs} />;
+}
+
+/** 인보이스 체크할 때 번호 적기 (묶음이면 묶음 하나에 하나 · 묶음 주문 모두 체크)
+ *  규칙대로 미리 채움: 업체 약자.매장 약자.주문일 (여러 날이면 업체약자+첫날-마지막날) — 고쳐도 됨 */
+function InvoiceNoModal({ o, orders, coCode, storeAbbr, onSave, onClose }: { o: Order; orders: Order[]; coCode?: string; storeAbbr?: string; onSave: (v: string, coCode: string) => void; onClose: () => void }) {
+  const [co, setCo] = useState(coCode ?? '');
+  const [st, setSt] = useState(storeAbbr ?? '');
+  const dates = orders.map((x) => x.orderDate ?? '').filter(Boolean);
+  const rule = invoiceRule(co, st, dates);
+  const [v, setV] = useState(invoiceOf(o) ?? rule);
+  const [touched, setTouched] = useState(!!invoiceOf(o));
+  const shown = touched ? v : rule;
+  const n = orders.length;
+  return (
+    <Modal title="🧾 인보이스 번호" onClose={onClose}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        {o.bundle ? (
+          <>
+            묶음 <b>{o.bundle.name || '(이름 없음)'}</b> 에 저장해요 — 묶음 주문 {n}개가 모두 인보이스 체크돼요.
+          </>
+        ) : (
+          <>
+            <b>{o.name}</b> 에 저장해요.
+          </>
+        )}{' '}
+        저장한 번호는 ⋯ › 🔍 ERP 내역 보기, 출고 관리 🏦 Bank Note 에서 불러와요.
+      </p>
+      <div className="inv-rule">
+        <label>
+          업체 약자
+          <input className="cell-input" value={co} placeholder="GSK" maxLength={6} onChange={(e) => setCo(e.target.value.toUpperCase())} />
+        </label>
+        <label>
+          매장 약자
+          <input className="cell-input" value={st} placeholder="AMD" maxLength={6} onChange={(e) => setSt(e.target.value.toUpperCase())} disabled={new Set(dates).size > 1} />
+        </label>
+        <span className="muted small">
+          주문일 {[...new Set(dates)].sort().join(', ') || '없음'}
+          {new Set(dates).size > 1 && ' · 여러 날이라 업체약자+첫날-마지막날'}
+        </span>
+      </div>
+      <input
+        className="cell-input"
+        autoFocus
+        style={{ width: '100%', fontWeight: 600 }}
+        value={shown}
+        placeholder="예: GSK.AMD.260501"
+        onChange={(e) => {
+          setTouched(true);
+          setV(e.target.value);
+        }}
+        onKeyDown={(e) => e.key === 'Enter' && onSave(shown, co)}
+      />
+      {touched && rule && shown !== rule && (
+        <button className="link small" onClick={() => setTouched(false)}>
+          ↻ 규칙대로 ({rule})
+        </button>
+      )}
+      <div className="btn-row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+        <button onClick={() => onSave('', co)}>번호 없이 체크만</button>
+        <button className="primary" onClick={() => onSave(shown, co)}>
+          ✓ 저장 · 인보이스 체크
+        </button>
+      </div>
+    </Modal>
+  );
 }
