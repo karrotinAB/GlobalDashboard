@@ -99,6 +99,11 @@ service cloud.firestore {
     }
 
     // 주문 상세 (클레임 › 작성하기): 서버만 씀 · 대시보드 사용자는 읽기
+    // 🏦 Bank Note: 보내는 회사 · 은행 정보 (sender) · 업체별 받는 사람 (to_조_업체id) — 코드(GitHub)에는 없고 여기에만
+    match /bankNotes/{id} {
+      allow read: if isAny();
+      allow write: if signedIn() && role() in ['admin', 'member', 'trade', 'lead', 'director'];
+    }
     match /orderDetails/{id} {
       allow read: if isAny();
     }

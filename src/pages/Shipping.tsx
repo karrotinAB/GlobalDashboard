@@ -14,6 +14,8 @@ import type { Claim, Company, Order, RequestFile, ShipInfo } from '../types';
 import { useAccess } from '../components/AuthGate';
 import { isPersonal } from '../lib/team';
 import TradeShipping from './TradeShipping';
+import BankNoteModal from '../components/BankNote';
+import { ordersOf } from '../lib/claimCur';
 
 type FileStep = 'fx' | 'license' | 'truck' | 'out' | 'closeOut' | 'papers';
 const FILE_STEP_LABEL: Record<FileStep, string> = { fx: '외화정리', license: '수출면장', truck: '배차', out: '관리부출고', closeOut: '출고마감', papers: '결재서류' };
@@ -369,6 +371,20 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     return { amount: Math.round((packing(g) - same) * 100) / 100, claimSum: same, other };
   };
   const fileGroup = files ? groups.find((g) => g.key === files.key) : undefined;
+  // 🏦 Bank Note: 이번 출고 인보이스 − 연결한 클레임
+  const [bankKey, setBankKey] = useState<string | null>(null);
+  const bankGroup = bankKey ? groups.find((g) => g.key === bankKey) : undefined;
+  const cnOf = (c: Claim) => (c as Claim & { creditNote?: { orderIds?: string[]; sections?: Record<string, unknown[]> } }).creditNote;
+  // 클레임 줄 기본 이름: 'Shortage (그 클레임 주문이 나갈 때의 인보이스 번호)' — 인보이스 번호를 모르면 클레임 이름
+  const claimLabel = (c: Claim) => {
+    const cn = cnOf(c);
+    const secs = cn?.sections ?? {};
+    const kinds = ['shortage', 'defective', 'excess'].filter((k) => (secs[k] ?? []).length);
+    const kind = kinds.length === 1 && kinds[0] !== 'excess' ? (kinds[0] === 'shortage' ? 'Shortage' : 'Defective') : 'Claim';
+    const os = [...ordersOf(c, orders), ...orders.filter((o) => (cn?.orderIds ?? []).includes(o.id))];
+    const inv = [...new Set(os.map((o) => (o.bundle?.ship ?? o.ship)?.bankNote?.invoiceNo).filter(Boolean))].join(', ');
+    return `${kind} (${inv || c.title})`;
+  };
 
   return (
     <div className="page">
@@ -673,6 +689,11 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   {linkedClaims(g).map((c) => (
                     <span key={c.id} className="rq-order-chip">
                       {c.title} · {fmtCur(claimCur(c), c.claimAmount ?? 0) || '금액 없음'}
+                      {cnOf(c) && !trade && (
+                        <a className="link small" href={`#/claims?cn=${c.id}`} title="클레임 › Claim Note 에서 열기 (미리보기 · 엑셀)">
+                          📄 Claim Note
+                        </a>
+                      )}
                       {!readOnly && (
                         <button className="link" onClick={() => saveShip(g, { claimIds: (g.ship.claimIds ?? []).filter((x) => x !== c.id) })}>
                           끊기
@@ -704,6 +725,15 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                     );
                   })()}
                 </div>
+                <div className="sh-bank">
+                  <b className="small">🏦 Bank Note</b>
+                  <span className="muted small">
+                    {g.ship.bankNote?.invoiceNo ? `인보이스 ${g.ship.bankNote.invoiceNo} · ` : ''}이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)
+                  </span>
+                  <button className="small" onClick={() => setBankKey(g.key)}>
+                    {g.ship.bankNote ? '열기' : '만들기'}
+                  </button>
+                </div>
                 {/* 📜 기록: 누가 뭘 눌렀는지 (최근 것부터) */}
                 <details className="sh-log">
                   <summary className="small">📜 기록 {g.ship.log?.length ? `(${g.ship.log.length})` : ''}</summary>
@@ -724,6 +754,21 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
             </Modal>
           );
         })()}
+      {bankGroup && (
+        <BankNoteModal
+          team={bankGroup.team ?? acc.viewTeam}
+          companyId={bankGroup.companyId}
+          companyName={companyById.get(bankGroup.companyId ?? '')?.name ?? ''}
+          cur={curOf(bankGroup)}
+          amount={Math.round(packing(bankGroup) * 100) / 100}
+          shipDay={bankGroup.ship.onBoardDate || bankGroup.ship.etd || bankGroup.shipDate}
+          claims={linkedClaims(bankGroup).map((c) => ({ id: c.id, label: claimLabel(c), amount: c.claimAmount ?? 0, sameCur: claimCur(c) === curOf(bankGroup) }))}
+          saved={bankGroup.ship.bankNote}
+          readOnly={readOnly}
+          onSave={(b) => saveShip(bankGroup, { bankNote: b })}
+          onClose={() => setBankKey(null)}
+        />
+      )}
       {files && fileGroup && (
         <ShipFiles
           title={`${fileGroup.team ? `${fileGroup.team}조 · ` : ''}${fileGroup.name} · ${FILE_STEP_LABEL[files.step]}`}

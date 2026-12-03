@@ -10360,3 +10360,31 @@ button.big { font-size: 15px; padding: 10px 22px; }
 /* 교통비 신청서 내역: 긴 글은 줄바꿈 · 칸이 높아짐 */
 .ps-in.ps-wrap { display: block; overflow: hidden; white-space: pre-wrap; word-break: break-all; line-height: 1.35; min-height: 1.35em; }
 .ps-text.ps-wrap { word-break: break-all; }
+
+/* 🏦 Bank Note (출고 상세) */
+.sh-bank { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.bn-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.bn-wrap { overflow-x: auto; background: #eee8e4; padding: 14px; border-radius: 10px; }
+.bn-page { font-family: Arial, 'Malgun Gothic', sans-serif; font-size: 11pt; padding: 18mm 18mm; }
+.bn-page .ps-in { background: #f4f1ee; border-radius: 3px; }
+.bn-page .ps-in[readonly] { background: transparent; }
+.bn-area { display: block; width: 100%; line-height: 1.45; overflow: hidden; }
+.bn-head { width: 60%; margin-bottom: 14mm; }
+.bn-title { text-align: center; font-size: 18pt; font-weight: 700; text-decoration: underline; margin-bottom: 6mm; }
+.bn-date { text-align: right; margin-bottom: 8mm; }
+.bn-date .bn-in { width: 32mm; text-align: right; }
+.bn-to { display: flex; gap: 3mm; margin-bottom: 10mm; }
+.bn-to-l { font-weight: 700; }
+.bn-to .bn-area { width: 110mm; }
+.bn-table { width: 100%; border-collapse: collapse; margin-bottom: 18mm; }
+.bn-table th, .bn-table td { border: 1px solid #000; padding: 2.2mm 3mm; }
+.bn-table th { background: #f1f1f1; font-weight: 700; text-align: center; }
+.bn-table td.c, .bn-table .c { text-align: center; }
+.bn-total td { font-weight: 700; }
+.bn-off td { color: #999; }
+.bn-prefix { display: block; font-size: 11px; color: #777; text-align: center; margin-top: 3px; }
+.bn-prefix input { width: 60px; font-size: 11px; padding: 1px 4px; }
+.bn-sign { display: flex; flex-direction: column; gap: 1mm; width: 70mm; margin-bottom: 14mm; }
+.bn-sign-space { display: flex; gap: 14mm; height: 18mm; align-items: center; color: #aaa; font-size: 9pt; }
+.bn-bank .bn-area { margin-top: 2mm; width: 140mm; }
+body.pc-printing #pc-print-root .bn-sign-space span { visibility: hidden; }

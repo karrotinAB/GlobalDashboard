@@ -146,6 +146,7 @@ export interface ShipInfo {
   closeOut?: boolean; // 출고마감
   papers?: boolean; // 결재서류
   log?: ShipLog[]; // 누가 뭘 바꿨는지 (최근 200개) — 상세 창 '📜 기록'
+  bankNote?: { date?: string; invoiceNo?: string; labels?: Record<string, string> }; // 🏦 Bank Note: 날짜 · 인보이스 번호 · 클레임 줄 이름
 }
 export interface ShipLog {
   at: string; // ISO

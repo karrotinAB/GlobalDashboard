@@ -91,12 +91,13 @@ export const GUIDE_DECK: GuideStep[] = [
   // ───────── 4. 출고 관리
   { id: 'ship', section: C4, page: 'shipping', kicker: '출고 관리', title: '출고 일정 · 서류 · 입금', body: ['📋 목록 / 📅 달력으로 보기', 'DOC · CARGO · ETD · ETA · ON BOARD 날짜', '결재서류가 끝나면 "완료"로'] },
   { id: 'ship-detail', section: C4, page: 'shipping', kicker: '출고 관리', title: '한 건 자세히', body: ['· ON BOARD 는 ETD 를 따라가고, 바뀌면 (딜레이 +N일)', '· 외화정리 · 수출면장 · 입금 · 클레임 연결', '· 📜 기록: 누가 언제 무엇을 바꿨는지', '· 구매확인서 업체는 외화 · 면장 · ON BOARD 칸이 없어요'] },
+  { id: 'ship-bank', fresh: true, section: C4, page: 'shipping', kicker: '출고 관리 › 한 건 자세히', title: '🏦 Bank Note · 📄 Claim Note', body: ['클레임 연결 옆 📄 Claim Note → 그 Credit Note 미리보기', '🏦 Bank Note: 이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)', '업체별 To · 인보이스 앞부분은 기억 · 🖨 PDF 로 저장'] },
   { id: 'ship-co', fresh: true, section: C4, page: 'shipping', kicker: '출고 관리', title: 'C/O (원산지증명) 칸', body: ['ON BOARD 뒤에 C/O 칸 — C/O 가 필요한 업체가 보일 때만', '필요 없는 업체는 "–"', '업체별 C/O 필요 여부는 설정 › 매장 설정 ⚙ 업체 설정 창에서'] },
 
   // ───────── 5. 클레임
   { id: 'claims', section: C5, page: 'claims', ls: { 'gd:claimTab': 'link' }, kicker: '클레임 › 🔗 연결하기', title: '주문 정보를 끌어와 클레임 기록', body: ['주문 관리의 패킹 금액(원화 · 외화)을 그대로', '묶음 · 주문 여러 개를 한 클레임으로 (체크해서 불러오기 · 금액 합계)', '클레임 금액 · 서류 · 환급 완료 · 출고 관리와 연결'] },
-  { id: 'claims-cn', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ 작성하기', title: 'Credit Note 만들기', body: ['주문(묶음)을 고르면 회사 API 주문 상세에서 단가를 자동으로', 'Shortage · Defective · Excess 코드를 한꺼번에 붙여 넣기 · 제품명은 한글명 자동', '수량 · 단가 등은 엑셀에서 세로로 복사해 붙여 넣으면 아래로 차례로'] },
-  { id: 'claims-cn2', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ 작성하기', title: '계산 · 저장 · 엑셀', body: ['Total = Shortage + Defective − Excess (판매·사용이면 30% 할인 → 70% 차감 · 폐기면 차감 없음)', '💾 저장 → 연결하기에 클레임으로 (기존 클레임에 붙이기도) · 파일 칸에 📄 Credit Note', '목록에서 누르면 미리보기 → 📥 엑셀 (보내는 양식 그대로) · ✏️ 수정'] },
+  { id: 'claims-cn', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ Claim Note', title: 'Credit Note 만들기', body: ['주문(묶음)을 고르면 회사 API 주문 상세에서 단가를 자동으로', 'Shortage · Defective · Excess 코드를 한꺼번에 붙여 넣기 · 제품명은 한글명 자동', '수량 · 단가 등은 엑셀에서 세로로 복사해 붙여 넣으면 아래로 차례로'] },
+  { id: 'claims-cn2', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ Claim Note', title: '계산 · 저장 · 엑셀', body: ['Total = Shortage + Defective − Excess (판매·사용이면 30% 할인 → 70% 차감 · 폐기면 차감 없음)', '💾 저장 → 연결하기에 클레임으로 (기존 클레임에 붙이기도) · 파일 칸에 📄 Credit Note', '목록에서 누르면 미리보기 → 📥 엑셀 (보내는 양식 그대로) · ✏️ 수정'] },
 
   // ───────── 6. 보고방
   { id: 'reports', section: C6, page: 'reports', kicker: '📑 보고방', title: '팀장님 · 이사님께 보고', body: ['보고 올리기 · 확인 체크 · 답글 · 이모지 반응', '새 답변은 빨간 점 + 알림'] },

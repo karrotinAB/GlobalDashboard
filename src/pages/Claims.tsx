@@ -61,7 +61,10 @@ export default function Claims() {
     }
   };
   const [showCompanies, setShowCompanies] = useState(false);
+  // 출고 관리의 📄 Claim Note 로 오면 #/claims?cn=클레임id → Claim Note 탭에서 그 미리보기
+  const cnFromLink = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('cn');
   const [ctab, setCtab] = useState<'link' | 'write'>(() => {
+    if (cnFromLink) return 'write';
     try {
       return localStorage.getItem('gd:claimTab') === 'write' ? 'write' : 'link';
     } catch {
@@ -69,7 +72,7 @@ export default function Claims() {
     }
   });
   useLsTab('gd:claimTab', (v) => setCtab(v === 'write' ? 'write' : 'link')); // 설명 모드가 탭을 바꿀 때
-  const [cnOpen, setCnOpen] = useState<string | null>(null); // 연결하기 파일 칸의 📄 Credit Note → 작성하기에서 바로 열기
+  const [cnOpen, setCnOpen] = useState<string | null>(cnFromLink); // 연결하기 파일 칸의 📄 Credit Note → 작성하기에서 바로 열기
   const openCN = (id: string) => {
     setCnOpen(id);
     pickCtab('write');
@@ -204,7 +207,7 @@ export default function Claims() {
         🔗 연결하기
       </button>
       <button className={ctab === 'write' ? 'on' : ''} onClick={() => pickCtab('write')}>
-        ✍️ 작성하기
+        ✍️ Claim Note
       </button>
     </div>
   );
