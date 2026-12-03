@@ -1066,3 +1066,16 @@ export const skuNameLookup = onCall({ region: REGION, timeoutSeconds: 150 }, asy
     throw new HttpsError('internal', e.message);
   }
 });
+
+// 전도금 PDF 영수증 내용 보기: 예전에 올린 PDF 는 브라우저가 저장소에서 바로 못 읽어서 (CORS) 서버가 대신 받아 넘겨 줌 → 화면이 그림으로 그림
+import { getStorage } from 'firebase-admin/storage';
+export const pettyPdf = onCall({ region: REGION, timeoutSeconds: 60, memory: '512MiB' }, async (req) => {
+  await dashRole(req);
+  const path = String(req.data?.path ?? '');
+  if (!/^petty\/[^/]+\/[^/]+\.pdf$/i.test(path)) throw new HttpsError('invalid-argument', '전도금 PDF 만 볼 수 있어요');
+  const f = getStorage().bucket().file(path);
+  const [meta] = await f.getMetadata();
+  if (Number(meta.size) > 8 * 1024 * 1024) throw new HttpsError('failed-precondition', 'PDF 가 너무 커요 (8MB 넘음)');
+  const [buf] = await f.download();
+  return { b64: buf.toString('base64') };
+});

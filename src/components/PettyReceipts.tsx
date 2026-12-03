@@ -5,6 +5,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { zoomOf } from '../lib/zoom';
 import { fmtCur } from '../lib/sales';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase';
+import { DATA_MODE } from '../data/store';
 import { itemOf, savePettyPeriod, type PettyEntry, type PettyPeriod, type RcptPos, type SheetRow } from '../lib/petty';
 
 const PAGE_W = 210;
@@ -23,6 +26,22 @@ const isPdfName = (name?: string, url?: string) => /\.pdf$/i.test(name ?? '') ||
 const DrawnCtx = createContext<Record<string, string>>({});
 /** 보여 줄 그림: 사진은 그대로 · PDF 는 올릴 때 만든 그림 (예전 PDF 는 화면에서 바로 그려 봄) */
 const shownOf = (e: PettyEntry, drawn: Record<string, string>) => (!e.receipt ? undefined : isImg(e) ? e.receipt.url : e.receipt.preview || drawn[e.id]);
+/** PDF 내용: 저장소 경로가 있으면 서버(pettyPdf)가 대신 받아 줌 (브라우저가 저장소를 바로 못 읽는 경우가 있어서) · 안 되면 주소로 */
+async function pdfBytes(f: { url: string; path?: string }): Promise<ArrayBuffer | string> {
+  const path = f.path || (() => {
+    const m = /\/o\/([^?]+)/.exec(f.url);
+    return m ? decodeURIComponent(m[1]) : '';
+  })();
+  if (path && DATA_MODE !== 'local') {
+    try {
+      const r = (await httpsCallable(functions, 'pettyPdf', { timeout: 60000 })({ path })).data as { b64: string };
+      return Uint8Array.from(atob(r.b64), (c) => c.charCodeAt(0)).buffer;
+    } catch {
+      /* 서버가 아직 안 올라갔으면 주소로 */
+    }
+  }
+  return f.url;
+}
 /** 예전에 올린 PDF (그림이 없는 것): pdf.js 로 앞 몇 쪽을 그려서 보여 줌 · 저장소가 막으면 파일 이름만 */
 function usePdfDrawn(entries: PettyEntry[]) {
   const [drawn, setDrawn] = useState<Record<string, string>>({});
@@ -35,7 +54,7 @@ function usePdfDrawn(entries: PettyEntry[]) {
       for (const e of todo) {
         if (drawn[e.id]) continue;
         try {
-          const b = await pdfToImage(e.receipt!.url);
+          const b = await pdfToImage(await pdfBytes(e.receipt!));
           if (alive) setDrawn((d) => ({ ...d, [e.id]: URL.createObjectURL(b) }));
         } catch {
           /* 저장소가 바로 읽기를 막으면 파일 이름만 */
