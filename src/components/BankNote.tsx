@@ -4,12 +4,13 @@
 import { useEffect, useState } from 'react';
 import { Modal } from './ui';
 import { printSheet } from '../pages/Petty';
-import { saveBankDoc, toId, useBankSender, useBankTo, type BankSender, type BankTo } from '../lib/bankNote';
+import { banksOf, defaultBank, saveBankDoc, toId, useBankSender, useBankTo, type BankAccount, type BankSender, type BankTo } from '../lib/bankNote';
 
 export interface BankNoteShip {
   date?: string; // YYYY-MM-DD
   invoiceNo?: string;
   labels?: Record<string, string>; // 클레임 id → 줄 이름 (예: Shortage (CSK.260701_03))
+  bankId?: string; // 이 Bank Note 에 쓴 통장 (없으면 통화에 맞는 기본 통장)
 }
 export interface BankClaim {
   id: string;
@@ -59,14 +60,26 @@ export default function BankNoteModal({
     if (toReady) setT(to0 ?? { to: companyName });
   }, [toReady, to0, companyName]);
   const yymmdd = (shipDay || today()).replace(/-/g, '').slice(2, 8);
-  const [b, setB] = useState<BankNoteShip>(() => ({ date: saved?.date ?? today(), invoiceNo: saved?.invoiceNo, labels: saved?.labels ?? {} }));
+  const [b, setB] = useState<BankNoteShip>(() => ({ date: saved?.date ?? today(), invoiceNo: saved?.invoiceNo, labels: saved?.labels ?? {}, bankId: saved?.bankId }));
+  // 🏦 받는 통장: 통화에 맞는 기본 (외화 / 원화) · ⚙ 에서 고치기 · 추가 · 이번 것만 다른 통장 고르기
+  const bk = banksOf(s);
+  const bank: BankAccount | undefined = bk.banks.find((x) => x.id === b.bankId) ?? defaultBank(s, cur);
+  const [bankSet, setBankSet] = useState(false);
+  const setBanks = (banks: BankAccount[], extra: Partial<BankSender> = {}) => setS({ ...s, bank: undefined, banks, defForeign: bk.defForeign, defKRW: bk.defKRW, ...extra });
+  const setBankText = (text: string) => {
+    if (bank) setBanks(bk.banks.map((x) => (x.id === bank.id ? { ...x, text } : x)));
+    else {
+      const id = `b${Date.now().toString(36)}`;
+      setBanks([{ id, name: cur === 'KRW' ? '원화 통장' : '외화 통장', text }], cur === 'KRW' ? { defKRW: id } : { defForeign: id });
+    }
+  };
   const invoiceNo = b.invoiceNo ?? (t.prefix ? `${t.prefix}.${yymmdd}` : '');
   const minus = claims.filter((c) => c.sameCur);
   const total = r2(amount - minus.reduce((a, c) => a + c.amount, 0));
   const [msg, setMsg] = useState('');
   const save = async () => {
     try {
-      onSave({ date: b.date, invoiceNo: invoiceNo || undefined, labels: b.labels });
+      onSave({ date: b.date, invoiceNo: invoiceNo || undefined, labels: b.labels, bankId: b.bankId });
       const id = toId(team, companyId);
       await Promise.all([saveBankDoc('sender', s), ...(id ? [saveBankDoc(id, t)] : [])]);
       setMsg('저장했어요 ✓');
@@ -92,14 +105,25 @@ export default function BankNoteModal({
       </div>
       <div className="bn-wrap">
         <div className="ps-page bn-page" id="bn-sheet">
-          <div className="bn-head">{area(s.head, (v) => setS({ ...s, head: v }), '회사 이름\n주소\nTel:\ne-mail:', 5)}</div>
+          {/* 머리: 왼쪽 회사 이름 · 오른쪽 주소 · 연락처 → 아래 줄 */}
+          <div className="bn-top">
+            <div className="bn-top-l">
+              <ImgSlot src={s.logo} ro={ro} label="로고 이미지" h={52} onChange={(v) => setS({ ...s, logo: v })} />
+              <input className="ps-in bn-in bn-coname" readOnly={ro} value={s.company ?? ''} placeholder="회사 이름 (예: Artbox Co., Ltd.)" onChange={(e) => setS({ ...s, company: e.target.value })} />
+            </div>
+            <div className="bn-top-r">{area(s.head, (v) => setS({ ...s, head: v }), '주소\n주소\nTel:\ne-mail:', 4)}</div>
+          </div>
           <div className="bn-title">COMMERCIAL INVOICE</div>
           <div className="bn-date">
             DATE: <input className="ps-in bn-in" readOnly={ro} value={dot(b.date)} onChange={(e) => setB({ ...b, date: e.target.value.replace(/\./g, '-') })} />
           </div>
+          {/* To: 첫 줄 = 업체 이름 (굵게) · 아래 = 주소 */}
           <div className="bn-to">
-            <span className="bn-to-l">To:</span>
-            {area(t.to, (v) => setT({ ...t, to: v }), '업체 이름\n담당자\n주소', 3)}
+            <div className="bn-to-name">
+              To:{' '}
+              <input className="ps-in bn-in" readOnly={ro} value={(t.to ?? '').split('\n')[0]} placeholder="업체 이름" onChange={(e) => setT({ ...t, to: [e.target.value, ...(t.to ?? '').split('\n').slice(1)].join('\n') })} />
+            </div>
+            {area((t.to ?? '').split('\n').slice(1).join('\n'), (v) => setT({ ...t, to: [(t.to ?? '').split('\n')[0], v].join('\n') }), '주소', 2)}
           </div>
           <table className="bn-table">
             <thead>
@@ -147,20 +171,110 @@ export default function BankNoteModal({
             </tbody>
           </table>
           <div className="bn-sign">
-            <div className="bn-sign-space">
-              <span>(서명)</span>
-              <span>(명판)</span>
-            </div>
+            <ImgSlot src={s.sign} ro={ro} label="서명 · 명판 이미지" h={76} onChange={(v) => setS({ ...s, sign: v })} />
             <input className="ps-in bn-in" readOnly={ro} value={s.signName ?? ''} placeholder="대표 이름" onChange={(e) => setS({ ...s, signName: e.target.value })} />
             <input className="ps-in bn-in" readOnly={ro} value={s.signTitle ?? ''} placeholder="직함 (President)" onChange={(e) => setS({ ...s, signTitle: e.target.value })} />
             <input className="ps-in bn-in" readOnly={ro} value={s.signCompany ?? ''} placeholder="회사 이름" onChange={(e) => setS({ ...s, signCompany: e.target.value })} />
           </div>
+          <hr className="bn-line" />
           <div className="bn-bank">
-            <b>Beneficiary Info.</b>
-            {area(s.bank, (v) => setS({ ...s, bank: v }), 'Bank name:\nBank Branch:\nAccount name:\nBeneficiary Address:\nAccount no:\nSwift code:', 6)}
+            <div className="bn-bank-h">
+              <b>Beneficiary Info.</b>
+              {!ro && (
+                <span className="no-print bn-bank-pick">
+                  {bk.banks.length > 1 && (
+                    <select value={bank?.id ?? ''} onChange={(e) => setB({ ...b, bankId: e.target.value })} title="이 Bank Note 에 쓸 통장">
+                      {bk.banks.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name}
+                          {x.id === bk.defForeign ? ' · 외화 기본' : ''}
+                          {x.id === bk.defKRW ? ' · 원화 기본' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button className="link small" onClick={() => setBankSet(!bankSet)}>
+                    ⚙ 통장 설정
+                  </button>
+                </span>
+              )}
+            </div>
+            {area(bank?.text, setBankText, 'Bank name:\nBank Branch:\nAccount name:\nBeneficiary Address:\nAccount no:\nSwift code:', 6)}
+            {bankSet && !ro && (
+              <div className="bn-bankset no-print">
+                <p className="muted small">통장마다 이름 · 내용을 적고, 수출 외화 거래 / 국내 원화 거래에 기본으로 쓸 통장을 골라요. 이 거래는 <b>{cur === 'KRW' ? '원화' : '외화'}</b> 라서 {cur === 'KRW' ? '원화' : '외화'} 기본 통장이 먼저 들어가요. 💾 저장해야 남아요.</p>
+                {bk.banks.map((x) => (
+                  <div key={x.id} className="bn-bankrow">
+                    <input value={x.name} placeholder="통장 이름" onChange={(e) => setBanks(bk.banks.map((y) => (y.id === x.id ? { ...y, name: e.target.value } : y)))} />
+                    <label className="small">
+                      <input type="radio" name="defF" checked={bk.defForeign === x.id} onChange={() => setBanks(bk.banks, { defForeign: x.id })} /> 외화 기본
+                    </label>
+                    <label className="small">
+                      <input type="radio" name="defK" checked={bk.defKRW === x.id} onChange={() => setBanks(bk.banks, { defKRW: x.id })} /> 원화 기본
+                    </label>
+                    <button className="link small" onClick={() => setB({ ...b, bankId: x.id })}>
+                      {bank?.id === x.id ? '✓ 이번에 씀' : '이번에 쓰기'}
+                    </button>
+                    <button
+                      className="op-x"
+                      title="통장 빼기"
+                      onClick={() => confirm(`'${x.name}' 통장을 뺄까요?`) && setBanks(bk.banks.filter((y) => y.id !== x.id), { defForeign: bk.defForeign === x.id ? undefined : bk.defForeign, defKRW: bk.defKRW === x.id ? undefined : bk.defKRW })}
+                    >
+                      ✕
+                    </button>
+                    <textarea rows={6} value={x.text} onChange={(e) => setBanks(bk.banks.map((y) => (y.id === x.id ? { ...y, text: e.target.value } : y)))} />
+                  </div>
+                ))}
+                <button
+                  className="small"
+                  onClick={() => {
+                    const id = `b${Date.now().toString(36)}`;
+                    setBanks([...bk.banks, { id, name: bk.banks.length ? '새 통장' : cur === 'KRW' ? '원화 통장' : '외화 통장', text: 'Bank name: \nBank Branch: \nAccount name: \nBeneficiary Address: \nAccount no: \nSwift code: ' }], bk.banks.length ? {} : cur === 'KRW' ? { defKRW: id } : { defForeign: id });
+                  }}
+                >
+                  + 통장 추가
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** 로고 · 서명 이미지 칸: 그림을 골라 넣으면 작게 줄여서 (PNG) 보내는 회사 정보와 같이 저장 · 없으면 빈 자리 */
+function ImgSlot({ src, ro, label, h, onChange }: { src?: string; ro: boolean; label: string; h: number; onChange: (v: string | undefined) => void }) {
+  const pick = (f?: File) => {
+    if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 700 / img.naturalWidth, 300 / img.naturalHeight);
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * scale);
+      c.height = Math.round(img.naturalHeight * scale);
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      onChange(c.toDataURL('image/png'));
+      URL.revokeObjectURL(img.src);
+    };
+    img.src = URL.createObjectURL(f);
+  };
+  return (
+    <div className={`bn-img ${src ? 'has' : ''}`} style={{ height: h }}>
+      {src ? <img src={src} alt="" /> : <span className="no-print">{label}</span>}
+      {!ro && (
+        <span className="bn-img-btns no-print">
+          <label className="link small">
+            {src ? '바꾸기' : '+ 넣기'}
+            <input type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} />
+          </label>
+          {src && (
+            <button className="link small" onClick={() => onChange(undefined)}>
+              빼기
+            </button>
+          )}
+        </span>
+      )}
+    </div>
   );
 }

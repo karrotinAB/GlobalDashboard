@@ -9,11 +9,34 @@ import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
 export interface BankSender {
-  head?: string; // 왼쪽 위 회사 이름 · 주소 · 연락처 (여러 줄)
+  company?: string; // 왼쪽 위 회사 이름
+  logo?: string; // 로고 그림 (작게 줄인 PNG data URL)
+  sign?: string; // 서명 · 명판 그림 (작게 줄인 PNG data URL)
+  head?: string; // 오른쪽 위 주소 · 연락처 (여러 줄)
   signName?: string; // 서명 아래 이름
   signTitle?: string; // 직함
   signCompany?: string; // 회사 이름
-  bank?: string; // Beneficiary Info (여러 줄)
+  bank?: string; // (예전) Beneficiary Info 하나 — banks 가 없을 때만 씀
+  banks?: BankAccount[]; // 받는 통장 여러 개 (외화용 · 원화용 …)
+  defForeign?: string; // 수출 외화 거래 기본 통장 id
+  defKRW?: string; // 국내 원화 거래 기본 통장 id
+}
+export interface BankAccount {
+  id: string;
+  name: string; // 설정에서 보이는 이름 (예: 신한 외화)
+  text: string; // Beneficiary Info 내용 (여러 줄)
+}
+/** 통장 목록 (예전 bank 글 하나만 있으면 그걸 외화 기본으로) */
+export function banksOf(s: BankSender): { banks: BankAccount[]; defForeign?: string; defKRW?: string } {
+  if (s.banks?.length) return { banks: s.banks, defForeign: s.defForeign, defKRW: s.defKRW };
+  if (s.bank) return { banks: [{ id: 'b1', name: '외화 통장', text: s.bank }], defForeign: 'b1' };
+  return { banks: [] };
+}
+/** 이 거래에 쓸 기본 통장: 원화 거래면 원화 기본, 아니면 외화 기본 (없으면 첫 번째) */
+export function defaultBank(s: BankSender, cur: string): BankAccount | undefined {
+  const { banks, defForeign, defKRW } = banksOf(s);
+  const want = cur === 'KRW' ? defKRW : defForeign;
+  return banks.find((b) => b.id === want) ?? banks[0];
 }
 export interface BankTo {
   to?: string; // 받는 사람 (업체 이름 · 담당자 · 주소, 여러 줄)
