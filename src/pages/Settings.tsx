@@ -27,6 +27,7 @@ import { useStoreNames } from '../lib/storeNames';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
 import { seedData } from '../data/seed';
 import { COLLECTIONS } from '../data/backend';
+import ReadStats from '../components/ReadStats';
 import { today, uid, pickColor } from '../lib/date';
 import type { Collections, Company, Member } from '../types';
 
@@ -397,6 +398,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       {showAdm && access.canManage && <HolidayAdmin />}
       {showAdm && access.role === 'admin' && <MemAutoSection />}
       {showAdm && access.role === 'admin' && <SalesApiAdmin />}
+      {showAdm && access.role === 'admin' && <ReadStats />}
 
 
 

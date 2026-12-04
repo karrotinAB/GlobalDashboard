@@ -1,6 +1,7 @@
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { isActive, type CompanyShare } from '../lib/companyShares';
 import type { CollectionName, Collections } from '../types';
+import { meterAdd, meterListen, meterOpen, meterStop } from '../lib/readMeter';
 import { DEFAULT_TEAM, isPersonal, IT_SPACE, physName, TEAMS } from '../lib/team';
 
 export const COLLECTIONS: CollectionName[] = ['members', 'companies', 'tasks', 'orders', 'attendance', 'config', 'claims', 'requests', 'tradeMembers', 'memDirectory', 'memAttendance'];
@@ -202,14 +203,21 @@ export function createFirestoreBackend(db: Firestore): Backend {
         const srcs = sources(col);
         const parts = new Map<string, unknown[]>(); // 여러 곳에서 읽으면 합침
         const got = new Set<string>();
-        return srcs.map((src) =>
-          onSnapshot(
+        return srcs.map((src) => {
+          // 📊 읽기 측정: 30분 넘게 안 들었던 컬렉션이면 첫 결과 = 전부 읽음 · 그 뒤로는 서버에서 바뀐 것만
+          const mk = keyOf(src);
+          let firstSnap = meterListen(mk);
+          const un = onSnapshot(
             col === 'memAttendance'
               ? query(collection(db, src.path), where('date', '>=', new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10))) // 최근 7일만
               : src.cid
                 ? query(collection(db, src.path), where(col === 'companies' ? 'id' : 'companyId', '==', src.cid)) // 공유받은 업체 것만
                 : collection(db, src.path),
             (snap) => {
+              if (firstSnap) {
+                meterAdd(src.path, snap.size);
+                firstSnap = false;
+              } else if (!snap.metadata.fromCache) meterAdd(src.path, snap.docChanges().filter((c) => !c.doc.metadata.hasPendingWrites).length);
               parts.set(keyOf(src), snap.docs.map((d) => ({ ...d.data(), id: d.id, ...(src.tag ? { team: src.tag } : {}), ...(src.share ? { _src: src.share } : {}) })));
               got.add(keyOf(src));
               const base = srcs.filter((x) => !x.cid);
@@ -236,14 +244,19 @@ export function createFirestoreBackend(db: Firestore): Backend {
               }
               reject(new Error(`${src.path}: ${err.message}`));
             },
-          ),
-        );
+          );
+          return () => {
+            meterStop(mk);
+            un();
+          };
+        });
       });
     });
 
   return {
     mode: 'firestore',
     load() {
+      if (!ready) meterOpen(trade ? 'trade' : team);
       if (!ready) ready = loadShares().then(() => start());
       return ready.then((d) => ({ ...d }));
     },
