@@ -10463,3 +10463,6 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 /* 주문 관리 묶음 줄: 묶음 전체 선택 */
 .order-table tr.bundle-head input.bundle-sel { opacity: .55; margin: 0 4px 0 0; accent-color: #fff; }
 .order-table tr.bundle-head:hover input.bundle-sel, .order-table tr.bundle-head input.bundle-sel.some { opacity: 1; }
+/* 주문 관리: 끌어서 여러 줄 선택하는 동안 글자 선택 막기 */
+body.drag-selecting, body.drag-selecting * { user-select: none !important; cursor: default; }
+body.drag-selecting .order-table input.sel { opacity: 1; }

@@ -340,6 +340,58 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       />
     );
   };
+  // 끌어서 여러 줄 선택: 체크칸(왼쪽) 이나 주문 이름 칸을 누른 채 다른 줄로 끌면 그 사이 줄이 모두 선택 (처음 줄이 선택돼 있었으면 빼기)
+  const dragSel = useRef<{ start: string; add: boolean; base: Set<string>; on: boolean } | null>(null);
+  const onTableMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0 || mobile) return;
+    const t = e.target as HTMLElement;
+    const tr = t.closest('tr[data-oid]') as HTMLElement | null;
+    if (!tr || !t.closest('td.c-gutter, td.c-name') || t.closest('.row-handle, button, textarea, input:not(.sel)')) return;
+    const start = tr.dataset.oid!;
+    dragSel.current = { start, add: !selected.has(start), base: new Set(selected), on: false };
+    const ids = () => Array.from(document.querySelectorAll<HTMLElement>('.order-table tr[data-oid]')).map((x) => x.dataset.oid!);
+    const move = (ev: MouseEvent) => {
+      const d = dragSel.current;
+      if (!d) return;
+      const cur = (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('tr[data-oid]') as HTMLElement | null)?.dataset.oid;
+      if (!cur) return;
+      if (!d.on) {
+        if (cur === d.start) return;
+        d.on = true; // 다른 줄로 넘어가면 끌어서 선택 시작
+        document.body.classList.add('drag-selecting');
+      }
+      window.getSelection()?.removeAllRanges();
+      const all = ids();
+      const a = all.indexOf(d.start);
+      const b = all.indexOf(cur);
+      if (a < 0 || b < 0) return;
+      const range = all.slice(Math.min(a, b), Math.max(a, b) + 1);
+      const n = new Set(d.base);
+      for (const id of range) {
+        if (d.add) n.add(id);
+        else n.delete(id);
+      }
+      setSelected(n);
+    };
+    const up = () => {
+      const d = dragSel.current;
+      dragSel.current = null;
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      if (!d?.on) return;
+      document.body.classList.remove('drag-selecting');
+      window.getSelection()?.removeAllRanges();
+      // 끌기가 끝난 자리의 클릭(이름 고치기 · 체크칸)은 한 번 무시
+      const stop = (ce: MouseEvent) => {
+        ce.stopPropagation();
+        ce.preventDefault();
+      };
+      window.addEventListener('click', stop, { capture: true, once: true });
+      window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 50);
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
   const toggleSel = (id: string) =>
     setSelected((prev) => {
       const n = new Set(prev);
@@ -594,7 +646,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         onMouseOver={(e) => setHoverOid((e.target as HTMLElement).closest<HTMLElement>('tr[data-oid]')?.dataset.oid ?? null)}
         onMouseLeave={() => setHoverOid(null)}
       >
-        <table className={`order-table ${rows.some((o) => isOrderDone(o)) ? 'has-done' : ''} ${mobile ? 'm-list' : ''}`}>
+        <table className={`order-table ${rows.some((o) => isOrderDone(o)) ? 'has-done' : ''} ${mobile ? 'm-list' : ''}`} onMouseDown={onTableMouseDown}>
           <thead>
             {mobile ? (
               <tr>
