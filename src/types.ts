@@ -377,13 +377,17 @@ export function invoiceRule(co: string, store: string, dates: string[]): string 
 }
 
 /** 매장 약자: 설정 › 매장 설정의 지점 약자 (실제로 넣은 값만 — 없으면 '') */
-export function storeAbbrOfOrder(o: Order, co?: Company): string {
+//   branches = ERP 거래처 정보의 지점 약자 (BRANCH_NAME · storeBranches) — 이게 원래 약자라 먼저, 없으면 설정에 직접 넣은 약자
+export function storeAbbrOfOrder(o: Order, co?: Company, branches?: Record<string, string>): string {
   const sc = o.storeCode?.trim() ?? '';
-  return ((sc && co?.storeAbbr?.[sc]) || '').trim().toUpperCase();
+  if (!sc) return '';
+  const erp = (branches?.[sc] ?? '').trim();
+  if (/^[A-Za-z0-9]{2,6}$/.test(erp)) return erp.toUpperCase();
+  return (co?.storeAbbr?.[sc] ?? '').trim().toUpperCase();
 }
 /** 저장한 번호가 없을 때 1차로 넣어주는 번호 (업체 약자 = 설정 > 매장 설정) — 업체 약자가 없으면 '' */
-export function autoInvoiceOf(orders: Order[], co?: Company): string {
+export function autoInvoiceOf(orders: Order[], co?: Company, branches?: Record<string, string>): string {
   if (!co?.invoiceCode) return '';
-  const stores = [...new Set(orders.map((o) => storeAbbrOfOrder(o, co)))];
+  const stores = [...new Set(orders.map((o) => storeAbbrOfOrder(o, co, branches)))];
   return invoiceRule(co.invoiceCode, stores.length === 1 ? stores[0] : '', orders.map((o) => o.orderDate ?? ''));
 }

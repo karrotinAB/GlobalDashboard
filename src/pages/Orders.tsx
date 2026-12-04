@@ -13,7 +13,7 @@ import { useAccess } from '../components/AuthGate';
 import CompanyPicker from '../components/CompanyPicker';
 import { LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
-import { autoInvoiceOf, invoiceOf, invoiceRule, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
+import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
@@ -522,14 +522,12 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     if (key === 'invoice' && !o.invoice) return setInvFor(o);
     save('orders', { ...o, [key]: !o[key] });
   };
-  // 매장 약자: 실제로 불러온 값만 — 설정 › 매장 설정의 지점 약자 → ERP 거래처 정보의 지점 이름(영문 약자 모양일 때). 없으면 빈칸
+  // 매장 약자: ERP 거래처 정보의 지점 약자(BRANCH_NAME) → 없으면 설정 › 매장 설정에 넣은 약자. 없으면 빈칸
   const invCo = invFor ? companyById.get(invFor.companyId ?? '') : undefined;
   const invBranches = useStoreBranches(invCo?.storeCodes ?? []);
   const storeAbbrOf = (o: Order) => {
-    const sc = o.storeCode?.trim() ?? '';
     const co = companyById.get(o.companyId ?? '');
-    const v = ((sc && (co?.storeAbbr?.[sc] || invBranches[sc] || byStoreBranches[sc])) || '').trim();
-    return /^[A-Za-z0-9]{2,6}$/.test(v) ? v.toUpperCase() : '';
+    return storeAbbrOfOrder(o, co, { ...byStoreBranches, ...invBranches });
   };
   const saveInvoice = (o: Order, no: string) => {
     const v = no.trim() || undefined;
@@ -1555,7 +1553,9 @@ function BundleColor({ color, onPick }: { color: string; onPick: (c: string) => 
 function SavedErp({ o, onEditInvoice }: { o: Order; onEditInvoice?: (o: Order) => void }) {
   const { data } = useStore();
   const { companyById } = useLookups();
-  const auto = invoiceOf(o) ? '' : autoInvoiceOf(o.bundle ? data.orders.filter((x) => x.bundle?.id === o.bundle!.id) : [o], companyById.get(o.companyId ?? ''));
+  const co = companyById.get(o.companyId ?? '');
+  const branches = useStoreBranches(co?.storeCodes ?? []);
+  const auto = invoiceOf(o) ? '' : autoInvoiceOf(o.bundle ? data.orders.filter((x) => x.bundle?.id === o.bundle!.id) : [o], co, branches);
   const rows = o.outRows ?? [];
   const ok = rows.filter((r) => r.status === '출고승인');
   return (

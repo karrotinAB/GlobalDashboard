@@ -8,7 +8,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { useLookups, useStore } from '../data/store';
 import { DateCell } from '../components/OrderCells';
 import { Modal } from '../components/ui';
-import { fmtCur, useOrderUsd } from '../lib/sales';
+import { fmtCur, useOrderUsd, useStoreBranches } from '../lib/sales';
 import { deleteRequestFile, uploadShipFile } from '../lib/trade';
 import { autoInvoiceOf, invoiceOf, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
 import { useAccess } from '../components/AuthGate';
@@ -62,6 +62,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const myRole = acc.role === 'trade' ? '무역사무' : acc.role === 'admin' ? '관리자' : '조원';
   // readOnly: 팀장님 · 이사님 — 무역사무 화면 그대로, 아무것도 못 고침
   const companyById = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies]);
+  const branches = useStoreBranches(companies.flatMap((c) => (c.invoiceCode ? c.storeCodes ?? [] : []))); // 인보이스 번호의 매장 약자 (ERP 지점 약자)
   const fxc = useOrderUsd(companies, orders);
   // 외화 금액 칸의 통화: 업체 수출 통화 (원화 업체면 ERP 외화는 USD)
   const fgnCur = (o: Order) => (fxc.curOf(o) === 'KRW' ? 'USD' : fxc.curOf(o));
@@ -384,7 +385,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const os = [...ordersOf(c, orders), ...orders.filter((o) => (cn?.orderIds ?? []).includes(o.id))];
     // 인보이스 번호: 주문 관리에 저장한 번호 → 그 출고 Bank Note 번호 → 없으면 규칙대로 (업체약자.매장약자.주문일) → 클레임 이름
     const inv = [...new Set(os.map((o) => invoiceOf(o) || (o.bundle?.ship ?? o.ship)?.bankNote?.invoiceNo).filter(Boolean))].join(', ');
-    const auto = inv || !os.length ? '' : autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''));
+    const auto = inv || !os.length ? '' : autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''), branches);
     return `${kind} (${inv || auto || c.title})`;
   };
 
@@ -763,7 +764,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
           companyName={companyById.get(bankGroup.companyId ?? '')?.name ?? ''}
           cur={curOf(bankGroup)}
           amount={Math.round(packing(bankGroup) * 100) / 100}
-          loadedInvoice={[...new Set(bankGroup.orders.map(invoiceOf).filter(Boolean))].join(', ') || autoInvoiceOf(bankGroup.orders, companyById.get(bankGroup.companyId ?? '')) || undefined}
+          loadedInvoice={[...new Set(bankGroup.orders.map(invoiceOf).filter(Boolean))].join(', ') || autoInvoiceOf(bankGroup.orders, companyById.get(bankGroup.companyId ?? ''), branches) || undefined}
           claims={linkedClaims(bankGroup).map((c) => ({ id: c.id, label: claimLabel(c), amount: c.claimAmount ?? 0, sameCur: claimCur(c) === curOf(bankGroup) }))}
           saved={bankGroup.ship.bankNote}
           readOnly={readOnly}

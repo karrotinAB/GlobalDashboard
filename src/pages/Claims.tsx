@@ -17,7 +17,7 @@ import CompanyPicker from '../components/CompanyPicker';
 import { LinkedTeamView } from './Overview';
 import { storage } from '../firebase';
 import { claimConverted, claimCur, claimCurOptions, claimPacking, curOptionLabel, fmtMoney, ordersOf, useClaimFx } from '../lib/claimCur';
-import { exportCur } from '../lib/sales';
+import { exportCur, useStoreBranches } from '../lib/sales';
 
 type Source = {
   key: string;
@@ -41,6 +41,7 @@ export default function Claims() {
   // 팀장님·이사님: '내 담당'에서 뺀 업체라도 클레임이 있으면 계속 보이고, ＋ 업체 추가에서 모든 업체(1~3조 포함)를 고를 수 있게
   //  (클레임 있는 업체는 칩으로, 나머지는 ＋ 업체 추가 목록에)
   const { companies, companyById } = useLookups();
+  const invBranches = useStoreBranches(companies.flatMap((c) => (c.invoiceCode ? c.storeCodes ?? [] : []))); // 인보이스 번호의 매장 약자 (ERP 지점 약자)
   const allClaims = [...data.claims, ...useMirrorClaims(auditorView ? [] : companies)]; // 조 업체 클레임도 (칩·숫자) · IT팀은 이미 같이 불러옴
   // 주문 관리의 [클레임] 버튼으로 오면 #/claims?c=업체id
   const [companyFilter, setCompanyFilterState] = useState(() => {
@@ -103,7 +104,7 @@ export default function Claims() {
     if (!os.length) return null;
     const saved = [...new Set(os.map(invoiceOf).filter(Boolean))].join(', ');
     if (saved) return { no: saved, auto: false };
-    const auto = autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''));
+    const auto = autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''), invBranches);
     return auto ? { no: auto, auto: true } : null;
   };
   const sheet = companyById.get(companyFilter);
