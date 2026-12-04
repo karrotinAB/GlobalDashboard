@@ -10470,3 +10470,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 
 /* 관리부 패킹: 사람마다 숫자가 다를 수 있을 때 알림 */
 .pk-sync-warn { background: #fff4e0; border: 1px solid #f0c987; color: #7a4b00; border-radius: 8px; padding: 6px 10px; font-size: 12.5px; margin: 6px 0; }
+/* 클레임 목록: 이 클레임을 뺀 출고의 Bank Note */
+.bank-chip { background: #eef8f1; border-color: #bfe0c9; }
+.bank-chip .link { color: #2e7a4b; text-decoration: none; }

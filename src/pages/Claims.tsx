@@ -107,6 +107,17 @@ export default function Claims() {
     const auto = autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''), invBranches);
     return auto ? { no: auto, auto: true } : null;
   };
+  /** 이 클레임을 빼 준 출고 (출고 관리에서 연결) — 🏦 Bank Note 로 바로 가기 */
+  const banksOfClaim = (c: Claim) => {
+    const seen = new Map<string, { oid: string; name: string; made: boolean }>();
+    for (const o of data.orders) {
+      const ship = o.bundle ? o.bundle.ship : o.ship;
+      if (!ship?.claimIds?.includes(c.id)) continue;
+      const k = o.bundle ? `b:${o.bundle.id}` : `o:${o.id}`;
+      if (!seen.has(k)) seen.set(k, { oid: o.id, name: o.bundle ? o.bundle.name || '묶음' : o.name, made: !!ship.bankNote });
+    }
+    return [...seen.values()];
+  };
   const sheet = companyById.get(companyFilter);
 
   /** 클레임을 걸 수 있는 대상: 묶음(이름으로) + 개별 주문 */
@@ -433,6 +444,15 @@ export default function Claims() {
                           </button>
                         </span>
                       )}
+                      {/* 출고 관리에서 이 클레임을 뺀 출고의 Bank Note */}
+                      {!(c as Claim & { team?: string }).team &&
+                        banksOfClaim(c).map((b) => (
+                          <span key={b.oid} className="file-chip cn-chip bank-chip">
+                            <a className="link" href={`#/shipping?hl=${encodeURIComponent(b.oid)}&bank=1`} title={`출고 관리 › ${b.name} 의 Bank Note ${b.made ? '열기' : '만들기'}`}>
+                              🏦 Bank Note{b.made ? '' : ' 만들기'}
+                            </a>
+                          </span>
+                        ))}
                       {(c.files ?? []).map((f) => (
                         <span key={f.url} className="file-chip">
                           <a href={f.url} target="_blank" rel="noreferrer" title={f.name}>

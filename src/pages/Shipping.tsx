@@ -80,6 +80,8 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   }, [calPick]);
   // 주문 관리 ⋯ '출고 관리에서 보기' (#/shipping?hl=주문id): 그 주문이 든 줄을 찾아 보이게 · 스크롤 · 반짝
   const [hl, setHl] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('hl'));
+  // 클레임 목록의 🏦 Bank Note (#/shipping?hl=주문id&bank=1): 그 출고의 Bank Note 를 바로 엶
+  const [hlBank] = useState(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('bank') === '1');
   const [files, setFiles] = useState<{ key: string; step: FileStep } | null>(null);
   const viewKey = trade ? 'gd:shipView:trade' : 'gd:shipView';
   const [view, setView] = useState<'list' | 'cal'>(() => {
@@ -134,6 +136,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     setQ('');
     setView('list');
     setLastSeen(g.key);
+    if (hlBank) setBankKey(g.key);
     let n = 0;
     const t = window.setInterval(() => {
       const tr = document.querySelector<HTMLElement>(`tr[data-gkey="${CSS.escape(g.key)}"]`);
