@@ -128,6 +128,30 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
     };
   }, [s]);
 
+  // click: 이 장에서 팝업을 열어 보여주기 (페이지가 늦게 그려져도 잠깐 기다렸다가) · 다른 장으로 가면 그 팝업 닫기
+  useEffect(() => {
+    if (!s?.click) return;
+    const sel = s.click;
+    let opened = false;
+    const before = document.querySelectorAll('[role="dialog"]').length;
+    const timer = window.setInterval(() => {
+      const el = document.querySelector<HTMLElement>(sel);
+      if (!el) return;
+      window.clearInterval(timer);
+      el.click();
+      opened = true;
+    }, 200);
+    const giveUp = window.setTimeout(() => window.clearInterval(timer), 6000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(giveUp);
+      if (!opened) return;
+      // 이 장에서 연 팝업만 (위에 쌓인 것부터) 닫기
+      const dialogs = Array.from(document.querySelectorAll('[role="dialog"]')).filter((d) => !d.closest('.pm'));
+      for (const d of dialogs.slice(before).reverse()) d.querySelector<HTMLButtonElement>('[aria-label="닫기"]')?.click();
+    };
+  }, [s]);
+
   // 밝게 할 부분 찾기 (페이지가 늦게 그려져도 따라가게 계속 잼) · 처음 찾으면 그쪽으로 스크롤
   useLayoutEffect(() => {
     setBox(null);

@@ -92,7 +92,7 @@ export const GUIDE_DECK: GuideStep[] = [
   // ───────── 4. 출고 관리
   { id: 'ship', section: C4, page: 'shipping', kicker: '출고 관리', title: '출고 일정 · 서류 · 입금', body: ['📋 목록 / 📅 달력으로 보기', 'DOC · CARGO · ETD · ETA · ON BOARD 날짜', '결재서류가 끝나면 "완료"로'] },
   { id: 'ship-detail', section: C4, page: 'shipping', kicker: '출고 관리', title: '한 건 자세히', body: ['· ON BOARD 는 ETD 를 따라가고, 바뀌면 (딜레이 +N일)', '· 외화정리 · 수출면장 · 입금 · 클레임 연결', '· 📜 기록: 누가 언제 무엇을 바꿨는지', '· 구매확인서 업체는 외화 · 면장 · ON BOARD 칸이 없어요'] },
-  { id: 'ship-bank', fresh: true, section: C4, page: 'shipping', kicker: '출고 관리 › 한 건 자세히', title: '🏦 Bank Note · 📄 Claim Note', body: ['클레임 연결 옆 📄 Claim Note → 그 Credit Note 미리보기', '🏦 Bank Note: 이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)', '인보이스 번호는 주문 관리에서 불러옴 (없으면 업체약자.매장약자.주문일 규칙대로) · 업체별 To 기억 · 🖨 PDF'] },
+  { id: 'ship-bank', fresh: true, section: C4, page: 'shipping', click: 'button.sh-title', note: 'right', kicker: '출고 관리 › 한 건 자세히', title: '🏦 Bank Note · 📄 Claim Note', body: ['클레임 연결 옆 📄 Claim Note → 그 Credit Note 미리보기', '🏦 Bank Note: 이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)', '인보이스 번호는 주문 관리에서 불러옴 (없으면 업체약자.매장약자.주문일 규칙대로) · 업체별 To 기억 · 🖨 PDF'] },
   { id: 'ship-co', fresh: true, section: C4, page: 'shipping', kicker: '출고 관리', title: 'C/O (원산지증명) 칸', body: ['ON BOARD 뒤에 C/O 칸 — C/O 가 필요한 업체가 보일 때만', '필요 없는 업체는 "–"', '업체별 C/O 필요 여부는 설정 › 매장 설정 ⚙ 업체 설정 창에서'] },
 
   // ───────── 5. 클레임

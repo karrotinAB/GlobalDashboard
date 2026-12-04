@@ -169,6 +169,20 @@ export default function BankNoteModal({
                 <tr key={c.id} className={c.sameCur ? '' : 'bn-off'}>
                   <td>
                     <input className="ps-in bn-in c" readOnly={ro} value={b.labels?.[c.id] ?? c.label} onChange={(e) => setB({ ...b, labels: { ...b.labels, [c.id]: e.target.value } })} />
+                    {!ro && b.labels?.[c.id] !== undefined && b.labels[c.id] !== c.label && (
+                      <span className="bn-prefix no-print">
+                        <button
+                          className="link small"
+                          onClick={() => {
+                            const { [c.id]: _x, ...rest } = b.labels ?? {};
+                            void _x;
+                            setB({ ...b, labels: rest });
+                          }}
+                        >
+                          ↻ 인보이스 번호로 ({c.label})
+                        </button>
+                      </span>
+                    )}
                   </td>
                   <td className="c">
                     {money(cur, c.amount)}

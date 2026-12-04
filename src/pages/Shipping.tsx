@@ -382,8 +382,10 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const kinds = ['shortage', 'defective', 'excess'].filter((k) => (secs[k] ?? []).length);
     const kind = kinds.length === 1 && kinds[0] !== 'excess' ? (kinds[0] === 'shortage' ? 'Shortage' : 'Defective') : 'Claim';
     const os = [...ordersOf(c, orders), ...orders.filter((o) => (cn?.orderIds ?? []).includes(o.id))];
+    // 인보이스 번호: 주문 관리에 저장한 번호 → 그 출고 Bank Note 번호 → 없으면 규칙대로 (업체약자.매장약자.주문일) → 클레임 이름
     const inv = [...new Set(os.map((o) => invoiceOf(o) || (o.bundle?.ship ?? o.ship)?.bankNote?.invoiceNo).filter(Boolean))].join(', ');
-    return `${kind} (${inv || c.title})`;
+    const auto = inv || !os.length ? '' : autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''));
+    return `${kind} (${inv || auto || c.title})`;
   };
 
   return (
