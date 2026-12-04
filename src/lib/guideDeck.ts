@@ -98,7 +98,7 @@ export const GUIDE_DECK: GuideStep[] = [
   // ───────── 5. 클레임
   { id: 'claims', section: C5, page: 'claims', ls: { 'gd:claimTab': 'link' }, kicker: '클레임 › 🔗 연결하기', title: '주문 정보를 끌어와 클레임 기록', body: ['주문 관리의 패킹 금액(원화 · 외화)을 그대로', '묶음 · 주문 여러 개를 한 클레임으로 (체크해서 불러오기 · 금액 합계)', '클레임 금액 · 서류 · 환급 완료 · 출고 관리와 연결'] },
   { id: 'claims-cn', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ Claim Note', title: 'Credit Note 만들기', body: ['주문(묶음)을 고르면 회사 API 주문 상세에서 단가를 자동으로', 'Shortage · Defective · Excess 코드를 한꺼번에 붙여 넣기 · 제품명은 한글명 자동', '수량 · 단가 등은 엑셀에서 세로로 복사해 붙여 넣으면 아래로 차례로'] },
-  { id: 'claims-cn2', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ Claim Note', title: '계산 · 저장 · 엑셀', body: ['Total = Shortage + Defective − Excess (판매·사용이면 30% 할인 → 70% 차감 · 폐기면 차감 없음)', '💾 저장 → 연결하기에 클레임으로 (기존 클레임에 붙이기도) · 파일 칸에 📄 Credit Note', '목록에서 누르면 미리보기 → 📥 엑셀 (보내는 양식 그대로) · ✏️ 수정'] },
+  { id: 'claims-cn2', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, scroll: 'bottom', note: 'top', kicker: '클레임 › ✍️ Claim Note', title: '계산 · 저장 · 엑셀', body: ['Total = Shortage + Defective − Excess (판매·사용이면 30% 할인 → 70% 차감 · 폐기면 차감 없음)', '💾 저장 → 연결하기에 클레임으로 (기존 클레임에 붙이기도) · 파일 칸에 📄 Credit Note', '목록에서 누르면 미리보기 → 📥 엑셀 (보내는 양식 그대로) · ✏️ 수정'] },
 
   // ───────── 6. 보고방
   { id: 'reports', section: C6, page: 'reports', kicker: '📑 보고방', title: '팀장님 · 이사님께 보고', body: ['보고 올리기 · 확인 체크 · 답글 · 이모지 반응', '새 답변은 빨간 점 + 알림'] },

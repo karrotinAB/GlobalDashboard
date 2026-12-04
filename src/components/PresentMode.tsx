@@ -128,6 +128,18 @@ export default function PresentMode({ allowed }: { allowed: boolean }) {
     };
   }, [s]);
 
+  // scroll: 'bottom' — 페이지가 다 그려질 때까지 잠깐 몇 번 맨 아래로
+  useEffect(() => {
+    if (s?.scroll !== 'bottom') return;
+    let n = 0;
+    const down = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: n ? 'auto' : 'smooth' });
+    const timer = window.setInterval(() => {
+      down();
+      if (++n >= 8) window.clearInterval(timer);
+    }, 300);
+    return () => window.clearInterval(timer);
+  }, [s]);
+
   // click: 이 장에서 팝업을 열어 보여주기 (페이지가 늦게 그려져도 잠깐 기다렸다가) · 다른 장으로 가면 그 팝업 닫기
   useEffect(() => {
     if (!s?.click) return;

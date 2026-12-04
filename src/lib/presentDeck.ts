@@ -53,6 +53,8 @@ export interface PresentStep {
   bare?: boolean;
   /** 이 장에 오면 페이지 안 탭을 골라 둠 (예: { 'gd:ordersTab': 'pack' }) */
   ls?: Record<string, string>;
+  /** 이 장에 오면 페이지 맨 아래로 내려서 보여주기 */
+  scroll?: 'bottom';
   /** 이 장에 오면 눌러서 열 것 (CSS 선택자, 예: 출고 한 건 팝업) — 다른 장으로 가면 연 팝업을 닫고 원래 페이지로 */
   click?: string;
   /** 메모 위치 (기본: 오른쪽 아래) */

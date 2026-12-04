@@ -196,7 +196,7 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
   const cur = co?.exportCurrency || 'USD';
   const picked = cn.orderIds.map((id) => orders.find((o) => o.id === id)).filter((o): o is Order => !!o);
   const [picking, setPicking] = useState(false);
-  const [raw, setRaw] = useState<Detail | null>(null); // 🔍 API 응답 보기
+  const [infoId, setInfoId] = useState<string | null>(null); // 🔍 누른 주문: 매장코드 · 주문일자 보기
   // 주문 상세 (수출번호마다): 코드 → 단가
   const [details, setDetails] = useState<Record<string, Detail>>({});
   const load = async (expNo: string, refresh = false) => {
@@ -389,10 +389,13 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
                     ↻
                   </button>
                 )}
-                {d && !d.loading && !d.err && (
-                  <button className="link small" title="API 응답 보기 (칸 이름 · 앞부분)" onClick={() => setRaw(d)}>
-                    🔍
-                  </button>
+                <button className="link small" title="매장코드 · 주문일자 확인" onClick={() => setInfoId(infoId === o.id ? null : o.id)}>
+                  🔍
+                </button>
+                {infoId === o.id && (
+                  <span className="cn-oinfo small">
+                    매장 <b>{o.storeCode || '-'}</b> · 주문일 <b>{o.orderDate ? o.orderDate.replace(/-/g, '.') : '-'}</b>
+                  </span>
                 )}
                 <button className="op-x" onClick={() => setCN({ orderIds: cn.orderIds.filter((x) => x !== o.id) })}>
                   ✕
@@ -533,21 +536,6 @@ function Editor({ init, companies, orders, claims, onClose, onSave, tabs }: { in
           <b>{orderTotal ? fmt(cur, orderTotal) : '주문을 연결해 주세요'}</b>
         </div>
       </section>
-      {raw && (
-        <Modal title={`🔍 주문 상세 응답 · ${raw.expNo}`} onClose={() => setRaw(null)} wide>
-          <p className="small">
-            제품 줄 <b>{raw.rows.length}</b>개 · 받은 때 {raw.at ? new Date(raw.at).toLocaleString('ko-KR') : '-'}
-          </p>
-          <p className="small">
-            줄 칸 이름: <code>{(raw.fields ?? Object.keys(raw.rows[0] ?? {})).join(', ') || '(없음)'}</code>
-          </p>
-          {raw.rows[0] && (
-            <pre className="cn-raw">{JSON.stringify(raw.rows.slice(0, 3), null, 2)}</pre>
-          )}
-          <p className="muted small">API 응답 앞부분 (그대로):</p>
-          <pre className="cn-raw">{raw.sample || '(예전에 받은 거라 없어요 — ↻ 로 새로 받으면 보여요)'}</pre>
-        </Modal>
-      )}
       {picking && (
         <Modal title="🔗 주문 연결" onClose={() => setPicking(false)} wide>
           <div className="cn-pick">
