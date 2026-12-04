@@ -9296,7 +9296,8 @@ button.drawer-tools-head:hover { background: var(--primary-soft); }
 .sh-detail-h { color: var(--ink-2); font-weight: 600; margin-bottom: 4px; }
 .sh-detail .sh-dates { max-width: 640px; margin: 0 0 12px; }
 .sh-memo-add { display: inline-block; margin-top: 4px; font-size: 12px; }
-.sh-memo-view { all: unset; cursor: pointer; display: block; margin-top: 4px; font-size: 12px; color: var(--ink-2); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 메모: 길면 두 줄까지 · 넘치면 … */
+.sh-memo-view { all: unset; cursor: pointer; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--ink-2); max-width: 200px; overflow: hidden; white-space: normal; word-break: break-word; }
 .sh-memo-view:hover { text-decoration: underline; }
 .sh-step.on { color: var(--primary); }
 .sh-cos .cchip.on { color: var(--ink) !important; }
