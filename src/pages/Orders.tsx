@@ -341,14 +341,23 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     );
   };
   // 끌어서 여러 줄 선택: 체크칸(왼쪽) 이나 주문 이름 칸을 누른 채 다른 줄로 끌면 그 사이 줄이 모두 선택 (처음 줄이 선택돼 있었으면 빼기)
-  const dragSel = useRef<{ start: string; add: boolean; base: Set<string>; on: boolean } | null>(null);
+  //   단계 체크칸 (실주문 · ERP 등록 · 입고처리 · 출고) 도: 누른 채 위아래로 끌면 그 사이 줄을 모두 같은 값으로 (처음 칸이 바뀌는 쪽으로)
+  //   인보이스는 번호를 적어야 해서 빼고 (하나씩)
+  const dragSel = useRef<{ start: string; add: boolean; base: Set<string>; on: boolean; step?: OrderStepKey; range?: string[] } | null>(null);
+  const [stepDrag, setStepDrag] = useState<{ k: OrderStepKey; ids: Set<string>; val: boolean } | null>(null);
   const onTableMouseDown = (e: React.MouseEvent) => {
     if (e.button !== 0 || mobile) return;
     const t = e.target as HTMLElement;
     const tr = t.closest('tr[data-oid]') as HTMLElement | null;
-    if (!tr || !t.closest('td.c-gutter, td.c-name') || t.closest('.row-handle, button, textarea, input:not(.sel)')) return;
+    if (!tr) return;
+    const stepK = (t.closest('td.c-step') as HTMLElement | null)?.dataset.k as OrderStepKey | undefined;
+    const onStep = !!stepK && stepK !== 'invoice' && t.matches('input[type=checkbox]');
+    if (!onStep && (!t.closest('td.c-gutter, td.c-name') || t.closest('.row-handle, button, textarea, input:not(.sel)'))) return;
     const start = tr.dataset.oid!;
-    dragSel.current = { start, add: !selected.has(start), base: new Set(selected), on: false };
+    const startOrder = data.orders.find((o) => o.id === start);
+    dragSel.current = onStep
+      ? { start, add: !startOrder?.[stepK!], base: new Set(), on: false, step: stepK }
+      : { start, add: !selected.has(start), base: new Set(selected), on: false };
     const ids = () => Array.from(document.querySelectorAll<HTMLElement>('.order-table tr[data-oid]')).map((x) => x.dataset.oid!);
     // 마지막 마우스 위치 — 휠로 내리거나 (아래 · 위 끝에 대면) 자동으로 내려갈 때도 그 자리 줄까지 선택
     let px = e.clientX;
@@ -374,6 +383,11 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       const b = all.indexOf(cur);
       if (a < 0 || b < 0) return;
       const range = all.slice(Math.min(a, b), Math.max(a, b) + 1);
+      if (d.step) {
+        d.range = range;
+        setStepDrag({ k: d.step, ids: new Set(range), val: d.add });
+        return;
+      }
       const n = new Set(d.base);
       for (const id of range) {
         if (d.add) n.add(id);
@@ -398,6 +412,13 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       window.removeEventListener('mouseup', up);
       if (!d?.on) return;
       document.body.classList.remove('drag-selecting');
+      if (d.step && d.range) {
+        const k = d.step;
+        const ids = new Set(d.range);
+        const ch = data.orders.filter((o) => ids.has(o.id) && !!o[k] !== d.add).map((o) => ({ ...o, [k]: d.add }));
+        if (ch.length) void saveMany('orders', ch).finally(() => setStepDrag(null));
+        else setStepDrag(null);
+      }
       window.getSelection()?.removeAllRanges();
       // 끌기가 끝난 자리의 클릭(이름 고치기 · 체크칸)은 한 번 무시
       const stop = (ce: MouseEvent) => {
@@ -1093,8 +1114,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     ];
     rowMenus.current.set(o.id, menuItems);
     const step = (k: OrderStepKey, label: string) => (
-      <td key={k} className="c-step">
-        <input type="checkbox" checked={o[k]} onChange={() => toggle(o, k)} aria-label={label} />
+      <td key={k} className="c-step" data-k={k}>
+        <input type="checkbox" checked={stepDrag?.k === k && stepDrag.ids.has(o.id) ? stepDrag.val : !!o[k]} onChange={() => toggle(o, k)} aria-label={label} />
       </td>
     );
     return (
