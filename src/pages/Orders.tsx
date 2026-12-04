@@ -312,6 +312,34 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
 
   // 선택 → 묶기 / 묶음 빼기
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // 묶음 전체 선택: 다 골라져 있으면 모두 빼고, 아니면 모두 고름
+  const toggleSelMany = (ids: string[]) =>
+    setSelected((prev) => {
+      const n = new Set(prev);
+      const all = ids.every((id) => n.has(id));
+      for (const id of ids) {
+        if (all) n.delete(id);
+        else n.add(id);
+      }
+      return n;
+    });
+  const bundleSel = (orders: Order[]) => {
+    const ids = orders.map((o) => o.id);
+    const k = ids.filter((id) => selected.has(id)).length;
+    return (
+      <input
+        type="checkbox"
+        className={`sel bundle-sel ${k ? 'some' : ''}`}
+        checked={k === ids.length && k > 0}
+        ref={(el) => {
+          if (el) el.indeterminate = k > 0 && k < ids.length;
+        }}
+        onChange={() => toggleSelMany(ids)}
+        onClick={(e) => e.stopPropagation()}
+        title="묶음 전체 선택"
+      />
+    );
+  };
   const toggleSel = (id: string) =>
     setSelected((prev) => {
       const n = new Set(prev);
@@ -345,6 +373,9 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   // 묶음 출고일: 묶음 안 주문 모두에 같이 저장 (묶음 정보는 주문마다 들어 있음)
   const setBundleShip = (b: OrderBundle, shipDate?: string) =>
     saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: { ...b, ...o.bundle!, shipDate: shipDate || undefined } })));
+  // 묶음 패킹 완료일: 묶음 안 주문 모두에 한 번에
+  const setBundlePacking = (b: OrderBundle, v: string) =>
+    saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, packing: v.trim() || undefined })));
   const dissolve = (b: OrderBundle) => saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: undefined })));
 
   // 끌어서 위치 바꾸기: 놓은 자리의 묶음에 같이 들어감 (묶음 아닌 줄에 놓으면 묶음에서 빠짐)
@@ -757,6 +788,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
             {mobile ? (
               <td colSpan={2}>
                 <div className="bundle-title m-bundle-title">
+                  {bundleSel(u.orders)}
                   <BundleColor color={u.bundle.color} onPick={(c) => recolorBundle(u.bundle!, c)} />
                   <div className={`bundle-name-block ${u.bundle.name ? '' : 'unnamed'}`}>
                     <EditableText value={u.bundle.name ?? ''} oneLine placeholder="묶음 이름 쓰기 ✎" onSave={(v) => renameBundle(u.bundle!, v)} />
@@ -769,7 +801,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
               </td>
             ) : (
             <>
-            <td colSpan={colSpan - 6}>
+            <td colSpan={colSpan - 8}>
               <div className="bundle-title">
                 <span
                   className="row-handle bundle-handle"
@@ -786,12 +818,22 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                 >
                   ⠿
                 </span>
+                {bundleSel(u.orders)}
                 <BundleColor color={u.bundle.color} onPick={(c) => recolorBundle(u.bundle!, c)} />
                 <div className={`bundle-name-block ${u.bundle.name ? '' : 'unnamed'}`}>
                   <EditableText value={u.bundle.name ?? ''} oneLine placeholder="묶음 이름 쓰기 ✎" onSave={(v) => renameBundle(u.bundle!, v)} />
                 </div>
               </div>
             </td>
+            {/* 패킹 완료일: 묶음 안 주문 모두에 한 번에 (주문마다 다르면 '여러 날' — 고치면 모두 같게) */}
+            <td className="c-pack bundle-pack" title="묶음 패킹 완료일 — 쓰면 묶음 안 주문 모두에 들어가요">
+              {(() => {
+                const vals = [...new Set(u.orders.map((o) => o.packing ?? ''))];
+                const same = vals.length === 1 ? vals[0] : '';
+                return <EditableText key={vals.join('|')} value={same} oneLine placeholder={vals.length > 1 ? '여러 날 · 한번에 ✎' : '한번에 ✎'} onSave={(v) => setBundlePacking(u.bundle!, v)} />;
+              })()}
+            </td>
+            <td />
             {/* 묶음 합계는 원화/외화 금액 칸 바로 위에 */}
             <td className="c-amt bundle-amt">{hasAmt(u.orders, 'amountKRW') && fmtKRW(sum(u.orders, 'amountKRW'))}</td>
             <td className="c-amt bundle-amt">

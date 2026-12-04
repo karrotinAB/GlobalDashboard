@@ -10453,3 +10453,13 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 .rs-h em { position: absolute; bottom: -16px; left: 0; font-size: 10px; font-style: normal; color: #9a8a8a; }
 .rs-cols { display: flex; flex-wrap: wrap; gap: 16px; }
 .rs-cols table { flex: 1; min-width: 220px; }
+
+/* 주문 관리 묶음 줄: 패킹 완료일 한번에 */
+.order-table tr.bundle-head td.bundle-pack, .order-table tr.bundle-head td.bundle-pack .cell-view { color: #fff; font-weight: 700; }
+.order-table tr.bundle-head td.bundle-pack .cell-view.placeholder, .order-table tr.bundle-head td.bundle-pack .muted { color: rgba(255, 255, 255, .7); font-weight: 500; }
+.order-table tr.bundle-head td.bundle-pack .cell-view.editable:hover { background: rgba(255, 255, 255, .18); }
+.order-table tr.bundle-head td.bundle-pack .cell-ph { color: rgba(255, 255, 255, .75); font-weight: 500; }
+.order-table tr.bundle-head td.bundle-pack .cell-input { color: #3a2a2a; font-weight: 600; }
+/* 주문 관리 묶음 줄: 묶음 전체 선택 */
+.order-table tr.bundle-head input.bundle-sel { opacity: .55; margin: 0 4px 0 0; accent-color: #fff; }
+.order-table tr.bundle-head:hover input.bundle-sel, .order-table tr.bundle-head input.bundle-sel.some { opacity: 1; }
