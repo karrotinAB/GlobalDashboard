@@ -8,7 +8,7 @@ import { useIsMobile } from '../lib/useMobile';
 import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
 import { today, uid } from '../lib/date';
-import { isOrderDone, type Claim, type ClaimFile, type Order } from '../types';
+import { autoInvoiceOf, invoiceOf, isOrderDone, type Claim, type ClaimFile, type Order } from '../types';
 import { EditableText, MoreMenu } from '../components/SheetCells';
 import { Modal } from '../components/ui';
 import { AmountCell, fmtFX, fmtKRW, parseAmount } from '../components/OrderCells';
@@ -97,6 +97,15 @@ export default function Claims() {
       : c.source === 'order'
         ? data.orders.find((o) => o.id === c.sourceId)?.name
         : undefined) || c.title;
+  /** 인보이스 번호: 주문 관리에 저장한 번호 (여러 개면 , ) — 없으면 규칙대로 만든 번호 (auto) */
+  const invoiceOfClaim = (c: Claim): { no: string; auto: boolean } | null => {
+    const os = ordersOf(c, data.orders);
+    if (!os.length) return null;
+    const saved = [...new Set(os.map(invoiceOf).filter(Boolean))].join(', ');
+    if (saved) return { no: saved, auto: false };
+    const auto = autoInvoiceOf(os, companyById.get(c.companyId ?? os[0].companyId ?? ''));
+    return auto ? { no: auto, auto: true } : null;
+  };
   const sheet = companyById.get(companyFilter);
 
   /** 클레임을 걸 수 있는 대상: 묶음(이름으로) + 개별 주문 */
@@ -361,6 +370,17 @@ export default function Claims() {
                       </button>
                       {!sheet && company && <span className="k-co">{company.country || company.name}</span>}
                     </div>
+                    {(() => {
+                      const inv = invoiceOfClaim(c);
+                      return (
+                        inv && (
+                          <div className={`k-inv ${inv.auto ? 'auto' : ''}`} title={inv.auto ? '주문 관리에 저장한 번호가 없어 규칙대로 만든 번호 (업체약자.매장약자.주문일)' : '주문 관리에 저장한 인보이스 번호 (⋯ › ERP 내역 보기에서 고침)'}>
+                            🧾 {inv.no}
+                            {inv.auto && <span className="muted"> · 자동</span>}
+                          </div>
+                        )
+                      );
+                    })()}
                   </td>
                   <td className="k-cur" data-label="통화">
                     <select

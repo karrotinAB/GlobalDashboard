@@ -10438,3 +10438,7 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 .co-inv-code .nick-st { font-size: 11px; color: var(--muted, #8a7a7a); white-space: nowrap; }
 .co-inv-code .nick-st.ok { color: #3f8a52; }
 .co-inv-code .nick-st.warn { color: #c0574b; }
+
+/* 클레임 목록: 인보이스 번호 (주문 관리에서) */
+.k-inv { font-size: 11.5px; color: #6d5a5a; margin: 2px 0 0 26px; letter-spacing: 0.2px; }
+.k-inv.auto { color: #a3908f; }
