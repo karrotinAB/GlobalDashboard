@@ -365,16 +365,15 @@ export const tradeTagLabel = (t?: string) => TRADE_TAGS.find((x) => x.key === t)
 /** 주문의 인보이스 번호: 묶음이면 묶음 것 */
 export const invoiceOf = (o: Order): string | undefined => o.bundle?.invoiceNo || o.invoiceNo || undefined;
 
-/** 인보이스 번호 규칙: 업체 약자.매장 약자.주문일(yymmdd) — 주문일이 여러 날이면 업체약자+첫날(yymmdd)-마지막날(mmdd)
- *   예) GSK.AMD.260501 · CSK260918-1030 */
+/** 인보이스 번호 규칙: 업체 약자.매장 약자.주문일(yymmdd) — 주문일이 여러 날이면 주문일 = 첫날(yymmdd)-마지막날(mmdd)
+ *   예) GSK.AMD.260501 · CSK.260918-1030 (매장 약자가 없으면 그 칸은 빠짐) */
 export function invoiceRule(co: string, store: string, dates: string[]): string {
   const ds = [...new Set(dates.filter(Boolean).map((d) => d.slice(0, 10).replace(/-/g, '')))].sort();
   const C = co.trim().toUpperCase();
   if (!C || !ds.length) return '';
-  const first = ds[0].slice(2, 8);
-  if (ds.length > 1) return `${C}${first}-${ds[ds.length - 1].slice(4, 8)}`;
+  const day = ds.length > 1 ? `${ds[0].slice(2, 8)}-${ds[ds.length - 1].slice(4, 8)}` : ds[0].slice(2, 8);
   const S = store.trim().toUpperCase();
-  return [C, S, first].filter(Boolean).join('.');
+  return [C, S, day].filter(Boolean).join('.');
 }
 
 /** 매장 약자: 설정 › 매장 설정의 지점 약자 (실제로 넣은 값만 — 없으면 '') */
