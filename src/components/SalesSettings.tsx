@@ -133,7 +133,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: M
           <input
             key={`ic${c.invoiceCode ?? ''}`}
             defaultValue={c.invoiceCode ?? ''}
-            placeholder="GSK"
+            placeholder="없음"
             maxLength={6}
             className={c.invoiceCode ? '' : 'need'}
             onBlur={(e) => {

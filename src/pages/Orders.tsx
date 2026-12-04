@@ -399,14 +399,14 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     if (key === 'invoice' && !o.invoice) return setInvFor(o);
     save('orders', { ...o, [key]: !o[key] });
   };
-  // 매장 약자: 업체 설정의 지점 약자 → 판매 API 지점 이름 → (주문 이름이 약자 모양이면) 주문 이름
+  // 매장 약자: 실제로 불러온 값만 — 설정 › 매장 설정의 지점 약자 → ERP 거래처 정보의 지점 이름(영문 약자 모양일 때). 없으면 빈칸
+  const invCo = invFor ? companyById.get(invFor.companyId ?? '') : undefined;
+  const invBranches = useStoreBranches(invCo?.storeCodes ?? []);
   const storeAbbrOf = (o: Order) => {
     const sc = o.storeCode?.trim() ?? '';
     const co = companyById.get(o.companyId ?? '');
-    const v = (sc && (co?.storeAbbr?.[sc] || byStoreBranches[sc])) || '';
-    if (v && /^[A-Za-z]{2,5}$/.test(v.trim())) return v.trim().toUpperCase();
-    const m = o.name.trim().match(/^([A-Za-z]{3})$/);
-    return m ? m[1].toUpperCase() : v.trim();
+    const v = ((sc && (co?.storeAbbr?.[sc] || invBranches[sc] || byStoreBranches[sc])) || '').trim();
+    return /^[A-Za-z0-9]{2,6}$/.test(v) ? v.toUpperCase() : '';
   };
   const saveInvoice = (o: Order, no: string) => {
     const v = no.trim() || undefined;
@@ -1562,11 +1562,11 @@ function InvoiceNoModal({ o, orders, coCode, storeAbbr, onSave, onClose }: { o: 
       <div className="inv-rule">
         <label>
           업체 약자
-          <input className="cell-input" value={co} placeholder="GSK" maxLength={6} onChange={(e) => setCo(e.target.value.toUpperCase())} />
+          <input className="cell-input" value={co} placeholder="없음" maxLength={6} onChange={(e) => setCo(e.target.value.toUpperCase())} />
         </label>
         <label>
           매장 약자
-          <input className="cell-input" value={st} placeholder="AMD" maxLength={6} onChange={(e) => setSt(e.target.value.toUpperCase())} disabled={new Set(dates).size > 1} />
+          <input className="cell-input" value={st} placeholder="없음" maxLength={6} onChange={(e) => setSt(e.target.value.toUpperCase())} disabled={new Set(dates).size > 1} />
         </label>
         <span className="muted small">
           주문일 {[...new Set(dates)].sort().join(', ') || '없음'}
@@ -1578,7 +1578,7 @@ function InvoiceNoModal({ o, orders, coCode, storeAbbr, onSave, onClose }: { o: 
         autoFocus
         style={{ width: '100%', fontWeight: 600 }}
         value={shown}
-        placeholder="예: GSK.AMD.260501"
+        placeholder="인보이스 번호"
         onChange={(e) => {
           setTouched(true);
           setV(e.target.value);
