@@ -2,7 +2,7 @@
 //   위: 2주 보드 — 날짜마다 '패킹 중 N건 · 금액'(바쁠수록 진하게) · 그날 패킹 완료 · ★ 관리부 출고 · 토요일 ○ 팔렛트
 //   아래: 업체별 일정 (4주) — 업체 이름 고정 · 한 줄에 하나
 //   누르면 주문일자 / 주문접수일 / 패킹완료일 (접수일 · 패킹완료일 고침 → 주문 리스트에도)
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
 import { db, functions } from '../firebase';
@@ -53,6 +53,17 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const t3 = useSpaceData('3', ['orders', 'companies']);
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
   const [patched, setPatched] = useState<Record<string, T>>({});
+  // 서버에서 그 조 주문 목록이 새로 오면 '내가 방금 고친 것' 은 버림 (안 그러면 다른 사람이 나중에 고친 게 내 화면에만 안 보임)
+  const dropPatched = (t: string) => {
+    if (DATA_MODE === 'local') return;
+    setPatched((p) => (Object.keys(p).some((k) => k.startsWith(`${t}|`)) ? Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith(`${t}|`))) : p));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => dropPatched('1'), [t1.data.orders]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => dropPatched('2'), [t2.data.orders]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => dropPatched('3'), [t3.data.orders]);
   const orders = useMemo(
     () =>
       TEAMS.flatMap((t) => ((spaces[t].data.orders as Order[] | undefined) ?? []).map((o) => patched[`${t}|${o.id}`] ?? ({ ...o, team: t } as T))).filter(
@@ -218,6 +229,10 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
 
   const sel = pick ? bars.find((b) => b.key === pick) : null;
   const loading = [t1, t2, t3].some((s) => !s.ready) && !orders.length;
+  // 사람마다 숫자가 달라지는 경우를 화면에 알림: 어떤 조를 못 읽음 / 아직 불러오는 중 / 서버와 못 맞춤 (이 기기 저장본)
+  const failed = TEAMS.filter((t) => spaces[t].error);
+  const waiting = TEAMS.filter((t) => !spaces[t].ready);
+  const stale = TEAMS.filter((t) => spaces[t].ready && !spaces[t].error && spaces[t].stale);
   return (
     <div className="page">
       <div className="page-head">
@@ -261,6 +276,13 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           </span>
         </span>
       </div>
+      {!loading && (failed.length > 0 || waiting.length > 0 || stale.length > 0) && (
+        <p className="pk-sync-warn">
+          {failed.length > 0 && <>⚠ {failed.join(' · ')}조 주문을 못 읽었어요 — 그 조는 빠진 숫자예요 (새로고침 · 계속되면 관리자에게) </>}
+          {waiting.length > 0 && <>⏳ {waiting.join(' · ')}조 불러오는 중 — 숫자가 아직 다 안 찼어요 </>}
+          {stale.length > 0 && <>📴 {stale.join(' · ')}조는 서버와 아직 못 맞췄어요 (이 기기에 저장된 예전 것) — 인터넷 확인 · 새로고침</>}
+        </p>
+      )}
       {loading ? (
         <p className="muted small">불러오는 중…</p>
       ) : (

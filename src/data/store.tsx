@@ -159,10 +159,13 @@ export function useLookups() {
 export function useSpaceData(team: string, cols: CollectionName[]) {
   const [data, setData] = useState<Partial<Collections>>({});
   const [error, setError] = useState<string | null>(null);
+  // 서버와 아직 못 맞춘 컬렉션 (이 기기에 저장된 것만 보여주는 중 — 다른 사람과 숫자가 다를 수 있음)
+  const [cached, setCached] = useState<Record<string, boolean>>({});
   const sig = cols.join(',');
   useEffect(() => {
     setData({});
     setError(null);
+    setCached({});
     if (!sig) return; // 불러올 게 없음
     const list = sig.split(',') as CollectionName[];
     if (DATA_MODE === 'local') {
@@ -178,7 +181,11 @@ export function useSpaceData(team: string, cols: CollectionName[]) {
     const unsubs = list.map((col) =>
       onSnapshot(
         collection(db, physName(col, team)),
-        (snap) => setData((prev) => ({ ...prev, [col]: snap.docs.map((d) => ({ ...d.data(), id: d.id })) })),
+        { includeMetadataChanges: true }, // 읽기는 안 늘어남 — '서버와 맞췄는지' 표시만 같이 받음
+        (snap) => {
+          setCached((prev) => (prev[col] === snap.metadata.fromCache ? prev : { ...prev, [col]: snap.metadata.fromCache }));
+          setData((prev) => (prev[col] && !snap.docChanges().length ? prev : { ...prev, [col]: snap.docs.map((d) => ({ ...d.data(), id: d.id })) }));
+        },
         (err) => {
           setError(`${physName(col, team)}: ${err.message}`);
           setData((prev) => ({ ...prev, [col]: [] }));
@@ -190,7 +197,8 @@ export function useSpaceData(team: string, cols: CollectionName[]) {
   const ready = (sig.split(',') as CollectionName[]).every((c) => data[c] !== undefined);
   const { profiles } = useProfiles();
   const merged = useMemo(() => (data.members ? { ...data, members: (data.members as Member[]).map((m) => withProfile(m, profiles)) } : data), [data, profiles]);
-  return { data: merged, ready, error };
+  const stale = Object.values(cached).some(Boolean);
+  return { data: merged, ready, error, stale };
 }
 
 /**
