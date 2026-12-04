@@ -166,32 +166,40 @@ export function useStoreBranches(codes: string[]) {
 }
 
 /** 지점별 수출 형태 (거래처 정보 EXPORT_FORM_GUBN: 직수출 / 구매확인서) — storeBranches/{코드}.forms */
-export const useStoreForms = (codes: string[]) => useBranchField(codes, 'forms');
+export const useStoreForms = (codes: string[]) => useBranchField(codes, 'forms')[0];
 /** 지점별 업체 약자 (거래처 정보 STORE_NICK_NAME, 예: CAS) — storeBranches/{코드}.nicks */
+//   [약자 지도, 불러온 매장코드 4자리 (nicks 가 저장된 것 — 없으면 아직 서버가 안 불러옴)]
 export const useStoreNicks = (codes: string[]) => useBranchField(codes, 'nicks');
 function useBranchField(codes: string[], field: 'forms' | 'nicks') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
+  const [has, setHas] = useState<string[]>([]);
   useEffect(() => {
     const list = sig ? sig.split(',') : [];
     if (!list.length || DATA_MODE === 'local') {
       setMap({});
+      setHas([]);
       return;
     }
     const parts = new Map<string, Record<string, string>>();
+    const got = new Set<string>();
     const unsubs = list.map((code) =>
       onSnapshot(
         doc(db, 'storeBranches', code),
         (d) => {
-          parts.set(code, (d.get(field) as Record<string, string>) ?? {});
+          const v = d.get(field) as Record<string, string> | undefined;
+          parts.set(code, v ?? {});
+          if (v) got.add(code);
+          else got.delete(code);
           setMap(Object.assign({}, ...parts.values()));
+          setHas([...got]);
         },
         () => {},
       ),
     );
     return () => unsubs.forEach((u) => u());
   }, [sig, field]);
-  return map;
+  return [map, has] as const;
 }
 
 /** 업체의 수출 형태: 지점들 중 가장 많은 것 (구매확인서면 수출 통화 기본 KRW) */

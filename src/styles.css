@@ -10432,6 +10432,9 @@ body.pc-printing #pc-print-root .bn-img { border: 0; }
 .saved-inv { margin: 4px 0 8px; }
 
 /* 설정 > 매장 설정: 업체 약자 (인보이스 번호 앞) */
-.co-inv-code { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #8a7a7a); margin-left: 6px; }
+.co-inv-code { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #8a7a7a); margin-left: 6px; }
 .co-inv-code input { width: 58px; font-size: 12px; text-transform: uppercase; padding: 2px 6px; border: 1px solid #e3d3d3; border-radius: 6px; background: #fff; }
 .co-inv-code input.need { border-color: #e7a19a; background: #fdf1ef; }
+.co-inv-code .nick-st { font-size: 11px; color: var(--muted, #8a7a7a); white-space: nowrap; }
+.co-inv-code .nick-st.ok { color: #3f8a52; }
+.co-inv-code .nick-st.warn { color: #c0574b; }

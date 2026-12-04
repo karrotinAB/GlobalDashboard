@@ -24,7 +24,7 @@ export function StoreAreaSection() {
   const forms = useStoreForms(allCodes);
   const { save: saveCo } = useStore();
   // 업체 약자 (인보이스 번호 앞): 거래처 정보 STORE_NICK_NAME → 비어 있거나 예전에 자동으로 넣은 값이면 넣음 (직접 고친 건 그대로)
-  const nicks = useStoreNicks(allCodes);
+  const [nicks, nickCodes] = useStoreNicks(allCodes);
   const nicksSig = JSON.stringify(nicks);
   useEffect(() => {
     for (const c of own) {
@@ -94,14 +94,15 @@ export function StoreAreaSection() {
           const seen = new Map<string, string>();
           for (const [sid, name] of Object.entries(branchNames)) if ((c.storeCodes ?? []).some((code) => sid.startsWith(code))) seen.set(sid, name);
           for (const m of months) if ((c.storeCodes ?? []).includes(m.code)) for (const [sid, b] of Object.entries(m.branches)) seen.set(sid, seen.get(sid) || b.name || '');
-          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} nick={companyNick(c.storeCodes, nicks)} />;
+          const nickState = DATA_MODE === 'local' ? 'local' : loading === 'busy' ? 'busy' : (c.storeCodes ?? []).some((x) => nickCodes.includes(x)) ? 'done' : 'none';
+          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} nick={companyNick(c.storeCodes, nicks)} nickState={nickState} />;
         })}
       </div>
     </section>
   );
 }
 
-function CompanyAreas({ c, seen, forms, nick }: { c: Company; seen: Map<string, string>; forms: Record<string, string>; nick?: string }) {
+function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: Map<string, string>; forms: Record<string, string>; nick?: string; nickState: 'local' | 'busy' | 'done' | 'none' }) {
   const { save } = useStore();
   const [adding, setAdding] = useState<string | null>(null); // 지점 직접 추가 (누르면 입력칸)
   const [addArea, setAddArea] = useState('');
@@ -146,6 +147,18 @@ function CompanyAreas({ c, seen, forms, nick }: { c: Company; seen: Map<string, 
               ↻ ERP {nick}
             </button>
           )}
+          {/* ERP 에서 불러왔는지 보이기 */}
+          {nickState === 'busy' ? (
+            <span className="nick-st">ERP 불러오는 중…</span>
+          ) : nickState === 'done' ? (
+            nick ? (
+              nick === c.invoiceCode ? <span className="nick-st ok">✓ ERP 에서 불러옴</span> : <span className="nick-st">ERP 값 {nick} · 직접 고친 값 사용 중</span>
+            ) : (
+              <span className="nick-st warn">ERP 에 약자(STORE_NICK_NAME) 없음 — 직접 적어주세요</span>
+            )
+          ) : nickState === 'none' ? (
+            <span className="nick-st warn" title="서버를 올린(deploy.bat) 뒤 위의 ↻ 지점 다시 불러오기를 누르면 불러와요">ERP 약자 아직 안 불러옴</span>
+          ) : null}
         </label>
         {/* 밖에서는 보기만: 노랑 = 로열티 · 초록 = 판매데이터 · 통화 (바꾸려면 ⚙) */}
         <span className="co-flags">
