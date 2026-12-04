@@ -75,7 +75,8 @@ function rebuildGuide(starOnly: boolean, keepId?: string) {
 export const usePresenting = () => useSyncExternalStore(subscribe, () => cur) !== null;
 
 function findTarget(t: PresentTarget): Element | null {
-  const all = Array.from(document.querySelectorAll(t.sel));
+  // 발표 메모(.pm) 안의 글은 빼고 — 메모 제목에 같은 글자가 있으면 메모를 밝게 하는 일이 있었음
+  const all = Array.from(document.querySelectorAll(t.sel)).filter((el) => !el.closest('.pm'));
   const hit = t.text ? all.find((el) => el.textContent?.includes(t.text!)) : all[0];
   if (!hit) return null;
   return t.closest ? hit.closest(t.closest) ?? hit : hit;
