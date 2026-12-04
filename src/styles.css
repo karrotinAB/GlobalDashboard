@@ -10473,3 +10473,9 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 /* 클레임 목록: 이 클레임을 뺀 출고의 Bank Note */
 .bank-chip { background: #eef8f1; border-color: #bfe0c9; }
 .bank-chip .link { color: #2e7a4b; text-decoration: none; }
+/* 위쪽 탭: 마우스를 올리면 세부 메뉴 */
+.tab-sub { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 2px; min-width: 150px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(80, 40, 40, 0.16); animation: tabsub-in 0.12s ease-out; }
+.tab-sub button { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; font-size: 13.5px; color: var(--ink-2); white-space: nowrap; }
+.tab-sub button:hover { background: color-mix(in srgb, var(--primary) 8%, transparent); color: var(--ink); }
+.tab-sub button.on { color: var(--primary); font-weight: 700; }
+@keyframes tabsub-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

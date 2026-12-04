@@ -16,6 +16,7 @@ import { isPersonal } from '../lib/team';
 import TradeShipping from './TradeShipping';
 import BankNoteModal from '../components/BankNote';
 import { ordersOf } from '../lib/claimCur';
+import { useLsTab } from '../lib/lsTab';
 
 type FileStep = 'fx' | 'license' | 'truck' | 'out' | 'closeOut' | 'papers';
 const FILE_STEP_LABEL: Record<FileStep, string> = { fx: '외화정리', license: '수출면장', truck: '배차', out: '관리부출고', closeOut: '출고마감', papers: '결재서류' };
@@ -91,6 +92,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
       return 'list';
     }
   });
+  useLsTab(viewKey, (v) => setView(v === 'cal' ? 'cal' : 'list')); // 위쪽 탭 세부 메뉴에서 고를 때
   const pickView = (v: 'list' | 'cal') => {
     setView(v);
     try {

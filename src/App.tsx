@@ -1,5 +1,6 @@
 import RoyaltyTaskSync from './components/RoyaltyTaskSync';
 import MiniCal from './components/MiniCal';
+import { TabWithSub } from './components/TabSubMenu';
 import { Suspense, useEffect, useState, useTransition } from 'react';
 import { lazyPage, PageErrorBoundary } from './lib/lazyPage';
 // 가끔 쓰는 무거운 페이지는 처음 열 때만 따로 받음 (앱 처음 켜는 속도)
@@ -333,12 +334,16 @@ export default function App() {
         )}
         <nav className="tabs">
           {tabs.map((k) => PAGES.find((p) => p.key === k)!).map((p) => (
-            <a key={p.key} href={`#/${p.key}`} className={page === p.key ? 'active' : ''}>
-              <span aria-hidden="true" className="tab-icon">
-                <PageIcon icon={p.icon} />
-              </span>{' '}
-              {p.label}
-            </a>
+            <TabWithSub key={p.key} page={p.key} active={page === p.key}>
+              {(h) => (
+                <a href={`#/${p.key}`} className={page === p.key ? 'active' : ''} {...h}>
+                  <span aria-hidden="true" className="tab-icon">
+                    <PageIcon icon={p.icon} />
+                  </span>{' '}
+                  {p.label}
+                </a>
+              )}
+            </TabWithSub>
           ))}
           {side === 'team' && (
             <a href="#/reports" className={`tab-request tab-report ${page === 'reports' ? 'active' : ''}`} title="보고방 (우리 조 · 팀장님 · 이사님)">
