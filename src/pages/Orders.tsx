@@ -350,10 +350,18 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     const start = tr.dataset.oid!;
     dragSel.current = { start, add: !selected.has(start), base: new Set(selected), on: false };
     const ids = () => Array.from(document.querySelectorAll<HTMLElement>('.order-table tr[data-oid]')).map((x) => x.dataset.oid!);
+    // 마지막 마우스 위치 — 휠로 내리거나 (아래 · 위 끝에 대면) 자동으로 내려갈 때도 그 자리 줄까지 선택
+    let px = e.clientX;
+    let py = e.clientY;
     const move = (ev: MouseEvent) => {
+      px = ev.clientX;
+      py = ev.clientY;
+      pick();
+    };
+    const pick = () => {
       const d = dragSel.current;
       if (!d) return;
-      const cur = (document.elementFromPoint(ev.clientX, ev.clientY)?.closest('tr[data-oid]') as HTMLElement | null)?.dataset.oid;
+      const cur = (document.elementFromPoint(px, py)?.closest('tr[data-oid]') as HTMLElement | null)?.dataset.oid;
       if (!cur) return;
       if (!d.on) {
         if (cur === d.start) return;
@@ -373,9 +381,19 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       }
       setSelected(n);
     };
+    const onScroll = () => pick();
+    // 화면 아래 · 위 끝 60px 안에 마우스가 있으면 저절로 스크롤 (끝에 가까울수록 빠르게)
+    const auto = window.setInterval(() => {
+      if (!dragSel.current?.on) return;
+      const edge = 60;
+      const dy = py > window.innerHeight - edge ? py - (window.innerHeight - edge) : py < edge ? py - edge : 0;
+      if (dy) window.scrollBy(0, Math.round(dy / 2.5));
+    }, 30);
     const up = () => {
       const d = dragSel.current;
       dragSel.current = null;
+      window.clearInterval(auto);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('mousemove', move);
       window.removeEventListener('mouseup', up);
       if (!d?.on) return;
@@ -391,6 +409,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
+    window.addEventListener('scroll', onScroll, true);
   };
   const toggleSel = (id: string) =>
     setSelected((prev) => {
