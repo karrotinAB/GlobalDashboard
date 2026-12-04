@@ -529,6 +529,15 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     const co = companyById.get(o.companyId ?? '');
     return storeAbbrOfOrder(o, co, { ...byStoreBranches, ...invBranches });
   };
+  // 매장 약자를 어디서 가져왔는지 (창에 작게): ERP 지점 이름 그대로 · 설정에 넣은 약자
+  const storeSrcOf = (o: Order) => {
+    const sc = o.storeCode?.trim() ?? '';
+    if (!sc) return '매장코드 없음';
+    const erp = ({ ...byStoreBranches, ...invBranches }[sc] ?? '').trim();
+    const set = companyById.get(o.companyId ?? '')?.storeAbbr?.[sc];
+    if (/^[A-Za-z0-9]{2,6}$/.test(erp)) return `ERP 지점 약자 (${sc})`;
+    return `ERP 지점 이름: ${erp || '없음'}${set ? ` → 매장 설정에 넣은 약자 ${set}` : ''} (${sc})`;
+  };
   const saveInvoice = (o: Order, no: string) => {
     const v = no.trim() || undefined;
     if (o.bundle) {
@@ -836,6 +845,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           orders={invFor.bundle ? data.orders.filter((x) => x.bundle?.id === invFor.bundle!.id) : [invFor]}
           coCode={companyById.get(invFor.companyId ?? '')?.invoiceCode}
           storeAbbr={storeAbbrOf(invFor)}
+          storeSrc={storeSrcOf(invFor)}
           onSave={(v, code) => {
             const co = companyById.get(invFor.companyId ?? '');
             if (co && code.trim() && code.trim() !== co.invoiceCode) save('companies', { ...co, invoiceCode: code.trim() });
@@ -1669,8 +1679,8 @@ export default function Orders() {
 }
 
 /** 인보이스 체크할 때 번호 적기 (묶음이면 묶음 하나에 하나 · 묶음 주문 모두 체크)
- *  규칙대로 미리 채움: 업체 약자.매장 약자.주문일 (여러 날이면 업체약자+첫날-마지막날) — 고쳐도 됨 */
-function InvoiceNoModal({ o, orders, coCode, storeAbbr, onSave, onClose }: { o: Order; orders: Order[]; coCode?: string; storeAbbr?: string; onSave: (v: string, coCode: string) => void; onClose: () => void }) {
+ *  규칙대로 미리 채움: 업체 약자.매장 약자.주문일 (여러 날이면 주문일 = 첫날-마지막날) — 고쳐도 됨 */
+function InvoiceNoModal({ o, orders, coCode, storeAbbr, storeSrc, onSave, onClose }: { o: Order; orders: Order[]; coCode?: string; storeAbbr?: string; storeSrc?: string; onSave: (v: string, coCode: string) => void; onClose: () => void }) {
   const [co, setCo] = useState(coCode ?? '');
   const [st, setSt] = useState(storeAbbr ?? '');
   const dates = orders.map((x) => x.orderDate ?? '').filter(Boolean);
@@ -1700,11 +1710,12 @@ function InvoiceNoModal({ o, orders, coCode, storeAbbr, onSave, onClose }: { o: 
         </label>
         <label>
           매장 약자
-          <input className="cell-input" value={st} placeholder="없음" maxLength={6} onChange={(e) => setSt(e.target.value.toUpperCase())} disabled={new Set(dates).size > 1} />
+          <input className="cell-input" value={st} placeholder="없음" maxLength={6} onChange={(e) => setSt(e.target.value.toUpperCase())} />
         </label>
         <span className="muted small">
           주문일 {[...new Set(dates)].sort().join(', ') || '없음'}
-          {new Set(dates).size > 1 && ' · 여러 날이라 업체약자+첫날-마지막날'}
+          {new Set(dates).size > 1 && ' · 여러 날이라 첫날-마지막날'}
+          {storeSrc && <> · 매장 약자: {storeSrc}</>}
         </span>
       </div>
       <input
