@@ -166,7 +166,10 @@ export function useStoreBranches(codes: string[]) {
 }
 
 /** 지점별 수출 형태 (거래처 정보 EXPORT_FORM_GUBN: 직수출 / 구매확인서) — storeBranches/{코드}.forms */
-export function useStoreForms(codes: string[]) {
+export const useStoreForms = (codes: string[]) => useBranchField(codes, 'forms');
+/** 지점별 업체 약자 (거래처 정보 STORE_NICK_NAME, 예: CAS) — storeBranches/{코드}.nicks */
+export const useStoreNicks = (codes: string[]) => useBranchField(codes, 'nicks');
+function useBranchField(codes: string[], field: 'forms' | 'nicks') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -180,18 +183,22 @@ export function useStoreForms(codes: string[]) {
       onSnapshot(
         doc(db, 'storeBranches', code),
         (d) => {
-          parts.set(code, (d.get('forms') as Record<string, string>) ?? {});
+          parts.set(code, (d.get(field) as Record<string, string>) ?? {});
           setMap(Object.assign({}, ...parts.values()));
         },
         () => {},
       ),
     );
     return () => unsubs.forEach((u) => u());
-  }, [sig]);
+  }, [sig, field]);
   return map;
 }
 
 /** 업체의 수출 형태: 지점들 중 가장 많은 것 (구매확인서면 수출 통화 기본 KRW) */
+/** 업체 약자: 지점들 중 가장 많은 STORE_NICK_NAME (매장코드 앞 4자리가 같으면 모두 같음) */
+export function companyNick(storeCodes: string[] | undefined, nicks: Record<string, string>) {
+  return companyExportForm(storeCodes, nicks)?.toUpperCase();
+}
 export function companyExportForm(storeCodes: string[] | undefined, forms: Record<string, string>) {
   const n = new Map<string, number>();
   for (const [sid, f] of Object.entries(forms)) if (f && (storeCodes ?? []).some((c) => sid.startsWith(c))) n.set(f, (n.get(f) ?? 0) + 1);

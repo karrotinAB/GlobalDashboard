@@ -29,7 +29,8 @@ export interface Company {
   salesOn?: boolean; // 판매 데이터 수집 중 (설정 > 매장 설정에서 켬) — 켠 업체만 수집·홈에 보임
   orderNameByStore?: boolean; // (예전) = orderNameMode 'abbr'
   orderNameMode?: 'abbr' | 'storeName'; // 주문 관리: 자동 이름(ERP 번호 · 새 주문) 대신 매장 약자 / 매장명(회사 API STORE_NAME) — 관리자 설정
-  invoiceCode?: string; // 인보이스 번호 앞 업체 약자 (예: GSK) — 주문 관리 인보이스 체크 창에서 적으면 기억
+  invoiceCode?: string; // 인보이스 번호 앞 업체 약자 (예: GSK) — ERP 거래처 정보 STORE_NICK_NAME 에서 자동 · 설정 › 매장 설정에서 고침
+  invoiceCodeAuto?: string; // 자동으로 넣은 값 (같으면 ERP 값이 바뀔 때 따라감 · 직접 고치면 그대로)
   storeAbbr?: Record<string, string>; // 지점(STORE_ID)별 판매 API 약자 (자동으로 불러온 이름이 약자가 아닐 때 직접)
   storeAreas?: Record<string, number>; // 지점(STORE_ID)별 평수 — 판매 데이터의 평당 금액용 (설정에서 입력)
   team?: string; // 팀장님·이사님 화면에서 조 업체를 같이 보여줄 때 붙는 조 (저장 안 함)

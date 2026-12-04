@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
-import { companyExportForm, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreForms } from '../lib/sales';
+import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreForms, useStoreNicks } from '../lib/sales';
 import type { Company } from '../types';
 import { Modal } from './ui';
 
@@ -23,6 +23,18 @@ export function StoreAreaSection() {
   // 수출 형태 (직수출 / 구매확인서): 거래처 정보에서 같이 불러옴 → 업체에 적어 둠. 구매확인서로 처음 잡히면 수출 통화 KRW
   const forms = useStoreForms(allCodes);
   const { save: saveCo } = useStore();
+  // 업체 약자 (인보이스 번호 앞): 거래처 정보 STORE_NICK_NAME → 비어 있거나 예전에 자동으로 넣은 값이면 넣음 (직접 고친 건 그대로)
+  const nicks = useStoreNicks(allCodes);
+  const nicksSig = JSON.stringify(nicks);
+  useEffect(() => {
+    for (const c of own) {
+      const n = companyNick(c.storeCodes, nicks);
+      if (!n || n === c.invoiceCode) continue;
+      if (c.invoiceCode && c.invoiceCode !== c.invoiceCodeAuto) continue;
+      saveCo('companies', { ...c, invoiceCode: n, invoiceCodeAuto: n });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nicksSig]);
   const formsSig = JSON.stringify(forms);
   useEffect(() => {
     for (const c of own) {
@@ -82,14 +94,14 @@ export function StoreAreaSection() {
           const seen = new Map<string, string>();
           for (const [sid, name] of Object.entries(branchNames)) if ((c.storeCodes ?? []).some((code) => sid.startsWith(code))) seen.set(sid, name);
           for (const m of months) if ((c.storeCodes ?? []).includes(m.code)) for (const [sid, b] of Object.entries(m.branches)) seen.set(sid, seen.get(sid) || b.name || '');
-          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} />;
+          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} nick={companyNick(c.storeCodes, nicks)} />;
         })}
       </div>
     </section>
   );
 }
 
-function CompanyAreas({ c, seen, forms }: { c: Company; seen: Map<string, string>; forms: Record<string, string> }) {
+function CompanyAreas({ c, seen, forms, nick }: { c: Company; seen: Map<string, string>; forms: Record<string, string>; nick?: string }) {
   const { save } = useStore();
   const [adding, setAdding] = useState<string | null>(null); // 지점 직접 추가 (누르면 입력칸)
   const [addArea, setAddArea] = useState('');
@@ -115,7 +127,7 @@ function CompanyAreas({ c, seen, forms }: { c: Company; seen: Map<string, string
       <div className="area-co-head">
         <span className="dot" style={{ background: c.color }} />
         <b>{c.name}</b>
-        <label className="co-inv-code" title="인보이스 번호 앞 업체 세자리 (예: GSK) — 주문 관리 인보이스 번호를 이걸로 1차로 만들어요">
+        <label className="co-inv-code" title="인보이스 번호 앞 업체 세자리 — ERP 거래처 정보(STORE_NICK_NAME)에서 자동으로 불러와요. 고치면 고친 값을 써요">
           업체 약자
           <input
             key={`ic${c.invoiceCode ?? ''}`}
@@ -129,6 +141,11 @@ function CompanyAreas({ c, seen, forms }: { c: Company; seen: Map<string, string
             }}
             onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           />
+          {nick && nick !== c.invoiceCode && (
+            <button type="button" className="link small" title="ERP 거래처 정보의 약자로 바꾸기" onClick={() => save('companies', { ...c, invoiceCode: nick, invoiceCodeAuto: nick })}>
+              ↻ ERP {nick}
+            </button>
+          )}
         </label>
         {/* 밖에서는 보기만: 노랑 = 로열티 · 초록 = 판매데이터 · 통화 (바꾸려면 ⚙) */}
         <span className="co-flags">
