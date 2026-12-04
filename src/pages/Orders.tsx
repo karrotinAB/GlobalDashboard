@@ -342,7 +342,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   };
   // 끌어서 여러 줄 선택: 체크칸(왼쪽) 이나 주문 이름 칸을 누른 채 다른 줄로 끌면 그 사이 줄이 모두 선택 (처음 줄이 선택돼 있었으면 빼기)
   //   단계 체크칸 (실주문 · ERP 등록 · 입고처리 · 출고) 도: 누른 채 위아래로 끌면 그 사이 줄을 모두 같은 값으로 (처음 칸이 바뀌는 쪽으로)
-  //   인보이스는 번호를 적어야 해서 빼고 (하나씩)
+  //   인보이스도: 끌어서 체크하면 번호 창 없이 체크만 (번호는 규칙대로 자동 · ⋯ › ERP 내역 보기에서 고침) — 한 번 누르면 예전처럼 번호 창
   const dragSel = useRef<{ start: string; add: boolean; base: Set<string>; on: boolean; step?: OrderStepKey; range?: string[] } | null>(null);
   const [stepDrag, setStepDrag] = useState<{ k: OrderStepKey; ids: Set<string>; val: boolean } | null>(null);
   const onTableMouseDown = (e: React.MouseEvent) => {
@@ -351,7 +351,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     const tr = t.closest('tr[data-oid]') as HTMLElement | null;
     if (!tr) return;
     const stepK = (t.closest('td.c-step') as HTMLElement | null)?.dataset.k as OrderStepKey | undefined;
-    const onStep = !!stepK && stepK !== 'invoice' && t.matches('input[type=checkbox]');
+    const onStep = !!stepK && t.matches('input[type=checkbox]');
     if (!onStep && (!t.closest('td.c-gutter, td.c-name') || t.closest('.row-handle, button, textarea, input:not(.sel)'))) return;
     const start = tr.dataset.oid!;
     const startOrder = data.orders.find((o) => o.id === start);
