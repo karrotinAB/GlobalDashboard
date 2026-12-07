@@ -8,13 +8,13 @@ export type GuideStep = PresentStep & { id: string; fresh?: boolean }; // fresh 
 
 const C0 = '시작';
 const C1 = '1. 홈';
-const C2 = '2. 주간 할일';
-const C3 = '3. 주문 관리';
-const C4 = '4. 출고 관리';
-const C5 = '5. 클레임';
-const C6 = '6. 보고방';
-const C7 = '7. 무역사무요청';
-const C8 = '8. 광장';
+const C2 = '3. 주간 할일';
+const C3 = '4. 주문 관리';
+const C4 = '5. 출고 관리';
+const C5 = '6. 클레임';
+const C6 = '7. 보고방';
+const C7 = '8. 무역사무요청';
+const C8 = '2. 광장';
 const C9 = '9. 도구함';
 const C10 = '10. 내 계정 · 설정';
 const C11 = '11. 무역사무 화면';
@@ -71,12 +71,21 @@ export const GUIDE_DECK: GuideStep[] = [
   { id: 'home-sales', section: C1, page: 'home', target: { sel: 'section.card.sales' }, kicker: '홈', title: '업체 판매 · 수출 매출', body: ['회사 API 에서 월 · 수 · 금 + 매달 1일 아침 7시에 자동으로', '업체별 판매 · 수출 매출 · 비중 · ETA 날은 연두색'], note: 'top' },
   { id: 'home-cal', section: C1, page: 'calendar', kicker: '홈 › 📅 달력', title: '부서 달력', body: ['홈 제목 줄 오른쪽 📅 버튼', '부서 구글 캘린더 · 나라별 공휴일 · 내 달력을 같이'] },
 
-  // ───────── 2. 주간 할일
+  // ───────── 2. 광장 (홈 해파리)
+  { id: 'plaza', section: C8, page: 'plaza', bare: true, title: '광장 (홈의 🪼 해파리를 누르면)' },
+  { id: 'plaza-house', section: C8, page: 'plaza', kicker: '광장', title: '우리 집 · 쪽지', body: ['집 불 = 출근 · 오전 시차는 도착 예정 시간이 지나면 출근으로', '집을 누르면 그 사람 상태 (휴가 · 출장 · 시차 · 훈련 "나라 지키러 갔습니다 🪖")', '우편함 → 그림 쪽지 · 받으면 알림 + 해파리가 빛나고 내 우편함에 💌'] },
+  { id: 'plaza-board', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '📢 공지사항', body: ['누구나 쓰기 · 볼 사람 (전체 / 조 / 개인) · "이 날까지 꼭 확인"', '사진 · 파일 첨부 · 👀 누가 확인했는지', '관리자: 🔗 기능 연결 → 보는 사람 화면의 그 페이지로 바로 가기'] },
+  { id: 'plaza-vote', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '🗳 투표 · 📝 설문', body: ['익명 · 여러 개 고르기 · 보기 더하기 · 마감 시간', '설문: 객관식 · 주관식 질문 여러 개', '참여할 사람에게는 주간 할일 게시판 칸에'] },
+  { id: 'plaza-game', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '🎮 게임', body: ['🎡 돌림판 · 🪜 사다리 (각자 캐릭터가 타고 내려가요) · 🎁 당첨뽑기', '🔗 결과 공유하기 → 받은 사람도 같은 결과를 다시 봐요'] },
+  { id: 'plaza-king', section: C8, page: 'plaza', target: { sel: '.pz-statue' }, kicker: '광장 › 동상', title: '🏆 이번달 개근왕', body: ['이번 달 출근 ~ 퇴근 시간 합 1등 (시차 · 반차 · 점심 12~13시 빼고 · 출장 · 훈련은 안 침)', '이름을 누르면 날마다 몇 시간 일했는지 달력으로', '광장은 모두에게 열려 있어요 (무역사무 · 팀장님 · 이사님도)'] },
+  { id: 'plaza-wh', section: C8, page: 'plaza', target: { sel: '.pz-wh' }, kicker: '광장 › 물류센터', title: '패킹 중인 주문 · 출고 예정', body: ['상자 = 지금 관리부에서 패킹 중인 주문 (금액이 클수록 큰 상자)', '🚚 트럭에 올려 보면 출고 예정 목록'] },
+
+  // ───────── 3. 주간 할일
   { id: 'todos', section: C2, page: 'todos', kicker: '주간 할일', title: '조원끼리 할일 기록', body: ['업체별 · 담당자별 · 마감순으로 보기', '끝날 때까지 매주 자동으로 따라와요 (시트 복사 필요 없음)', '위 카드: 사람마다 남은 할일 · 기한 지남 · 오늘 · 내일'] },
   { id: 'todos-board', section: C2, page: 'todos', target: { sel: '.nt-todo' }, kicker: '주간 할일', title: '📋 게시판 칸', body: ['확인 안 한 공지 · 참여 안 한 투표가 내 할일로', '열어서 "확인했어요" / 투표하면 완료'], note: 'top' },
   { id: 'todos-auto', section: C2, page: 'todos', kicker: '주간 할일', title: '자동으로 들어오는 할일', body: ['· 로열티 업체: 1일이 낀 주 월요일에 "N월 로열티 받기"', '· 보고방에서 팀장님 · 이사님 확인이 필요한 보고'] },
 
-  // ───────── 3. 주문 관리
+  // ───────── 4. 주문 관리
   { id: 'orders', section: C3, page: 'orders', ls: { 'gd:ordersTab': 'list' }, kicker: '주문 관리 › 📋 주문 리스트', title: '주문을 출고까지 추적', body: ['실주문 → ERP 등록 → 입고처리 → 인보이스 → 출고', '위 숫자를 누르면 그 단계가 안 된 주문만'] },
   { id: 'orders-erp', section: C3, page: 'orders', ls: { 'gd:ordersTab': 'list' }, kicker: '주문 관리', title: 'ERP 에서 자동으로', body: ['· 새 주문: 업체 매장코드로 ERP 주문을 자동 등록 (NEW 표시 · 실주문 · ERP 등록 자동 체크)', '· 금액: 평일 30분마다 예정 금액 → 출고승인되면 출고 금액으로', '· ↻ 주문 불러오기: 지금 바로'] },
   { id: 'orders-menu', fresh: true, section: C3, page: 'orders', ls: { 'gd:ordersTab': 'list' }, kicker: '주문 관리', title: '줄 옆 ⋯ 메뉴', body: ['표 오른쪽 바깥 ⋯ 를 누르면', '· 🚚 출고 관리에서 보기 → 그 주문이 반짝이며 바로', '· 묶음 · 취소 등 (수동 완료는 없어졌어요 — 출고되면 자동 완료)'] },
@@ -89,33 +98,25 @@ export const GUIDE_DECK: GuideStep[] = [
   { id: 'orders-open', fresh: true, section: C3, page: 'orders', ls: { 'gd:ordersTab': 'open' }, kicker: '주문 관리 › 🏪 오픈주문관리', title: '새 매장 오픈 주문 챙기기', body: ['매장 설정의 지점 목록에서 고르거나 직접 만들기', '항목마다 (기본 항목 + 아크릴장 · 샘플 · 매대는 선택) 넓은 칸을 누르면 주문 연결', '"추가 + 주문 연결" 로 항목을 만들면서 바로'] },
   { id: 'orders-open-multi', fresh: true, section: C3, page: 'orders', ls: { 'gd:ordersTab': 'open' }, kicker: '주문 관리 › 🏪 오픈주문관리', title: '여러 매장을 한 표로', body: ['매장을 여러 개 고르면 항목 = 줄 · 매장 = 칸', '🔗 합쳐서 연결: 주문 하나를 여러 매장에 (띠로 이어져 보여요)', '업체를 공유받은 조도 같이 보고 고쳐요'] },
 
-  // ───────── 4. 출고 관리
+  // ───────── 5. 출고 관리
   { id: 'ship', section: C4, page: 'shipping', kicker: '출고 관리', title: '출고 일정 · 서류 · 입금', body: ['📋 목록 / 📅 달력으로 보기', 'DOC · CARGO · ETD · ETA · ON BOARD 날짜', '결재서류가 끝나면 "완료"로'] },
   { id: 'ship-detail', section: C4, page: 'shipping', kicker: '출고 관리', title: '한 건 자세히', body: ['· ON BOARD 는 ETD 를 따라가고, 바뀌면 (딜레이 +N일)', '· 외화정리 · 수출면장 · 입금 · 클레임 연결', '· 📜 기록: 누가 언제 무엇을 바꿨는지', '· 구매확인서 업체는 외화 · 면장 · ON BOARD 칸이 없어요'] },
   { id: 'ship-bank', fresh: true, section: C4, page: 'shipping', click: 'button.sh-title', note: 'right', kicker: '출고 관리 › 한 건 자세히', title: '🏦 Bank Note · 📄 Claim Note', body: ['클레임 연결 옆 📄 Claim Note → 그 Credit Note 미리보기', '🏦 Bank Note: 이번 출고 금액 − 연결한 클레임 = 받을 금액 (COMMERCIAL INVOICE)', '인보이스 번호는 주문 관리에서 불러옴 (없으면 업체약자.매장약자.주문일 규칙대로) · 업체별 To 기억 · 🖨 PDF'] },
   { id: 'ship-co', fresh: true, section: C4, page: 'shipping', kicker: '출고 관리', title: 'C/O (원산지증명) 칸', body: ['ON BOARD 뒤에 C/O 칸 — C/O 가 필요한 업체가 보일 때만', '필요 없는 업체는 "–"', '업체별 C/O 필요 여부는 설정 › 매장 설정 ⚙ 업체 설정 창에서'] },
 
-  // ───────── 5. 클레임
+  // ───────── 6. 클레임
   { id: 'claims', section: C5, page: 'claims', ls: { 'gd:claimTab': 'link' }, kicker: '클레임 › 🔗 연결하기', title: '주문 정보를 끌어와 클레임 기록', body: ['주문 관리의 패킹 금액(원화 · 외화)을 그대로', '묶음 · 주문 여러 개를 한 클레임으로 (체크해서 불러오기 · 금액 합계)', '클레임 금액 · 서류 · 환급 완료 · 출고 관리와 연결'] },
   { id: 'claims-cn', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, kicker: '클레임 › ✍️ Claim Note', title: 'Credit Note 만들기', body: ['주문(묶음)을 고르면 회사 API 주문 상세에서 단가를 자동으로', 'Shortage · Defective · Excess 코드를 한꺼번에 붙여 넣기 · 제품명은 한글명 자동', '수량 · 단가 등은 엑셀에서 세로로 복사해 붙여 넣으면 아래로 차례로'] },
   { id: 'claims-cn2', fresh: true, section: C5, page: 'claims', ls: { 'gd:claimTab': 'write' }, scroll: 'bottom', note: 'top', kicker: '클레임 › ✍️ Claim Note', title: '계산 · 저장 · 엑셀', body: ['Total = Shortage + Defective − Excess (판매·사용이면 30% 할인 → 70% 차감 · 폐기면 차감 없음)', '💾 저장 → 연결하기에 클레임으로 (기존 클레임에 붙이기도) · 파일 칸에 📄 Credit Note', '목록에서 누르면 미리보기 → 📥 엑셀 (보내는 양식 그대로) · ✏️ 수정'] },
 
-  // ───────── 6. 보고방
+  // ───────── 7. 보고방
   { id: 'reports', section: C6, page: 'reports', kicker: '📑 보고방', title: '팀장님 · 이사님께 보고', body: ['보고 올리기 · 확인 체크 · 답글 · 이모지 반응', '새 답변은 빨간 점 + 알림'] },
   { id: 'reports-share', section: C6, page: 'reports', kicker: '📑 보고방', title: '같이 볼 사람 · 읽음', body: ['· 🔗 같이 볼 사람: 다른 조 · 무역사무 사람을 넣으면 그 조에도 보이고 알림', '· 👀 읽음: 모든 글 · 답글에 숫자 (누르면 누가 읽었는지)'] },
   { id: 'reports-unread', fresh: true, section: C6, page: 'reports', target: { sel: '.rp-unread' }, kicker: '📑 보고방', title: '확인 안 한 것만 보기', body: ['📕 확인 안 한 보고 · 💬 확인 안 한 댓글 (최근 30일) — 누르면 그것만', '열어 본 보고는 필터를 바꿀 때까지 남아 있어요'], note: 'bottom' },
 
-  // ───────── 7. 무역사무요청
+  // ───────── 8. 무역사무요청
   { id: 'requests', section: C7, page: 'requests', kicker: '📨 무역사무요청', title: '무역사무팀에 업무 요청', body: ['요청 · 진행 상태 · 처리 예상일 · 댓글', '주문 · 클레임을 연결해서 무역사무팀이 바로 확인'] },
 
-  // ───────── 8. 광장
-  { id: 'plaza', section: C8, page: 'plaza', bare: true, title: '광장 (홈의 🪼 해파리를 누르면)' },
-  { id: 'plaza-house', section: C8, page: 'plaza', kicker: '광장', title: '우리 집 · 쪽지', body: ['집 불 = 출근 · 오전 시차는 도착 예정 시간이 지나면 출근으로', '집을 누르면 그 사람 상태 (휴가 · 출장 · 시차 · 훈련 "나라 지키러 갔습니다 🪖")', '우편함 → 그림 쪽지 · 받으면 알림 + 해파리가 빛나고 내 우편함에 💌'] },
-  { id: 'plaza-board', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '📢 공지사항', body: ['누구나 쓰기 · 볼 사람 (전체 / 조 / 개인) · "이 날까지 꼭 확인"', '사진 · 파일 첨부 · 👀 누가 확인했는지', '관리자: 🔗 기능 연결 → 보는 사람 화면의 그 페이지로 바로 가기'] },
-  { id: 'plaza-vote', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '🗳 투표 · 📝 설문', body: ['익명 · 여러 개 고르기 · 보기 더하기 · 마감 시간', '설문: 객관식 · 주관식 질문 여러 개', '참여할 사람에게는 주간 할일 게시판 칸에'] },
-  { id: 'plaza-game', section: C8, page: 'plaza', target: { sel: '.pz-board' }, kicker: '광장 › 마을 게시판', title: '🎮 게임', body: ['🎡 돌림판 · 🪜 사다리 (각자 캐릭터가 타고 내려가요) · 🎁 당첨뽑기', '🔗 결과 공유하기 → 받은 사람도 같은 결과를 다시 봐요'] },
-  { id: 'plaza-king', section: C8, page: 'plaza', target: { sel: '.pz-statue' }, kicker: '광장 › 동상', title: '🏆 이번달 개근왕', body: ['이번 달 출근 ~ 퇴근 시간 합 1등 (시차 · 반차 · 점심 12~13시 빼고 · 출장 · 훈련은 안 침)', '이름을 누르면 날마다 몇 시간 일했는지 달력으로', '광장은 모두에게 열려 있어요 (무역사무 · 팀장님 · 이사님도)'] },
-  { id: 'plaza-wh', section: C8, page: 'plaza', target: { sel: '.pz-wh' }, kicker: '광장 › 물류센터', title: '패킹 중인 주문 · 출고 예정', body: ['상자 = 지금 관리부에서 패킹 중인 주문 (금액이 클수록 큰 상자)', '🚚 트럭에 올려 보면 출고 예정 목록'] },
 
   // ───────── 9. 도구함
   { id: 'tools', section: C9, page: 'home', stay: true, target: { sel: '.profile.tools', open: true }, kicker: '🧰 도구함', title: '오른쪽 위 도구함', body: ['출장신청서 · 계약서 · 업무협조전', '🌐 제품번역은 관리자만 보여요'] },
