@@ -10507,3 +10507,9 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 /* 넘어온 팔렛트 작업: 좁은 날짜 칸에서 잘리지 않게 아래 줄로 */
 .pb-pal { flex-wrap: wrap; }
 .pb-pal .pk-carried { flex-basis: 100%; text-align: right; white-space: nowrap; }
+/* 읽기 측정: 서버 작업 (파랑) 위 · 사이트 (분홍) 아래 */
+.rs-h i.srv { background: #7a9cc6; min-height: 0; }
+.rs-h i.srv + i { border-radius: 0; }
+.rs-k { font-weight: 600; padding: 0 4px; border-radius: 4px; }
+.rs-k.site { background: #f3dede; color: #8a4b4b; }
+.rs-k.srv { background: #dfe8f4; color: #3d5f8a; }

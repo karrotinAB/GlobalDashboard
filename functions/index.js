@@ -19,6 +19,9 @@ import { defineSecret } from 'firebase-functions/params';
 
 initializeApp();
 const db = getFirestore();
+// 📊 서버 읽기 측정 (meter.js): 정해진 시간에 도는 작업마다 읽은 문서 수 → readStats (관리자 설정 › 📊 읽기 측정)
+import { metered } from './meter.js';
+const onScheduleM = (name, opts, fn) => onSchedule(opts, (ev) => metered(db, name, () => fn(ev)));
 const REGION = 'asia-northeast3'; // 서울 (Firestore 와 같은 곳)
 
 async function apiKey() {
@@ -101,7 +104,7 @@ async function runTeam(key, team, companyId, deep = true) {
 }
 
 // 평일(월~금) 업무시간에만: 서울 시간 9:00 ~ 18:30, 30분마다
-export const syncOrderAmounts = onSchedule({ schedule: '*/30 9-18 * * 1-5', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
+export const syncOrderAmounts = onScheduleM('syncOrderAmounts', { schedule: '*/30 9-18 * * 1-5', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
   const { h, m } = kstNow();
   await runSync({ deep: h === 9 && m < 25 });
 });
@@ -185,10 +188,10 @@ async function runMemSync() {
 // 평일: 9시 · 10시 · 12시 · 2시 · 4시 · 5시 · 6시 · 7시 (서울, 정각)
 // + 출근 시간대 9:10 ~ 9:50 은 10분마다 (9:00 · 10:00 은 위에서) → 9~10시는 10분 간격
 const memOpts = { region: REGION, timeZone: 'Asia/Seoul', secrets: [MEM_ID, MEM_PASSWORD] };
-export const syncMemAttendance = onSchedule({ ...memOpts, schedule: '0 9,10,12,14,16,17,18,19 * * 1-5' }, async () => {
+export const syncMemAttendance = onScheduleM('syncMemAttendance', { ...memOpts, schedule: '0 9,10,12,14,16,17,18,19 * * 1-5' }, async () => {
   await runMemSync();
 });
-export const syncMemAttendanceMorning = onSchedule({ ...memOpts, schedule: '10-50/10 9 * * 1-5' }, async () => {
+export const syncMemAttendanceMorning = onScheduleM('syncMemAttendanceMorning', { ...memOpts, schedule: '10-50/10 9 * * 1-5' }, async () => {
   await runMemSync();
 });
 
@@ -594,7 +597,7 @@ async function runBackfill() {
   logger.info('export backfill', r);
   return r;
 }
-export const exportBackfill = onSchedule({ schedule: '*/10 4-5 * * *', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
+export const exportBackfill = onScheduleM('exportBackfill', { schedule: '*/10 4-5 * * *', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
   await runBackfill();
 });
 export const exportBackfillNow = onCall({ region: REGION, timeoutSeconds: 540, memory: '512MiB' }, async (req) => {
@@ -633,7 +636,7 @@ async function runSalesBackfill({ from = '2026-01', budgetMs = 450000 } = {}) {
 }
 // 월 · 수 · 금 + 매달 1일 아침 7시 (7:00~7:50 10분마다 이어서) — cron 은 날짜 · 요일을 같이 쓰면 '둘 중 하나' 라서 1일이 무슨 요일이든 돔
 //  처음 한 번은 2026년 1월부터 이번 달까지 → 그 뒤로는 매번 '지난 달 + 이번 달' 만 다시 (한 달 치를 한꺼번에 올리는 매장도 잡히게 · 1일엔 지난달 마감분까지)
-export const salesBackfill = onSchedule({ schedule: '*/10 7 1 * 1,3,5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
+export const salesBackfill = onScheduleM('salesBackfill', { schedule: '*/10 7 1 * 1,3,5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540, memory: '512MiB' }, async () => {
   const ref = db.doc('salesBackfill/state');
   const st = (await ref.get()).data() ?? {};
   if (!st.done) {
@@ -772,7 +775,7 @@ export const skuMissingLoad = onCall({ ...skuOpts }, async (req) => {
 // 매일 아침 7시 한 번 (IT실 안내). 7:15 · 7:30 · 7:45 는 처음 전부 훑기가 7시에 안 끝났을 때만 이어서 — 끝났으면 그날은 안 부름
 // ⏸ 잠시 멈춤 (영어 번역 빈 제품 자동 불러오기) — 다시 켜려면 아래 SKU_NIGHTLY_ON 을 true 로
 const SKU_NIGHTLY_ON = false;
-export const skuMissingNightly = onSchedule({ ...skuOpts, schedule: '0,15,30,45 7 * * *', timeZone: 'Asia/Seoul' }, async () => {
+export const skuMissingNightly = onScheduleM('skuMissingNightly', { ...skuOpts, schedule: '0,15,30,45 7 * * *', timeZone: 'Asia/Seoul' }, async () => {
   if (!SKU_NIGHTLY_ON) return;
   const meta = (await db.doc('skuMissing/_meta').get()).data() ?? {};
   const kstDay = (iso) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
@@ -824,7 +827,7 @@ export const lookupSku = onCall({ ...skuOpts, timeoutSeconds: 300 }, async (req)
 // ---------- 날씨 (기상청 초단기예보): 하루 종일 매시 10분 · 50분 → weatherNow/main (퇴근 후 · 밤에도 헤더 날씨) ----------
 //   키: secrets/weather 문서 apiKey (공공데이터포털) · 홈 인사말 옆에 '곧 비가 와요'
 import { syncWeather } from './weather.js';
-export const syncWeatherHourly = onSchedule({ region: REGION, schedule: '10,50 * * * *', timeZone: 'Asia/Seoul' }, async () => {
+export const syncWeatherHourly = onScheduleM('syncWeatherHourly', { region: REGION, schedule: '10,50 * * * *', timeZone: 'Asia/Seoul' }, async () => {
   const r = await syncWeather(db).catch((e) => ({ error: e.message }));
   if (r.error) logger.warn('weather', r.error);
 });
@@ -928,7 +931,7 @@ export const pushStatusChanged = onDocumentWritten({ document: 'profiles/{email}
   const after = e.data?.after?.data();
   if (after) await onStatusChanged(db, e.params.email, before, after).catch((err) => logger.warn('push status', err.message));
 });
-export const pushPettyReminder = onSchedule({ schedule: '0 10 * * *', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
+export const pushPettyReminder = onScheduleM('pushPettyReminder', { schedule: '0 10 * * *', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
   const r = await pettyReminder(db).catch((err) => ({ error: err.message }));
   if (!r.skipped) logger.info('petty reminder', r);
 });
@@ -1007,10 +1010,10 @@ async function runPackSyncLocked(days) {
   return r;
 }
 // 1시간마다는 최근 35일 주문만 · 하루 첫 번째(9:15)는 90일 전부
-export const syncPackStatusJob = onSchedule({ schedule: '15 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
+export const syncPackStatusJob = onScheduleM('syncPackStatusJob', { schedule: '15 9-19 * * 1-5', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
   await runPackSync({ days: kstNow().h === 9 ? 90 : 35 }).catch((e) => logger.warn('pack sync', e.message));
 });
-export const syncPackStatusSat = onSchedule({ schedule: '15 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
+export const syncPackStatusSat = onScheduleM('syncPackStatusSat', { schedule: '15 9-15 * * 6', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
   await runPackSync({ days: kstNow().h === 9 ? 90 : 35 }).catch((e) => logger.warn('pack sync', e.message));
 });
 export const syncPackStatusNow = onCall({ region: REGION, timeoutSeconds: 540 }, async (req) => {
@@ -1050,7 +1053,7 @@ export async function endCompanyShares() {
   }
   return { checked: snap.size, fixed };
 }
-export const endCompanySharesJob = onSchedule({ schedule: '5 0 * * *', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
+export const endCompanySharesJob = onScheduleM('endCompanySharesJob', { schedule: '5 0 * * *', region: REGION, timeZone: 'Asia/Seoul' }, async () => {
   const r = await endCompanyShares().catch((e) => ({ error: e.message }));
   logger.info('company shares end', r);
 });

@@ -33,14 +33,16 @@ export default function ReadStats() {
           .sort((a, b) => b[1] - a[1])
       : [];
   const hours = st && st !== 'none' ? Array.from({ length: 24 }, (_, h) => st[`h${String(h).padStart(2, '0')}`] ?? 0) : [];
-  const max = Math.max(1, ...hours);
+  // 서버 작업 (functions/meter.js): vtotal · vhHH · v_작업
+  const vhours = st && st !== 'none' ? Array.from({ length: 24 }, (_, h) => st[`vh${String(h).padStart(2, '0')}`] ?? 0) : [];
+  const max = Math.max(1, ...hours.map((v, i) => v + (vhours[i] ?? 0)));
   return (
     <section className="card">
       <h2>
         📊 사이트 읽기 측정 <span className="tag gray">관리자만 보이는 칸</span>
       </h2>
       <p className="muted small">
-        사이트(브라우저)가 Firestore 에서 읽은 양을 컬렉션 · 시간 · 조별로 모아요. 30분 넘게 닫아 뒀다 다시 열면 그 컬렉션을 전부 다시 읽은 것으로 세요 (Firestore 계산 방식과 같게 · 어림값). 서버 작업 · 콘솔 · 문서 하나씩 읽기는 안 들어가요.
+        사이트(브라우저)가 Firestore 에서 읽은 양을 컬렉션 · 시간 · 조별로 모아요. 30분 넘게 닫아 뒀다 다시 열면 그 컬렉션을 전부 다시 읽은 것으로 세요 (Firestore 계산 방식과 같게 · 어림값). 서버 작업은 따로 (정해진 시간에 도는 작업별) 세요. 콘솔 · 문서 하나씩 읽기는 안 들어가요.
       </p>
       <div className="btn-row">
         <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
@@ -53,11 +55,13 @@ export default function ReadStats() {
       {st && st !== 'none' && (
         <div className="rs-wrap">
           <p>
-            합계 <b>{(st.total ?? 0).toLocaleString()}</b> 읽기 · 사이트 연 횟수 <b>{(st.opens ?? 0).toLocaleString()}</b>
+            합계 <b>{((st.total ?? 0) + (st.vtotal ?? 0)).toLocaleString()}</b> 읽기 = <span className="rs-k site">사이트 {(st.total ?? 0).toLocaleString()}</span> + <span className="rs-k srv">서버 작업 {(st.vtotal ?? 0).toLocaleString()}</span> · 사이트 연 횟수 <b>{(st.opens ?? 0).toLocaleString()}</b>
           </p>
+          {!st.vtotal && <p className="muted small">서버 작업 읽기는 deploy.bat 을 돌린 뒤부터 모여요.</p>}
           <div className="rs-hours" title="시간별 (한국 시간)">
             {hours.map((v, h) => (
-              <span key={h} className="rs-h" title={`${h}시: ${v.toLocaleString()}`}>
+              <span key={h} className="rs-h" title={`${h}시: 사이트 ${v.toLocaleString()} · 서버 ${(vhours[h] ?? 0).toLocaleString()}`}>
+                <i className="srv" style={{ height: `${((vhours[h] ?? 0) / max) * 100}%` }} />
                 <i style={{ height: `${(v / max) * 100}%` }} />
                 <em>{h % 3 === 0 ? h : ''}</em>
               </span>
@@ -73,6 +77,22 @@ export default function ReadStats() {
               </thead>
               <tbody>
                 {rows('c_').map(([k, v]) => (
+                  <tr key={k}>
+                    <td>{k}</td>
+                    <td>{v.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <table className="settings-table">
+              <thead>
+                <tr>
+                  <th>서버 작업</th>
+                  <th>읽기</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows('v_').map(([k, v]) => (
                   <tr key={k}>
                     <td>{k}</td>
                     <td>{v.toLocaleString()}</td>
