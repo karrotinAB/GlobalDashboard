@@ -10513,3 +10513,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .rs-k { font-weight: 600; padding: 0 4px; border-radius: 4px; }
 .rs-k.site { background: #f3dede; color: #8a4b4b; }
 .rs-k.srv { background: #dfe8f4; color: #3d5f8a; }
+/* 출고 관리 › 외화정리 아래 날짜 (= 실제 입금일) */
+.sh-fx-date { min-width: 84px; }
+.sh-fx-date .cell-view { font-size: 11.5px; margin-top: 2px; }

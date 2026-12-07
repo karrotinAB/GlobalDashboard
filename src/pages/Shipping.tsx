@@ -36,7 +36,7 @@ type Group = {
 type StepKey = 'fx' | 'license' | 'truck' | 'onBoard' | 'co' | 'closeOut' | 'papers';
 /** 무역사무도 체크하는 단계 (조원은 ON BOARD 까지 모두) */
 const STEP_NAME: Record<StepKey, string> = { fx: '외화정리', license: '수출면장', truck: '배차', onBoard: 'ON BOARD', co: 'C/O', closeOut: '출고마감', papers: '결재서류' };
-const FIELD_NAME: Record<string, string> = { docCls: 'DOC CLS', cargoCls: 'CARGO CLS', docClsTime: 'DOC CLS 시간', cargoClsTime: 'CARGO CLS 시간', etd: 'ETD', eta: 'ETA', etdPort: 'ETD 항구', etaPort: 'ETA 항구', calLabel: '달력 이름', onBoardDate: 'ON BOARD 날짜' };
+const FIELD_NAME: Record<string, string> = { docCls: 'DOC CLS', cargoCls: 'CARGO CLS', docClsTime: 'DOC CLS 시간', cargoClsTime: 'CARGO CLS 시간', etd: 'ETD', eta: 'ETA', etdPort: 'ETD 항구', etaPort: 'ETA 항구', calLabel: '달력 이름', onBoardDate: 'ON BOARD 날짜', fxDate: '입금일' };
 const TRADE_STEPS: StepKey[] = ['fx', 'license', 'truck', 'onBoard', 'co', 'closeOut', 'papers']; // 무역사무도 ON BOARD (조원 칸) 누를 수 있음
 type Mode = 'team' | 'trade';
 
@@ -173,9 +173,22 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const at = new Date().toISOString();
     const log = whats.length ? [...(g.ship.log ?? []), ...whats.map((what) => ({ at, by: me, role: myRole, what }))].slice(-200) : g.ship.log;
     const ship = JSON.parse(JSON.stringify({ ...g.ship, ...patch, log })) as ShipInfo;
-    const sd = shipDate !== undefined ? { shipDate: shipDate || undefined } : {};
-    void saveOrders(g.bundleId ? g.orders.map((o) => ({ ...o, bundle: { ...o.bundle!, ship, ...sd } })) : [{ ...g.orders[0], ship, ...sd }]);
+    // 관리부출고 날짜 ↔ 주문 관리 '출고' 체크 연동 (날짜 있으면 출고 ✓ · 지우면 풂)
+    const sd = shipDate !== undefined ? { shipDate: shipDate || undefined, shipped: !!shipDate } : {};
+    void saveOrders(
+      g.bundleId
+        ? g.orders.map((o) => ({ ...o, ...('shipped' in sd ? { shipped: sd.shipped } : {}), bundle: { ...o.bundle!, ship, ...('shipDate' in sd ? { shipDate: sd.shipDate } : {}) } }))
+        : [{ ...g.orders[0], ship, ...sd }],
+    );
   };
+  // 예전에 관리부출고 날짜만 쓰고 주문 관리 '출고' 는 안 된 것 → 한 번 맞춤 (고칠 수 있는 사람 화면에서만)
+  const synced = useRef(false);
+  useEffect(() => {
+    if (readOnly || synced.current || !groups.length) return;
+    synced.current = true;
+    const fix = groups.filter((g) => g.shipDate).flatMap((g) => g.orders.filter((o) => !o.shipped && !o.closed));
+    if (fix.length) void saveOrders(fix.map((o) => ({ ...o, shipped: true })));
+  }, [groups, readOnly, saveOrders]);
   // 기록 문장 만들기
   const dotD = (d?: string | null) => (d ? d.replace(/-/g, '.') : '');
   const describe = (g: Group, patch: Partial<ShipInfo>, shipDate?: string | null): string[] => {
@@ -583,6 +596,12 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                         </td>
                         <td className="sh-c">
                           {step(g, 'fx', '외화정리')}
+                          {/* 날짜: 사실은 실제 입금일 (외화정리한 날 아님) */}
+                          {!isPurchase(g) && (
+                            <div className="sh-fx-date" title="외화정리일 X · 입금일 O">
+                              {readOnly ? g.ship.fxDate ? <div className="cell-view">{g.ship.fxDate.replace(/-/g, '.')}</div> : null : <DateCell value={g.ship.fxDate} onSave={(v) => saveShip(g, { fxDate: v || undefined })} />}
+                            </div>
+                          )}
                           {clip(g, 'fx')}
                         </td>
                         <td className="sh-c">

@@ -464,8 +464,9 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const recolorBundle = (b: OrderBundle, color: string) =>
     saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: { ...b, color } })));
   // 묶음 출고일: 묶음 안 주문 모두에 같이 저장 (묶음 정보는 주문마다 들어 있음)
+  //   날짜를 쓰면 출고 체크도 · 지우면 출고 체크도 풂 (출고 관리 '관리부출고' 와 같은 것)
   const setBundleShip = (b: OrderBundle, shipDate?: string) =>
-    saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: { ...b, ...o.bundle!, shipDate: shipDate || undefined } })));
+    saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, shipped: !!shipDate, bundle: { ...b, ...o.bundle!, shipDate: shipDate || undefined } })));
   // 묶음 패킹 완료일: 묶음 안 주문 모두에 한 번에
   const setBundlePacking = (b: OrderBundle, v: string) =>
     saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, packing: v.trim() || undefined })));
@@ -521,6 +522,18 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const [invFor, setInvFor] = useState<Order | null>(null);
   const toggle = (o: Order, key: OrderStepKey) => {
     if (key === 'invoice' && !o.invoice) return setInvFor(o);
+    // 출고 ↔ 출고 관리 '관리부출고' 연동: 체크하면 관리부출고 날짜(없으면 오늘)도 · 풀면 날짜도 지움 — 묶음이면 묶음 안 주문 모두
+    if (key === 'shipped') {
+      const on = !o.shipped;
+      const t = new Date();
+      const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+      if (o.bundle) {
+        const b = o.bundle;
+        const sd = on ? b.shipDate || today : undefined;
+        return saveMany('orders', data.orders.filter((x) => x.bundle?.id === b.id).map((x) => ({ ...x, shipped: on, bundle: { ...x.bundle!, shipDate: sd } })));
+      }
+      return save('orders', { ...o, shipped: on, shipDate: on ? o.shipDate || today : undefined });
+    }
     save('orders', { ...o, [key]: !o[key] });
   };
   // 매장 약자: ERP 거래처 정보의 지점 약자(BRANCH_NAME) → 없으면 설정 › 매장 설정에 넣은 약자. 없으면 빈칸
@@ -1094,7 +1107,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                     {bundle ? (
                       <DateCell value={bundle.shipDate} onSave={(v) => setBundleShip(bundle, v)} />
                     ) : (
-                      <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined })} />
+                      <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined, shipped: !!v })} />
                     )}
                     {bundle && <span className="muted small">묶음</span>}
                   </dd>
@@ -1239,7 +1252,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           {bundle ? (
             bundle.shipDate ? <span className="muted small" title="묶음 출고일 (묶음 머리줄에서 바꿔요)">{bundle.shipDate.replace(/-/g, '.')}</span> : null
           ) : (
-            <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined })} />
+            <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined, shipped: !!v })} />
           )}
         </td>
         <td className="c-onote">

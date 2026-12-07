@@ -144,6 +144,7 @@ export interface ShipInfo {
   received?: number; // 실제 입금 받은 금액 (그 업체 수출 통화)
   receivedMemo?: string;
   fx?: boolean; // 외화정리
+  fxDate?: string; // 외화정리 칸 아래 날짜 = 실제 입금일 (외화정리한 날 아님)
   license?: boolean; // 수출면장
   truck?: boolean; // 배차
   onBoard?: boolean; // ON BOARD
