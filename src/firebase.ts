@@ -15,6 +15,9 @@ export const firebaseConfig = {
 };
 
 export const app = initializeApp(firebaseConfig);
+// Realtime Database ('보는 중' 표시 전용 · 읽기 횟수가 아니라 데이터 양으로 계산해서 사실상 무료)
+//   Firebase 콘솔 › Realtime Database 에서 만든 뒤 나오는 주소를 넣으면 켜짐 (비어 있으면 Firestore 로)
+export const RTDB_URL = '';
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const functions = getFunctions(app, 'asia-northeast3');

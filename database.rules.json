@@ -1,0 +1,15 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "presence": {
+      "$page": {
+        ".read": "auth != null && auth.token.email != null",
+        "$who": {
+          ".write": "auth != null && auth.token.email != null && $who === auth.token.email.toLowerCase().replace('.', ',')",
+          ".validate": "newData.hasChildren(['email', 'page', 'at']) && newData.child('email').val() === auth.token.email.toLowerCase() && newData.child('page').isString() && newData.child('page').val().length < 80 && (!newData.child('name').exists() || newData.child('name').val().length < 40)"
+        }
+      }
+    }
+  }
+}
