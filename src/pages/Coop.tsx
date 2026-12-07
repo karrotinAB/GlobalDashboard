@@ -243,7 +243,7 @@ export default function Coop() {
   const dispatchText = d.dispatch ? DISPATCH[d.dispatch] : '';
   const followText = d.dispatch && d.dispatch <= 2 ? (d.follow === 1 ? FOLLOW1 : d.follow === 2 ? (d.followText ?? '').trim() : '') : '';
   const autoTitle = d.kind === 'out'
-    ? `(업무협조전-해외사업부) ${[country, coName, d.fcl ? 'FCL' : ''].filter(Boolean).join(' ')} 출고 요청`
+    ? `(업무협조전-글로벌사업부) ${[country, coName, d.fcl ? 'FCL' : ''].filter(Boolean).join(' ')} 출고 요청`
     : isIn
     ? `(업무협조전-글로벌사업부) ${[country, coName, orderName].filter(Boolean).join(' ')} 전산 입고 및 패킹리스트 등록 요청`
     : isArr
@@ -453,7 +453,7 @@ export default function Coop() {
           ) : (
             <>
               <span>
-                ({isOut ? '업무협조전-해외사업부' : '업무협조전-글로벌사업부'}) <Blank value={d.country} auto={autoCountry} ph="나라" onChange={(v) => set({ country: v })} />{' '}
+                (업무협조전-글로벌사업부) <Blank value={d.country} auto={autoCountry} ph="나라" onChange={(v) => set({ country: v })} />{' '}
                 <Blank value={d.coName} auto={autoCo} ph="업체명" onChange={(v) => set({ coName: v })} />{' '}
                 {isOut ? (
                   <>

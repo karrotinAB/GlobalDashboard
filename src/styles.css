@@ -10488,3 +10488,5 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 /* 오픈주문관리: 임시 매장 (ERP 매장과 연결 전) */
 .op-temp { background: #fff1d6; color: #8a5a00; border: 1px solid #f0d39a; }
 .op-link-erp { font-weight: 600; }
+/* 업체 설정: C/O 종류 (특혜 / 비특혜) */
+.co-set-row.co-type { gap: 12px; }

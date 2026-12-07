@@ -705,6 +705,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
   const [from, setFrom] = useState(c.royaltyFrom ?? '');
   const [cur, setCur] = useState(c.salesCurrency ?? '');
   const [co, setCo] = useState(!!c.coRequired);
+  const [coType, setCoType] = useState<'' | '특혜' | '비특혜'>(c.coType ?? '');
   const guess = guessCurrency(c.country);
   return (
     <Modal title={`${c.name} 설정`} onClose={onClose}>
@@ -758,13 +759,24 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
             <span className="muted small"> — 원산지증명서 · 출고 관리에 C/O 칸이 생겨요</span>
           </span>
         </label>
+        {co && (
+          <div className="co-set-row sub co-type">
+            <span className="muted small">C/O 종류</span>
+            {(['특혜', '비특혜'] as const).map((t) => (
+              <label key={t} className="small">
+                <input type="radio" name="coType" checked={coType === t} onChange={() => setCoType(t)} /> {t}
+              </label>
+            ))}
+            <span className="muted small">— 출고 관리 C/O 칸에 마우스를 올리면 보여요</span>
+          </div>
+        )}
       </div>
       <div className="btn-row" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
         <button onClick={onClose}>닫기</button>
         <button
           className="primary"
           onClick={() => {
-            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined });
+            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined });
             onClose();
           }}
         >

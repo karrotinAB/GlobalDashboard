@@ -213,8 +213,14 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const NO_PURCHASE: string[] = ['fx', 'license', 'onBoard'];
   // C/O (원산지증명서): 설정 › 매장 설정 ⚙ 에서 'C/O' 체크한 업체만
   const needsCo = (g: Group) => !!companyById.get(g.companyId ?? '')?.coRequired;
-  const step = (g: Group, k: StepKey, label: string) => {
+  //   C/O 종류 (특혜 / 비특혜): 설정 › 매장 설정 ⚙ — 칸에 마우스를 올리면 보임
+  const coLabel = (g: Group) => {
+    const t = companyById.get(g.companyId ?? '')?.coType;
+    return t ? `C/O (${t})` : 'C/O';
+  };
+  const step = (g: Group, k: StepKey, label0: string) => {
     const on = !!g.ship[k];
+    const label = k === 'co' ? coLabel(g) : label0;
     if (k === 'co' && !needsCo(g))
       return (
         <span className="sh-step na" title="C/O 필요 없는 업체예요 (설정 › 매장 설정 ⚙ 에서 바꿀 수 있어요)">
@@ -686,7 +692,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   {stepTxt('truck', '배차')}
                   <span className={`sh-pill ${g.shipDate ? 'on' : ''}`}>{g.shipDate ? '●' : '○'} 관리부출고{g.shipDate ? ` ${dot(g.shipDate)}` : ''}</span>
                   {stepTxt('onBoard', 'ON BOARD')}
-                  {companyById.get(g.companyId ?? '')?.coRequired && stepTxt('co', 'C/O')}
+                  {companyById.get(g.companyId ?? '')?.coRequired && stepTxt('co', coLabel(g))}
                   {stepTxt('closeOut', '출고마감')}
                   {stepTxt('papers', '결재서류')}
                 </div>
