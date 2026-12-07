@@ -177,8 +177,11 @@ export const useStoreLeads = (codes: string[]) => useBranchField(codes, 'leads')
 /** 지점별 출고율 정책 (거래처 정보 OUT_RATE_POLICY — '프랜차이즈 출고율' 이면 로열티 매장) — storeBranches/{코드}.policies */
 //   [지점별 정책, 정책을 불러온 매장코드들] — 아직 안 불러온 매장코드는 화면에 '못 불러옴' 으로
 export const useStorePolicies = (codes: string[]) => useBranchField(codes, 'policies');
-/** '프랜차이즈 출고율' 인지 (띄어쓰기 무시) */
-export const isFranchisePolicy = (p?: string) => (p ?? '').replace(/\s+/g, '') === '프랜차이즈출고율';
+/** '프랜차이즈 출고율' 인지 — ERP 는 '02 프랜차이즈 출고율' · '02' · '프랜차이즈 출고율' 처럼 올 수 있음 (띄어쓰기 무시) */
+export const isFranchisePolicy = (p?: string) => {
+  const v = (p ?? '').replace(/\s+/g, '');
+  return v.includes('프랜차이즈출고율') || v === '02';
+};
 function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
