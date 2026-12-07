@@ -19,6 +19,7 @@ import { CHARACTERS, characterSrc, Modal, Ring, charOf } from '../components/ui'
 
 const HOME_TZ = 'Asia/Seoul';
 // 휴대폰에서만 쓰는 시계 지도 (지도 데이터는 그때만 불러옴)
+import NowTodo from '../components/NowTodo';
 const ClockMap = lazyPage(() => import('../components/ClockMap'));
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -269,6 +270,9 @@ export default function Home(_props: { go: (page: string) => void }) {
 
 
       <WorldClocks defaults={defaultClocks} picked={picked} onSave={saveClocks} where={myCard ? `${myCard.name} 계정에 저장돼요` : `이 브라우저에 ${access.viewLabel} 화면용으로 저장돼요`} />
+
+      {/* ✅ 지금 할일: 관리자만 (만드는 중) */}
+      {(access.role === 'admin' || access.role === null) && !access.auditor && <NowTodo />}
 
 
       <section className="section">
