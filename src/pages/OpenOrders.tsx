@@ -74,8 +74,15 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
   const [creating, setCreating] = useState(false);
   const shown = (stores ?? []).filter((s) => pick.includes(s.id));
   // ERP 거래처 정보의 리드타임 (매장코드 앞 4자리로 불러온 지점별 LEAD_TIME_DAYS)
-  const leads = useStoreLeads(shown.map((s) => s.storeId.slice(0, 4)).filter((c) => c.length === 4));
-  const leadOf = (st: OpenStore) => (st.storeId && typeof leads[st.storeId] === 'number' ? leads[st.storeId] : undefined);
+  const leads = useStoreLeads([...shown.map((s) => s.storeId.slice(0, 4)).filter((c) => c.length === 4), ...shown.flatMap((s) => companies.get(s.companyId)?.storeCodes ?? [])]);
+  //   임시 매장(ERP 코드 없음)은 그 업체 다른 매장들의 리드타임 (가장 많은 값)
+  const leadOf = (st: OpenStore): number | undefined => {
+    if (st.storeId && typeof leads[st.storeId] === 'number') return leads[st.storeId];
+    const codes = companies.get(st.companyId)?.storeCodes ?? [];
+    const n = new Map<number, number>();
+    for (const [sid, v] of Object.entries(leads)) if (typeof v === 'number' && codes.some((c) => sid.startsWith(c))) n.set(v, (n.get(v) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
   const flip = (id: string) => setPick(pick.includes(id) ? pick.filter((x) => x !== id) : [...pick, id]);
 
   return (
@@ -121,11 +128,11 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
       ) : (
         shown.length > 1 ? (
           // 여러 매장: 한 표로 (항목 = 줄 · 매장 = 칸) — 여러 매장에 같이 넣은 주문은 그 매장 칸들을 가로질러 하나로
-          <MultiView stores={shown} leadOf={leadOf} companies={companies} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={flip} />
+          <MultiView stores={shown} all={stores ?? []} leadOf={leadOf} companies={companies} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={flip} />
         ) : (
           <div className="op-grid">
             {shown.map((s) => (
-              <StoreCard key={s.id} s={s} lead={leadOf(s)} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
+              <StoreCard key={s.id} s={s} all={stores ?? []} lead={leadOf(s)} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
             ))}
           </div>
         )
@@ -145,7 +152,7 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
 }
 
 /** 매장 한 장: 항목마다 연결한 주문 · 진행 단계 */
-function StoreCard({ s, lead, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; lead?: number; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
+function StoreCard({ s, all, lead, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; all: OpenStore[]; lead?: number; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
   const [picking, setPicking] = useState<string | null>(null); // 주문 고르는 창을 연 항목
   const [adding, setAdding] = useState<string | null>(null); // '+ 주문 항목 추가' 를 누르면 그 자리에 이름 칸
@@ -172,6 +179,7 @@ function StoreCard({ s, lead, c, orders, orderById, linkCount, canEdit, sharedFr
         <div className="op-title">
           <b>{s.storeName}</b>
           <span className="muted small">
+            <ErpLink st={s} c={c} all={all} canEdit={canEdit} />
             {c?.name ?? ''} {s.storeId && `· ${s.storeId}`}
             {sharedFrom && <span className="tag shared small" title="다른 조가 공유한 업체의 매장 — 같이 보고 고칠 수 있어요 (기간 동안)"> 🔗 {sharedFrom}조 공유</span>}
           </span>
@@ -317,8 +325,8 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
   const [q, setQ] = useState('');
   const [manual, setManual] = useState({ id: '', name: '' });
   const have = new Set(existing.filter((x) => x.companyId === cid).map((x) => x.storeId));
-  const make = async (storeId: string, storeName: string) => {
-    const s: OpenStore = { id: uid(), team, companyId: cid, storeId, storeName: storeName || storeId, sections: newSections(), createdAt: new Date().toISOString(), by };
+  const make = async (storeId: string, storeName: string, manual = false) => {
+    const s: OpenStore = { id: uid(), team, companyId: cid, storeId, storeName: storeName || storeId, ...(manual ? { manual: true } : {}), sections: newSections(), createdAt: new Date().toISOString(), by };
     try {
       await saveOpenStore(s);
       onMade(s.id);
@@ -357,12 +365,13 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
           )}
         </div>
         <div className="op-manual small">
-          <span className="muted">목록에 없으면 직접:</span>
-          <input placeholder="매장코드 (6자리)" value={manual.id} onChange={(e) => setManual({ ...manual, id: e.target.value.trim() })} style={{ width: 110 }} />
-          <input placeholder="매장 이름" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
-          <button className="small" disabled={!manual.name.trim() && !manual.id} onClick={() => void make(manual.id, manual.name.trim())}>
-            만들기
+          <span className="muted">ERP 에 아직 없는 매장은 임시로:</span>
+          <input placeholder="매장 이름 (임시)" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
+          <input placeholder="매장코드 (알면)" value={manual.id} onChange={(e) => setManual({ ...manual, id: e.target.value.trim() })} style={{ width: 110 }} />
+          <button className="small" disabled={!manual.name.trim() && !manual.id} onClick={() => void make(manual.id, manual.name.trim(), true)}>
+            임시 매장 만들기
           </button>
+          <span className="muted">— 나중에 ERP 에 생기면 매장 이름 옆 🔗 ERP 매장과 연결 (ERP 코드 · 이름으로 바뀜)</span>
         </div>
         <p className="muted small" style={{ margin: 0 }}>
           만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대(선택) · 고리. 필요하면 항목을 더 넣을 수 있어요.
@@ -376,7 +385,7 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
  *  - 한 매장에만 연결한 주문 = 그 매장 칸에
  *  - 여러 매장에 같이 연결한 주문 (합쳐서 넣은 주문) = 그 매장들 칸을 가로지르는 띠 하나
  *  - '합쳐서 연결': 주문 하나를 이 줄의 모든 매장에 한 번에 */
-function MultiView({ stores, leadOf, companies, orders, orderById, linkCount, canEdit, onClose }: { stores: OpenStore[]; leadOf: (st: OpenStore) => number | undefined; companies: Map<string, Company>; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: (id: string) => void }) {
+function MultiView({ stores, all, leadOf, companies, orders, orderById, linkCount, canEdit, onClose }: { stores: OpenStore[]; all: OpenStore[]; leadOf: (st: OpenStore) => number | undefined; companies: Map<string, Company>; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: (id: string) => void }) {
   // 줄: 첫 매장 항목 순서 → 다른 매장에만 있는 항목은 뒤에 (이름이 같으면 같은 줄)
   const rows: string[] = [];
   for (const st of stores) for (const sec of st.sections) if (!rows.includes(sec.label)) rows.push(sec.label);
@@ -436,6 +445,7 @@ function MultiView({ stores, leadOf, companies, orders, orderById, linkCount, ca
               <div className="op-title">
                 <b>{st.storeName}</b>
                 <span className="muted small">
+                  <ErpLink st={st} c={c} all={all} canEdit={canEdit} />
                   {c?.name ?? ''} {st.storeId && `· ${st.storeId}`}
                 </span>
                 <label className="small op-open">
@@ -595,6 +605,67 @@ function OrderPick({ title, candidates, picked, linkCount, onToggle, onClose }: 
           <button className="primary" onClick={onClose}>
             완료
           </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** 임시 매장 → ERP 매장과 연결: 그 업체 지점 목록(설정 › 매장 설정 · ERP 거래처 정보)에서 고르면 ERP 코드 · 이름으로 바뀜 */
+function ErpLink({ st, c, all, canEdit }: { st: OpenStore; c?: Company; all: OpenStore[]; canEdit: boolean }) {
+  const [open, setOpen] = useState(false);
+  const unlinked = !!st.manual || !st.storeId;
+  if (!unlinked) return null;
+  return (
+    <>
+      <span className="tag small op-temp" title={st.manualName ? `원래 이름 ${st.manualName}` : 'ERP 매장과 아직 연결 안 된 임시 매장'}>
+        임시
+      </span>{' '}
+      {canEdit && (
+        <button className="link small op-link-erp" onClick={() => setOpen(true)}>
+          🔗 ERP 매장과 연결
+        </button>
+      )}{' '}
+      {open && <ErpLinkModal st={st} c={c} all={all} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+function ErpLinkModal({ st, c, all, onClose }: { st: OpenStore; c?: Company; all: OpenStore[]; onClose: () => void }) {
+  const branches = useStoreBranches(c?.storeCodes ?? []);
+  const [q, setQ] = useState('');
+  const used = new Set(all.filter((x) => x.id !== st.id && x.companyId === st.companyId && !x.manual).map((x) => x.storeId));
+  const nq = q.trim().toLowerCase();
+  const list = Object.entries(branches)
+    .filter(([sid]) => (c?.storeCodes ?? []).some((code) => sid.startsWith(code)))
+    .filter(([sid, name]) => !nq || `${sid} ${name}`.toLowerCase().includes(nq))
+    .sort((a, b) => a[0].localeCompare(b[0]));
+  const link = async (sid: string, name: string) => {
+    if (!confirm(`'${st.storeName}' 을(를) ERP 매장 ${name || sid} (${sid}) 와 연결할까요? 이름이 ERP 이름으로 바뀌어요.`)) return;
+    try {
+      await saveOpenStore({ ...st, storeId: sid, storeName: name || sid, manual: undefined, manualName: st.manualName ?? st.storeName });
+      onClose();
+    } catch (e) {
+      alert(`연결하지 못했어요: ${(e as Error).message}`);
+    }
+  };
+  return (
+    <Modal title={`🔗 ERP 매장과 연결 · ${st.storeName}`} onClose={onClose}>
+      <div className="op-create">
+        <p className="muted small" style={{ margin: 0 }}>
+          {c?.name ?? ''} 의 ERP 매장 (설정 › 🏬 매장 설정의 지점 목록) 중에서 골라요. 연결하면 매장코드 · 이름이 ERP 것으로 바뀌고, 연결한 주문 · 오픈일은 그대로예요.
+        </p>
+        <input className="search" autoFocus placeholder="🔍 매장 이름 · 코드" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="op-branches">
+          {list.length ? (
+            list.map(([sid, name]) => (
+              <button key={sid} className="op-branch" disabled={used.has(sid)} onClick={() => void link(sid, name)}>
+                <b>{name || sid}</b> <span className="muted small">{sid}</span>
+                {used.has(sid) && <span className="tag gray small">이미 있음</span>}
+              </button>
+            ))
+          ) : (
+            <p className="muted small">아직 ERP 에 이 업체 매장이 안 보여요. 설정 › 🏬 매장 설정에서 ↻ 다시 불러온 뒤 해 주세요.</p>
+          )}
         </div>
       </div>
     </Modal>

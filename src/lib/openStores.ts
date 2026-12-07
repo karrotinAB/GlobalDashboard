@@ -19,6 +19,8 @@ export interface OpenStore {
   companyId: string;
   storeId: string; // 지점 코드 (STORE_ID 6자리) — 직접 넣은 매장이면 비어 있을 수 있음
   storeName: string;
+  manual?: boolean; // 임시로 직접 넣은 매장 (ERP 매장과 아직 연결 안 됨) — 연결하면 ERP 코드 · 이름으로 바뀜
+  manualName?: string; // 연결 전에 쓰던 이름 (참고)
   openDate?: string;
   memo?: string;
   sections: OpenSection[];

@@ -10485,3 +10485,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .op-due.late { background: #fde8e8; color: #b3261e; border-color: #f3b6b2; }
 .op-slot > .op-due { margin: 0 6px 0 0; }
 .op-rel { display: block; }
+/* 오픈주문관리: 임시 매장 (ERP 매장과 연결 전) */
+.op-temp { background: #fff1d6; color: #8a5a00; border: 1px solid #f0d39a; }
+.op-link-erp { font-weight: 600; }
