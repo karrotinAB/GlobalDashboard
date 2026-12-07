@@ -4,7 +4,7 @@
 //   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차
 //   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { useSpaceData, useStore, useLookups } from '../data/store';
 import { TEAMS } from '../lib/team';
 import { isOrderDone, type Company, type Order, type ShipInfo } from '../types';
@@ -112,7 +112,25 @@ function PmTodo() {
   const { companyById } = useLookups();
   const acts = useMemo(() => actionsOf(unitsOf(data.orders), (id) => companyById.get(id ?? ''), false), [data.orders, companyById]);
   const coopDone = (os: O[]) => saveMany('orders', os.map((o) => ({ ...o, packCoopDone: true })));
-  return <Board acts={acts} who="pm" coOf={(id) => companyById.get(id ?? '')} onCoopDone={coopDone} />;
+  const coOf = (id: string | null) => companyById.get(id ?? '');
+  // 줄 = 아직 안 끝난 주문이 있는 업체 (설정 업체 순서)
+  const rows = useMemo(() => {
+    const ids = new Set<string>();
+    for (const cs of acts.values()) for (const c of cs) ids.add(c.unit.companyId ?? '');
+    const order = [...companyById.keys()];
+    return [...ids]
+      .sort((a, b) => (order.indexOf(a) + 1 || 999) - (order.indexOf(b) + 1 || 999))
+      .map((id) => {
+        const m = new Map<ActKey, Chip[]>();
+        for (const [k, cs] of acts) {
+          const mine = cs.filter((c) => (c.unit.companyId ?? '') === id);
+          if (mine.length) m.set(k, mine);
+        }
+        const co = companyById.get(id);
+        return { key: id || 'none', label: co ? co.name.replace(/\s*\(.*\)\s*$/, '') : '업체 없음', color: co?.color, acts: m };
+      });
+  }, [acts, companyById]);
+  return <Track rows={rows} detail={(a, k) => <Board acts={a} who="pm" coOf={coOf} onCoopDone={coopDone} only={[k]} />} empty="지금 할 일이 없어요 🎉" />;
 }
 
 /** 무역사무 · 팀장님: 1~3조 주문 (이 칸을 열었을 때만 읽음) */
@@ -135,7 +153,7 @@ function AllTeamsTodo({ track }: { track: boolean }) {
   const coOf = (id: string | null) => companies.get(id ?? '');
   const acts = useMemo(() => actionsOf(unitsOf(orders), (id) => companies.get(id ?? ''), true), [orders, companies]);
   if (!t1.ready || !t2.ready || !t3.ready) return <p className="muted small">불러오는 중…</p>;
-  return track ? <Track orders={orders} coOf={coOf} /> : <TaskBoard acts={acts} who="trade" coOf={coOf} />;
+  return track ? <TeamTrack orders={orders} coOf={coOf} /> : <TaskBoard acts={acts} who="trade" coOf={coOf} />;
 }
 
 /** 주문 묶음별 카드: 묶음(또는 묶음 아닌 주문) 하나 = 카드 하나 · 안에 '지금 할 일' 줄 (먼저 할 단계 순) */
@@ -260,12 +278,20 @@ function ChipView({ c, co, done }: { c: Chip; co?: Company; done?: () => void })
   );
 }
 
-/** 팀장님 · 이사님: 조마다 단계별 몇 건 (흐름 한 줄) — 숫자를 누르면 그 단계 칩 */
+/** 팀장님 · 이사님: 줄 = 1~3조 */
+function TeamTrack({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Company | undefined }) {
+  const rows = useMemo(() => TEAMS.map((t) => ({ key: t, label: `${t}조`, acts: actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true) })), [orders, coOf]);
+  return <Track rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
+}
+
+/** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
 const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
-function Track({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Company | undefined }) {
-  const [pick, setPick] = useState<{ team: string; key: ActKey } | null>(null);
-  const byTeam = useMemo(() => Object.fromEntries(TEAMS.map((t) => [t, actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true)])), [orders, coOf]);
+type Row = { key: string; label: string; color?: string; acts: Map<ActKey, Chip[]> };
+function Track({ rows, detail, empty }: { rows: Row[]; detail: (acts: Map<ActKey, Chip[]>, k: ActKey) => ReactNode; empty?: string }) {
+  const [pick, setPick] = useState<{ row: string; key: ActKey } | null>(null);
   const label = (k: ActKey) => ACTS.find((a) => a.key === k)!;
+  if (!rows.length && empty) return <p className="muted small">{empty}</p>;
+  const picked = pick && rows.find((r) => r.key === pick.row);
   return (
     <>
       <div className="nt-track-wrap">
@@ -283,16 +309,19 @@ function Track({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Com
             </tr>
           </thead>
           <tbody>
-            {TEAMS.map((t) => (
-              <tr key={t}>
-                <th>{t}조</th>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <th className="nt-row-h">
+                  {r.color && <span className="dot" style={{ background: r.color }} />}
+                  {r.label}
+                </th>
                 {TRACK.map((k) => {
-                  const n = byTeam[t].get(k)?.length ?? 0;
-                  const on = pick?.team === t && pick.key === k;
+                  const n = r.acts.get(k)?.length ?? 0;
+                  const on = pick?.row === r.key && pick.key === k;
                   return (
                     <td key={k}>
                       {n ? (
-                        <button className={`nt-cnt ${label(k).wait ? 'wait' : ''} ${on ? 'on' : ''}`} onClick={() => setPick(on ? null : { team: t, key: k })}>
+                        <button className={`nt-cnt ${label(k).wait ? 'wait' : ''} ${on ? 'on' : ''}`} onClick={() => setPick(on ? null : { row: r.key, key: k })}>
                           {n}
                         </button>
                       ) : (
@@ -307,7 +336,7 @@ function Track({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Com
         </table>
       </div>
       <p className="muted small">왼쪽 → 오른쪽 순서로 진행돼요. 숫자 = 그 단계에서 멈춰 있는 묶음 · 주문 수 (누르면 어떤 건지)</p>
-      {pick && <TaskBoard acts={byTeam[pick.team]} who="trade" coOf={coOf} only={[pick.key]} />}
+      {picked && pick && detail(picked.acts, pick.key)}
     </>
   );
 }
