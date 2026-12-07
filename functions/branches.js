@@ -10,6 +10,8 @@ const idOf = (r) => String(r?.STORE_ID ?? '').trim();
 const formOf = (r) => String(r?.EXPORT_FORM_GUBN ?? '').trim();
 // 업체 약자 (인보이스 번호 앞 세자리): STORE_NICK_NAME = 'CAS'
 const nickOf = (r) => String(r?.STORE_NICK_NAME ?? '').trim();
+// 수출 통화: CURRENCY = 'USD' (새로 추가한 업체의 수출 통화를 여기서 자동으로)
+const curOf = (r) => String(r?.CURRENCY ?? '').trim().toUpperCase();
 
 async function safeCall(params, key, fetchImpl) {
   try {
@@ -21,7 +23,7 @@ async function safeCall(params, key, fetchImpl) {
 
 /** 매장코드 4자리 → { STORE_ID: 이름 } */
 // forms 를 넘기면 { STORE_ID: 수출 형태 }, nicks 를 넘기면 { STORE_ID: 업체 약자 } 도 같이 채움
-export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks } = {}) {
+export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, currencies } = {}) {
   const out = {};
   const add = (rows, fallbackId) => {
     for (const r of rows) {
@@ -30,6 +32,7 @@ export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks } 
         out[id] = nameOf(r) || out[id] || '';
         if (forms && formOf(r)) forms[id] = formOf(r);
         if (nicks && nickOf(r)) nicks[id] = nickOf(r);
+        if (currencies && /^[A-Z]{3}$/.test(curOf(r))) currencies[id] = curOf(r);
       }
     }
   };

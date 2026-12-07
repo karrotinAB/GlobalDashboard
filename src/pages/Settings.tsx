@@ -336,7 +336,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
         </div>
         <button
           onClick={() =>
-            save('companies', { id: uid(), name: '새 업체', country: '', color: pickColor(companies.map((c) => c.color)), order: companies.length, ...(coKind === 'other' ? { kind: 'other' as const } : {}) } satisfies Company)
+            save('companies', { id: uid(), name: '새 업체', country: '', color: pickColor(companies.map((c) => c.color)), order: companies.length, ...(coKind === 'other' ? { kind: 'other' as const } : { erpCurrency: true }) } satisfies Company)
           }
         >
           + 업체 추가
@@ -661,11 +661,14 @@ function CompanyRow({
     </select>
   );
   const curEl = (
-    <select value={c.exportCurrency ?? 'USD'} onChange={(e) => onSave({ ...c, exportCurrency: e.target.value === 'USD' ? undefined : e.target.value })} title="주문 외화 통화 (기본 USD)">
-      {['USD', 'KRW', ...SALES_CURRENCIES.filter((x) => x !== 'KRW' && x !== 'USD')].map((x) => (
-        <option key={x}>{x}</option>
-      ))}
-    </select>
+    <span className="co-cur">
+      <select value={c.exportCurrency ?? 'USD'} onChange={(e) => onSave({ ...c, exportCurrency: e.target.value === 'USD' ? undefined : e.target.value, erpCurrency: undefined })} title={c.erpCurrency ? 'ERP 거래처 정보(CURRENCY)에서 자동 — 직접 고르면 그 값으로 고정' : '주문 외화 통화 (기본 USD)'}>
+        {[...new Set(['USD', 'KRW', ...(c.exportCurrency ? [c.exportCurrency] : []), ...SALES_CURRENCIES.filter((x) => x !== 'KRW' && x !== 'USD')])].map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+      {c.erpCurrency && <span className="muted small"> ERP</span>}
+    </span>
   );
   // 구분: 업체 / 그외 (그외면 나라 · 타임존 · 수출 통화는 안 씀)
   const other = c.kind === 'other';

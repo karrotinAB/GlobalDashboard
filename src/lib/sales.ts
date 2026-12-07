@@ -170,7 +170,9 @@ export const useStoreForms = (codes: string[]) => useBranchField(codes, 'forms')
 /** 지점별 업체 약자 (거래처 정보 STORE_NICK_NAME, 예: CAS) — storeBranches/{코드}.nicks */
 //   [약자 지도, 불러온 매장코드 4자리 (nicks 가 저장된 것 — 없으면 아직 서버가 안 불러옴)]
 export const useStoreNicks = (codes: string[]) => useBranchField(codes, 'nicks');
-function useBranchField(codes: string[], field: 'forms' | 'nicks') {
+/** 지점별 수출 통화 (거래처 정보 CURRENCY, 예: USD) — storeBranches/{코드}.currencies */
+export const useStoreCurrencies = (codes: string[]) => useBranchField(codes, 'currencies')[0];
+function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
   const [has, setHas] = useState<string[]>([]);

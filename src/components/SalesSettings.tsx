@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
-import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreForms, useStoreNicks } from '../lib/sales';
+import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks } from '../lib/sales';
 import type { Company } from '../types';
 import { Modal } from './ui';
 
@@ -35,11 +35,28 @@ export function StoreAreaSection() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nicksSig]);
+  // 수출 통화: 새로 추가한 업체(erpCurrency)만 거래처 정보 CURRENCY 로 — 예전 업체 · 직접 고른 건 그대로
+  const currencies = useStoreCurrencies(allCodes);
+  const curSig = JSON.stringify(currencies);
+  useEffect(() => {
+    for (const c of own) {
+      if (!c.erpCurrency) continue;
+      const cur = companyExportForm(c.storeCodes, currencies);
+      if (!cur) continue;
+      const v = cur === 'USD' ? undefined : cur;
+      if (v !== c.exportCurrency) saveCo('companies', { ...c, exportCurrency: v });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curSig]);
   const formsSig = JSON.stringify(forms);
   useEffect(() => {
     for (const c of own) {
       const f = companyExportForm(c.storeCodes, forms);
       if (!f || f === c.exportForm) continue;
+      if (c.erpCurrency) {
+        saveCo('companies', { ...c, exportForm: f }); // 통화는 ERP CURRENCY 를 따름
+        continue;
+      }
       saveCo('companies', { ...c, exportForm: f, ...(f === '구매확인서' ? { exportCurrency: 'KRW' } : c.exportCurrency === 'KRW' && c.exportForm === '구매확인서' ? { exportCurrency: undefined } : {}) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
