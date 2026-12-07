@@ -12,6 +12,8 @@ const formOf = (r) => String(r?.EXPORT_FORM_GUBN ?? '').trim();
 const nickOf = (r) => String(r?.STORE_NICK_NAME ?? '').trim();
 // 수출 통화: CURRENCY = 'USD' (새로 추가한 업체의 수출 통화를 여기서 자동으로)
 const curOf = (r) => String(r?.CURRENCY ?? '').trim().toUpperCase();
+// 리드타임(일): LEAD_TIME_DAYS = 30 — 오픈주문관리 '언제까지 주문' 계산
+const leadOf = (r) => Number(r?.LEAD_TIME_DAYS);
 
 async function safeCall(params, key, fetchImpl) {
   try {
@@ -23,7 +25,7 @@ async function safeCall(params, key, fetchImpl) {
 
 /** 매장코드 4자리 → { STORE_ID: 이름 } */
 // forms 를 넘기면 { STORE_ID: 수출 형태 }, nicks 를 넘기면 { STORE_ID: 업체 약자 } 도 같이 채움
-export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, currencies } = {}) {
+export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, currencies, leads } = {}) {
   const out = {};
   const add = (rows, fallbackId) => {
     for (const r of rows) {
@@ -33,6 +35,7 @@ export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, c
         if (forms && formOf(r)) forms[id] = formOf(r);
         if (nicks && nickOf(r)) nicks[id] = nickOf(r);
         if (currencies && /^[A-Z]{3}$/.test(curOf(r))) currencies[id] = curOf(r);
+        if (leads && r?.LEAD_TIME_DAYS != null && Number.isFinite(leadOf(r)) && leadOf(r) >= 0) leads[id] = leadOf(r);
       }
     }
   };

@@ -35,6 +35,19 @@ export const DEFAULT_SECTIONS: Omit<OpenSection, 'id' | 'orderIds'>[] = [
   { kind: 'shelf', label: '매대', optional: true },
   { kind: 'hook', label: '고리' },
 ];
+/** 언제까지 주문해야 하나: release date = 오픈일 − 1주 − 리드타임(ERP LEAD_TIME_DAYS)
+ *  항목별로 release date 에서 더 뺌 — 고리 1주 · 매대 · 블라인드박스 아크릴장 3주 · 재고 · 비품 · 블라인드박스 샘플 2주 · 그 외(매장 초도 · 직접 넣은 항목) 0 */
+export const DUE_WEEKS: Record<string, number> = { hook: 1, shelf: 3, acrylic: 3, stock: 2, supply: 2, sample: 2 };
+const addDaysIso = (iso: string, n: number) => {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+export const releaseDate = (openDate?: string, lead?: number) => (openDate && lead !== undefined ? addDaysIso(openDate, -7 - lead) : undefined);
+export const orderDueOf = (kind: string, openDate?: string, lead?: number) => {
+  const r = releaseDate(openDate, lead);
+  return r ? addDaysIso(r, -7 * (DUE_WEEKS[kind] ?? 0)) : undefined;
+};
 /** 지울 수 있는 항목 (이미 만든 매장도 같이) */
 export const OPTIONAL_KINDS = ['acrylic', 'sample', 'shelf', 'custom'];
 export const newSections = (): OpenSection[] => DEFAULT_SECTIONS.map((s, i) => ({ ...s, id: `${s.kind}-${i}`, orderIds: [] }));
