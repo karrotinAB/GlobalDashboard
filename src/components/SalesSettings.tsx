@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
-import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks, useStorePolicies } from '../lib/sales';
+import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks, useStorePolicies, isFranchisePolicy } from '../lib/sales';
 import type { Company } from '../types';
 import { Modal } from './ui';
 
@@ -49,12 +49,12 @@ export function StoreAreaSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curSig]);
   // 로열티: 거래처 정보 OUT_RATE_POLICY 가 '프랜차이즈 출고율' 인 매장이 있으면 기본으로 로열티 매장 (한 번만 켬 — ⚙ 에서 끄면 그대로)
-  const policies = useStorePolicies(allCodes);
+  const [policies, policyCodes] = useStorePolicies(allCodes);
   const polSig = JSON.stringify(policies);
   useEffect(() => {
     for (const c of own) {
       if (c.royaltyErp) continue;
-      const fr = Object.entries(policies).some(([sid, p]) => p === '프랜차이즈 출고율' && (c.storeCodes ?? []).some((code) => sid.startsWith(code)));
+      const fr = Object.entries(policies).some(([sid, p]) => isFranchisePolicy(p) && (c.storeCodes ?? []).some((code) => sid.startsWith(code)));
       if (!fr) continue;
       saveCo('companies', { ...c, royalty: true, salesOn: true, royaltyErp: true });
     }
@@ -124,14 +124,15 @@ export function StoreAreaSection() {
           for (const [sid, name] of Object.entries(branchNames)) if ((c.storeCodes ?? []).some((code) => sid.startsWith(code))) seen.set(sid, name);
           for (const m of months) if ((c.storeCodes ?? []).includes(m.code)) for (const [sid, b] of Object.entries(m.branches)) seen.set(sid, seen.get(sid) || b.name || '');
           const nickState = DATA_MODE === 'local' ? 'local' : loading === 'busy' ? 'busy' : (c.storeCodes ?? []).some((x) => nickCodes.includes(x)) ? 'done' : 'none';
-          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} nick={companyNick(c.storeCodes, nicks)} nickState={nickState} />;
+          return <CompanyAreas key={c.id} c={c} seen={seen} forms={forms} nick={companyNick(c.storeCodes, nicks)} nickState={nickState} policy={(c.storeCodes ?? []).some((x) => policyCodes.includes(x)) ? companyExportForm(c.storeCodes, policies) ?? '' : undefined} />;
         })}
       </div>
     </section>
   );
 }
 
-function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: Map<string, string>; forms: Record<string, string>; nick?: string; nickState: 'local' | 'busy' | 'done' | 'none' }) {
+// policy: ERP 출고율 정책 (undefined = 아직 못 불러옴 · '' = ERP 에 값 없음)
+function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company; seen: Map<string, string>; forms: Record<string, string>; nick?: string; nickState: 'local' | 'busy' | 'done' | 'none'; policy?: string }) {
   const { save } = useStore();
   const [adding, setAdding] = useState<string | null>(null); // 지점 직접 추가 (누르면 입력칸)
   const [addArea, setAddArea] = useState('');
@@ -219,6 +220,12 @@ function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: M
         <span className="muted small area-codes">
           매장코드 {c.storeCodes!.join(', ')}
           {c.royalty && c.royaltyFrom && ` · 로열티 ${c.royaltyFrom.replace('-', '.')}부터`}
+          {DATA_MODE !== 'local' && (
+            <span title="ERP 거래처 정보 OUT_RATE_POLICY — '프랜차이즈 출고율' 이면 로열티 매장으로 켜요">
+              {' · 출고율 정책: '}
+              {policy === undefined ? '아직 못 불러옴 (deploy.bat 후 ↻ 지점 다시 불러오기)' : policy || 'ERP 에 없음'}
+            </span>
+          )}
         </span>
       </div>
       {gear && <CompanySalesSettings c={c} onSave={(x) => save('companies', x)} onClose={() => setGear(false)} />}
