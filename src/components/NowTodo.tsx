@@ -81,28 +81,15 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
   return out;
 }
 
-export default function NowTodo() {
-  const [who, setWho] = useState<'pm' | 'trade' | 'track'>('pm');
+/** mode: pm = 각 조 홈 (그 조 주문) · trade = 무역사무 홈 · track = 팀장님 · 이사님 홈 */
+export default function NowTodo({ mode }: { mode: 'pm' | 'trade' | 'track' }) {
   return (
     <section className="section now-todo">
       <div className="section-head">
-        <h2>{who === 'track' ? '📊 지금 우리 주문' : '✅ 지금 할일'}</h2>
-        <div className="nt-who">
-          {(
-            [
-              ['pm', '👩‍💼 PM (우리 조)'],
-              ['trade', '🚢 무역사무 (1~3조)'],
-              ['track', '👀 팀장님 · 이사님'],
-            ] as const
-          ).map(([k, l]) => (
-            <button key={k} className={`chip ${who === k ? 'on' : ''}`} onClick={() => setWho(k)}>
-              {l}
-            </button>
-          ))}
-          <span className="tag gray small">관리자만 · 미리보기</span>
-        </div>
+        <h2>{mode === 'track' ? '📊 지금 우리 주문' : '✅ 지금 할일'}</h2>
+        <span className="muted small">{mode === 'pm' ? '업체별 · 단계마다 멈춰 있는 묶음 · 주문 수' : '조별 · 단계마다 멈춰 있는 묶음 · 주문 수'}</span>
       </div>
-      {who === 'pm' ? <PmTodo /> : <AllTeamsTodo track={who === 'track'} />}
+      {mode === 'pm' ? <PmTodo /> : <AllTeamsTodo track={mode === 'track'} />}
     </section>
   );
 }
@@ -153,9 +140,8 @@ function AllTeamsTodo({ track }: { track: boolean }) {
   }, [t1.data.companies, t2.data.companies, t3.data.companies]);
   const coOf = (id: string | null) => companies.get(id ?? '');
   // 무역사무도 '패킹 중' 은 관리부 패킹 기준 (업무협조전 썼는지 상관없이)
-  const acts = useMemo(() => actionsOf(unitsOf(orders), (id) => companies.get(id ?? ''), true, true), [orders, companies]);
   if (!t1.ready || !t2.ready || !t3.ready) return <p className="muted small">불러오는 중…</p>;
-  return track ? <TeamTrack orders={orders} coOf={coOf} /> : <TaskBoard acts={acts} who="trade" coOf={coOf} />;
+  return <TeamTrack orders={orders} coOf={coOf} cols={track ? TRACK_LEAD : TRACK_TRADE} />;
 }
 
 /** 주문 묶음별 카드: 묶음(또는 묶음 아닌 주문) 하나 = 카드 하나 · 안에 '지금 할 일' 줄 (먼저 할 단계 순) */
@@ -280,15 +266,16 @@ function ChipView({ c, co, done }: { c: Chip; co?: Company; done?: () => void })
   );
 }
 
-/** 팀장님 · 이사님: 줄 = 1~3조 */
-function TeamTrack({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Company | undefined }) {
+/** 무역사무 · 팀장님 · 이사님: 줄 = 1~3조 */
+function TeamTrack({ orders, coOf, cols }: { orders: O[]; coOf: (id: string | null) => Company | undefined; cols: ActKey[] }) {
   const rows = useMemo(() => TEAMS.map((t) => ({ key: t, label: `${t}조`, acts: actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true, true) })), [orders, coOf]);
-  return <Track cols={TRACK_LEAD} rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
+  return <Track cols={cols} rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
 }
 
 /** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
 const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
 const TRACK_LEAD: ActKey[] = TRACK.slice(2); // 팀장님 · 이사님: 패킹 중부터
+const TRACK_TRADE: ActKey[] = TRACK.filter((k) => ACTS.find((a) => a.key === k)!.who.includes('trade')); // 무역사무: 무역사무 할 일만 (입금 받기 빼고)
 type Row = { key: string; label: string; color?: string; acts: Map<ActKey, Chip[]> };
 function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: Row[]; detail: (acts: Map<ActKey, Chip[]>, k: ActKey) => ReactNode; empty?: string }) {
   const [pick, setPick] = useState<{ row: string; key: ActKey } | null>(null);

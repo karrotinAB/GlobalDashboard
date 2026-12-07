@@ -2,6 +2,7 @@
 import { useSpaceData, useStore } from '../data/store';
 import { DeptToday, DeptToggle, useDeptView } from '../components/DeptRoster';
 import { useMemo, useState, type CSSProperties } from 'react';
+import NowTodo from '../components/NowTodo';
 import { CharacterPicker, clockDefaultsOf, Hero, LeaveBand, WorldClocks } from './Home';
 import { characterSrc, Modal, Ring } from '../components/ui';
 import { useAllTeamCompanies } from './TradeMemo';
@@ -108,6 +109,9 @@ export default function TradeHome() {
         }}
         where={myTrade ? `${myTrade.name} 계정에 저장돼요` : '이 브라우저에 저장돼요 (내 카드가 연결되면 계정에 저장)'}
       />
+
+      {/* ✅ 지금 할일: 1~3조 표 (무역사무 할 일) */}
+      <NowTodo mode="trade" />
 
       {/* 업체 주요 메모: 체크 안 한 무역사무 메모가 있는 업체 4곳 · 업체마다 5개 */}
       <HomeMemos />

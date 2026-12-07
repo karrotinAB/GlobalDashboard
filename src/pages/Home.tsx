@@ -271,8 +271,8 @@ export default function Home(_props: { go: (page: string) => void }) {
 
       <WorldClocks defaults={defaultClocks} picked={picked} onSave={saveClocks} where={myCard ? `${myCard.name} 계정에 저장돼요` : `이 브라우저에 ${access.viewLabel} 화면용으로 저장돼요`} />
 
-      {/* ✅ 지금 할일: 관리자만 (만드는 중) */}
-      {(access.role === 'admin' || access.role === null) && !access.auditor && <NowTodo />}
+      {/* ✅ 지금 할일: 각 조 홈 = 그 조 주문 (관리자도 그 조 페이지에서만 그 조) · 📊 지금 우리 주문: 팀장님 · 이사님 홈 = 1~3조 */}
+      {!access.auditor && ((TEAMS as readonly string[]).includes(access.viewTeam) ? <NowTodo mode="pm" /> : isPersonal(access.viewTeam) && (access.role === 'lead' || access.role === 'director') ? <NowTodo mode="track" /> : null)}
 
 
       <section className="section">
