@@ -10534,3 +10534,19 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 /* 출고 관리 › 외화정리 아래 날짜 (= 실제 입금일) */
 .sh-fx-date { min-width: 84px; }
 .sh-fx-date .cell-view { font-size: 11.5px; margin-top: 2px; }
+
+/* 홈 › 지금 할일: 묶음별 카드 */
+.nt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.nt-card { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 10px 12px; border-top: 3px solid var(--c); }
+.nt-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; min-width: 0; }
+.nt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.nt-co { margin-left: auto; white-space: nowrap; }
+.nt-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.nt-lines li { display: flex; align-items: center; gap: 7px; font-size: 13px; padding: 4px 6px; border-radius: 7px; background: color-mix(in srgb, var(--primary) 6%, transparent); flex-wrap: wrap; }
+.nt-lines li.wait { background: #f3f1ef; }
+.nt-lines li.wait b { color: var(--muted); font-weight: 600; }
+.nt-lines li a { color: var(--ink); text-decoration: none; }
+.nt-lines li a:hover { text-decoration: underline; }
+.nt-lines input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); cursor: pointer; }
+.nt-ic { width: 16px; text-align: center; font-size: 12px; }
+.nt-which { flex-basis: 100%; padding-left: 23px; font-size: 11.5px; }

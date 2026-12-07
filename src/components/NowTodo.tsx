@@ -1,9 +1,8 @@
-// 홈 › ✅ 지금 할일 (관리자만 · 만드는 중): '다음에 할 일' 별로 묶어서 보여줌 (주문이 많아도 칸 수는 그대로)
-//   칸 하나 = 할 일 하나 (ERP 등록 · 인보이스 제작 · 입금 받기 …) · 안에는 그 일을 기다리는 묶음 / 주문 칩
-//   그 단계를 하면 (체크 · 날짜 · 입금액) 칩이 저절로 빠짐 → 다 하면 칸도 사라짐
+// 홈 › ✅ 지금 할일 (관리자만 · 만드는 중): PM 은 주문 묶음별 카드 (안에 그 묶음 지금 할 일) · 무역사무는 업무별 칸 (안에 묶음 칩)
+//   그 단계를 하면 (체크 · 날짜 · 입금액) 줄이 저절로 빠짐 → 다 하면 카드도 사라짐
 //
 //   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차
-//   무역사무       : 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
+//   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useSpaceData, useStore, useLookups } from '../data/store';
@@ -17,7 +16,7 @@ const ACTS: { key: ActKey; label: string; icon: string; who: Who[]; hint: string
   { key: 'coop', label: '패킹 업무협조전 쓰기', icon: '🤝', who: ['pm'], hint: '업무협조전을 쓰고 여기서 ✓ 완료를 눌러 주세요' },
   { key: 'packing', label: '패킹 중', icon: '📦', who: ['pm', 'trade'], hint: '관리부 패킹 기다리는 중 (할 일 아님)', wait: true },
   { key: 'invoice', label: '인보이스 제작', icon: '📄', who: ['pm', 'trade'], hint: '패킹 끝남 — 인보이스 체크하면 빠져요' },
-  { key: 'received', label: '입금 받기', icon: '💰', who: ['pm', 'trade'], hint: '출고 관리 실제 입금 칸에 금액을 쓰면 빠져요' },
+  { key: 'received', label: '입금 받기', icon: '💰', who: ['pm'], hint: '출고 관리 실제 입금 칸에 금액을 쓰면 빠져요' },
   { key: 'fx', label: '외화정리', icon: '💱', who: ['pm', 'trade'], hint: '입금 받음 — 출고 관리 외화정리 ●' },
   { key: 'license', label: '수출면장', icon: '📑', who: ['pm', 'trade'], hint: '출고 관리 수출면장 ●' },
   { key: 'truck', label: '배차', icon: '🚚', who: ['pm', 'trade'], hint: '출고 관리 배차 ●' },
@@ -136,11 +135,70 @@ function AllTeamsTodo({ track }: { track: boolean }) {
   const coOf = (id: string | null) => companies.get(id ?? '');
   const acts = useMemo(() => actionsOf(unitsOf(orders), (id) => companies.get(id ?? ''), true), [orders, companies]);
   if (!t1.ready || !t2.ready || !t3.ready) return <p className="muted small">불러오는 중…</p>;
-  return track ? <Track orders={orders} coOf={coOf} /> : <Board acts={acts} who="trade" coOf={coOf} />;
+  return track ? <Track orders={orders} coOf={coOf} /> : <TaskBoard acts={acts} who="trade" coOf={coOf} />;
 }
 
-/** 할 일 칸들 */
+/** 주문 묶음별 카드: 묶음(또는 묶음 아닌 주문) 하나 = 카드 하나 · 안에 '지금 할 일' 줄 (먼저 할 단계 순) */
 function Board({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]>; who: Who; coOf: (id: string | null) => Company | undefined; onCoopDone?: (os: O[]) => void; only?: ActKey[] }) {
+  // 할 일별 → 묶음별로 뒤집기
+  const cards = useMemo(() => {
+    const m = new Map<string, { unit: Unit; lines: { act: (typeof ACTS)[number]; c: Chip; idx: number }[] }>();
+    ACTS.forEach((act, idx) => {
+      if (only ? !only.includes(act.key) : !act.who.includes(who)) return;
+      for (const c of acts.get(act.key) ?? []) {
+        const card = m.get(c.unit.key) ?? { unit: c.unit, lines: [] };
+        card.lines.push({ act, c, idx });
+        m.set(c.unit.key, card);
+      }
+    });
+    // 할 일 있는 묶음 먼저 (기다리기만 하는 '패킹 중' 은 뒤로) → 앞 단계에 있는 묶음 먼저
+    const rank = (x: { lines: { act: { wait?: boolean }; idx: number }[] }) => (x.lines.every((l) => l.act.wait) ? 100 : 0) + Math.min(...x.lines.map((l) => l.idx));
+    return [...m.values()].sort((a, b) => rank(a) - rank(b));
+  }, [acts, who, only]);
+  if (!cards.length) return <p className="muted small">지금 할 일이 없어요 🎉</p>;
+  return (
+    <div className="nt-grid">
+      {cards.map(({ unit, lines }) => {
+        const co = coOf(unit.companyId);
+        const bundle = !!unit.bundleId;
+        return (
+          <div key={unit.key} className="nt-card" style={{ '--c': unit.color || co?.color || '#8c2f3c' } as CSSProperties}>
+            <div className="nt-head">
+              {unit.team && <span className="nt-team">{unit.team}조</span>}
+              <b className="nt-name" title={unit.orders.map((o) => `· ${o.name}`).join('\n')}>
+                {bundle ? `📦 ${unit.name}` : unit.name}
+              </b>
+              {bundle && <span className="muted small">주문 {unit.orders.length}개</span>}
+              <span className="muted small nt-co">{(co?.name ?? '').replace(/\s*\(.*\)\s*$/, '')}</span>
+            </div>
+            <ul className="nt-lines">
+              {lines.map(({ act, c }) => {
+                const part = bundle && c.orders.length < unit.orders.length; // 묶음 안 일부 주문만
+                const check = act.key === 'coop' && onCoopDone;
+                return (
+                  <li key={act.key} className={act.wait ? 'wait' : ''}>
+                    {check ? (
+                      <input type="checkbox" checked={false} title="업무협조전 다 썼으면 체크 → 패킹 중으로" onChange={() => onCoopDone(c.orders)} />
+                    ) : (
+                      <span className="nt-ic">{act.icon}</span>
+                    )}
+                    <a href={c.href} title={act.hint}>
+                      <b>{act.label}</b>
+                    </a>
+                    {part && <span className="muted small nt-which">{c.orders.map((o) => o.name).join(', ')}</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** 무역사무: 업무(할 일)별 칸 · 안에 묶음 칩 */
+function TaskBoard({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]>; who: Who; coOf: (id: string | null) => Company | undefined; onCoopDone?: (os: O[]) => void; only?: ActKey[] }) {
   const list = ACTS.filter((a) => (only ? only.includes(a.key) : a.who.includes(who)) && acts.get(a.key)?.length);
   const todo = list.filter((a) => !a.wait);
   if (!list.length) return <p className="muted small">지금 할 일이 없어요 🎉</p>;
@@ -249,7 +307,7 @@ function Track({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Com
         </table>
       </div>
       <p className="muted small">왼쪽 → 오른쪽 순서로 진행돼요. 숫자 = 그 단계에서 멈춰 있는 묶음 · 주문 수 (누르면 어떤 건지)</p>
-      {pick && <Board acts={byTeam[pick.team]} who="trade" coOf={coOf} only={[pick.key]} />}
+      {pick && <TaskBoard acts={byTeam[pick.team]} who="trade" coOf={coOf} only={[pick.key]} />}
     </>
   );
 }
