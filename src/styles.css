@@ -10504,3 +10504,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .nt-next.done { color: var(--mut); background: transparent; font-weight: 400; }
 /* 관리부 패킹: 지난 토요일에 못 한 팔렛트 작업 → 이번 주로 넘어옴 */
 .pk-carried { font-size: 11.5px; color: #b3261e; font-weight: 600; }
+/* 넘어온 팔렛트 작업: 좁은 날짜 칸에서 잘리지 않게 아래 줄로 */
+.pb-pal { flex-wrap: wrap; }
+.pb-pal .pk-carried { flex-basis: 100%; text-align: right; white-space: nowrap; }

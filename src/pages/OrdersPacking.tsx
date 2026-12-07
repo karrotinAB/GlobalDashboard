@@ -371,7 +371,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                               ))}
                             </span>
                             <b>{pals.some((g) => g.some((b) => b.approvedKnown)) ? `${pals.filter((g) => g.every((b) => b.approved)).length}/${pals.length} 완료` : `${pals.length}곳`}</b>
-                            {pals.some((g) => g.some((b) => carried.has(b.key))) && <span className="pk-carried">↪ {pals.flat().filter((b) => carried.has(b.key)).length}건 넘어옴</span>}
+                            {pals.some((g) => g.some((b) => carried.has(b.key))) && <span className="pk-carried" title="지난 토요일에 팔렛트 작업을 못 해서 이번 주로 넘어온 것">↪ {pals.flat().filter((b) => carried.has(b.key)).length}건 넘어옴</span>}
                           </button>
                         )}
                       </div>
