@@ -10491,17 +10491,35 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 /* 업체 설정: C/O 종류 (특혜 / 비특혜) */
 .co-set-row.co-type { gap: 12px; }
 /* 홈 › ✅ 지금 할일 (관리자 · 만드는 중) */
-.nt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.nt-card { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 14px; border-top: 3px solid var(--c); }
-.nt-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; min-width: 0; }
-.nt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-co { margin-left: auto; white-space: nowrap; }
-.nt-orders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.nt-orders li { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.nt-orders li a { color: var(--ink); text-decoration: none; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nt-orders li a:hover { text-decoration: underline; }
-.nt-next { flex: none; font-size: 12px; font-weight: 600; color: var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); border-radius: 999px; padding: 1px 8px; }
-.nt-next.done { color: var(--mut); background: transparent; font-weight: 400; }
+.now-todo .section-head { flex-wrap: wrap; gap: 8px; }
+.nt-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.nt-sum { margin: 0 0 8px; color: var(--ink); }
+.nt-acts { display: flex; flex-direction: column; gap: 8px; }
+.nt-act { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow); padding: 9px 12px; border-left: 4px solid var(--primary); }
+.nt-act.wait { border-left-color: #c9c2bd; background: #f8f6f4; box-shadow: none; }
+.nt-act-head { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; }
+.nt-act-head b { font-size: 14.5px; }
+.nt-act.wait .nt-act-head b { color: var(--muted); font-weight: 600; }
+.nt-n { min-width: 22px; height: 20px; padding: 0 7px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; }
+.nt-act.wait .nt-n { background: #b9b0aa; }
+.nt-hint { flex: 1 1 200px; }
+.nt-act-head .link-btn { margin-left: auto; }
+.nt-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.nt-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 8px; background: #fff; font-size: 12.5px; }
+.nt-chip a { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; color: var(--ink); text-decoration: none; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-chip a:hover b { text-decoration: underline; }
+.nt-team { font-size: 11px; font-weight: 700; color: #2f5f9e; }
+.nt-cname { font-size: 11px; color: var(--muted); }
+.nt-done { border: 0; border-left: 1px solid var(--line); background: #eef7f1; color: #2e7d4f; font: inherit; font-size: 11.5px; font-weight: 700; padding: 3px 8px; cursor: pointer; border-radius: 0 7px 7px 0; align-self: stretch; }
+.nt-done:hover { background: #d9efe1; }
+.nt-track-wrap { overflow-x: auto; }
+.nt-track { border-collapse: collapse; width: 100%; font-size: 12px; background: var(--surface); border-radius: 12px; overflow: hidden; }
+.nt-track th, .nt-track td { padding: 6px 4px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.nt-track thead th { font-weight: 600; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.nt-track tbody th { font-weight: 700; padding: 6px 10px; }
+.nt-cnt { min-width: 28px; height: 24px; border-radius: 999px; border: 0; background: var(--primary); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.nt-cnt.wait { background: #b9b0aa; }
+.nt-cnt.on { outline: 2px solid #e5a43a; outline-offset: 1px; }
 /* 관리부 패킹: 지난 토요일에 못 한 팔렛트 작업 → 이번 주로 넘어옴 */
 .pk-carried { font-size: 11.5px; color: #b3261e; font-weight: 600; }
 /* 넘어온 팔렛트 작업: 좁은 날짜 칸에서 잘리지 않게 아래 줄로 */
