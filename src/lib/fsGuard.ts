@@ -92,24 +92,69 @@ function wrapDoc(s: any): any {
 }
 const wrapSnap = (s: any) => (s && 'docs' in s ? wrapQuery(s) : wrapDoc(s));
 
+// ---- 📊 읽기 측정 (lib/readMeter 가 setReadHook 으로 붙음): 사이트의 모든 구독 · 읽기를 컬렉션별로 셈 ----
+export type ReadHook = { listen: (key: string) => boolean; stop: (key: string) => void; add: (col: string, n: number) => void };
+let hook: ReadHook | null = null;
+export function setReadHook(h: ReadHook) {
+  hook = h;
+}
+/** 구독 · 읽기의 컬렉션 경로 (문서면 그 문서의 컬렉션) */
+function colOf(ref: any): string {
+  try {
+    if (ref?.type === 'document') return ref.parent?.path ?? 'doc';
+    if (ref?.type === 'collection') return ref.path;
+    const segs = ref?._query?.path?.segments as string[] | undefined;
+    return segs?.length ? segs.join('/') : 'query';
+  } catch {
+    return 'query';
+  }
+}
+function meterSnapshot(ref: any) {
+  if (!hook) return null;
+  const col = colOf(ref);
+  const key = ref?.type === 'query' ? `${col}?q` : ref?.type === 'document' ? ref.path : col;
+  const full = hook.listen(key); // 30분 넘게 안 들었으면 처음 서버 결과 = 전부 읽음
+  let counted = false;
+  return {
+    key,
+    snap(s: any) {
+      if (!hook || s?.metadata?.fromCache) return;
+      if ('docs' in s) {
+        if (full && !counted) hook.add(col, Math.max(1, s.size));
+        else hook.add(col, s.docChanges().filter((c: any) => !c.doc.metadata.hasPendingWrites).length);
+      } else if (!s.metadata.hasPendingWrites && (full || counted)) hook.add(col, 1);
+      counted = true;
+    },
+  };
+}
+
 export function onSnapshot(ref: any, ...args: any[]): any {
   let done = false;
+  const m = meterSnapshot(ref);
   const mapped = args.map((a) => {
     if (!done && typeof a === 'function') {
       done = true;
-      return (s: any) => a(wrapSnap(s));
+      return (s: any) => (m?.snap(s), a(wrapSnap(s)));
     }
     if (!done && a && typeof a === 'object' && typeof a.next === 'function') {
       done = true;
-      return { ...a, next: (s: any) => a.next(wrapSnap(s)) };
+      return { ...a, next: (s: any) => (m?.snap(s), a.next(wrapSnap(s))) };
     }
     return a;
   });
-  return (F.onSnapshot as any)(ref, ...mapped);
+  const un = (F.onSnapshot as any)(ref, ...mapped);
+  return () => {
+    if (m) hook?.stop(m.key);
+    un();
+  };
 }
 export async function getDocs(q: any): Promise<any> {
-  return wrapQuery(await F.getDocs(q));
+  const s = await F.getDocs(q);
+  if (hook && !s.metadata.fromCache) hook.add(colOf(q), Math.max(1, s.size));
+  return wrapQuery(s);
 }
 export async function getDoc(ref: any): Promise<any> {
-  return wrapDoc(await F.getDoc(ref));
+  const s = await F.getDoc(ref);
+  if (hook && !s.metadata.fromCache) hook.add(colOf(ref), 1);
+  return wrapDoc(s);
 }

@@ -3,6 +3,7 @@
 //   → 이 기기에서 그 컬렉션을 마지막으로 구독하고 있던 때를 기억해 두고, 30분이 지났으면 '전부', 아니면 '바뀐 것만' 으로 셈 (어림값)
 //   모은 숫자는 5분마다 · 화면을 떠날 때 한 번에 씀 (쓰기 1번)
 import { doc, increment, setDoc } from 'firebase/firestore';
+import { setReadHook } from './fsGuard';
 import { db } from '../firebase';
 
 const AT = 'gd:listenAt'; // { 컬렉션 경로: 마지막으로 구독 중이던 때 (ms) }
@@ -84,3 +85,6 @@ function start() {
   });
   window.addEventListener('pagehide', () => void flush());
 }
+
+// 사이트의 모든 Firestore 구독 · 읽기를 셈 (fsGuard 의 onSnapshot · getDoc · getDocs)
+setReadHook({ listen: meterListen, stop: meterStop, add: meterAdd });
