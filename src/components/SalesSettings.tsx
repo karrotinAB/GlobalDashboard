@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
-import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks } from '../lib/sales';
+import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks, useStorePolicies } from '../lib/sales';
 import type { Company } from '../types';
 import { Modal } from './ui';
 
@@ -48,6 +48,18 @@ export function StoreAreaSection() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curSig]);
+  // 로열티: 거래처 정보 OUT_RATE_POLICY 가 '프랜차이즈 출고율' 인 매장이 있으면 기본으로 로열티 매장 (한 번만 켬 — ⚙ 에서 끄면 그대로)
+  const policies = useStorePolicies(allCodes);
+  const polSig = JSON.stringify(policies);
+  useEffect(() => {
+    for (const c of own) {
+      if (c.royaltyErp) continue;
+      const fr = Object.entries(policies).some(([sid, p]) => p === '프랜차이즈 출고율' && (c.storeCodes ?? []).some((code) => sid.startsWith(code)));
+      if (!fr) continue;
+      saveCo('companies', { ...c, royalty: true, salesOn: true, royaltyErp: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [polSig]);
   const formsSig = JSON.stringify(forms);
   useEffect(() => {
     for (const c of own) {
@@ -179,7 +191,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: M
         </label>
         {/* 밖에서는 보기만: 노랑 = 로열티 · 초록 = 판매데이터 · 통화 (바꾸려면 ⚙) */}
         <span className="co-flags">
-          <span className={`flag-box royalty ${c.royalty ? 'on' : ''}`} title={c.royalty ? `로열티 받는 매장${c.royaltyFrom ? ` (${c.royaltyFrom.replace('-', '.')}부터)` : ''}` : '로열티 안 받음'}>
+          <span className={`flag-box royalty ${c.royalty ? 'on' : ''}`} title={c.royalty ? `로열티 받는 매장${c.royaltyFrom ? ` (${c.royaltyFrom.replace('-', '.')}부터)` : ''}${c.royaltyErp ? ' · ERP 출고율 정책: 프랜차이즈 출고율' : ''}` : '로열티 안 받음'}>
             {c.royalty ? '✓' : ''}
           </span>
           <span className={`flag-box sales ${c.salesOn ? 'on' : ''}`} title={c.salesOn ? '판매 데이터 가져오는 중' : '판매 데이터 안 가져옴'}>

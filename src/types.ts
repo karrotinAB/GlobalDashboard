@@ -25,6 +25,7 @@ export interface Company {
   storeCodes?: string[]; // ERP 매장코드 앞 4자리 (STORE_CODE). 새 주문이 들어오면 이 업체 주문 관리에 자동 등록
   salesCurrency?: string; // 판매 데이터 통화 (MNT 등) — 로열티를 판매일 ECOS 환율로 원화·달러 환산
   royalty?: boolean;
+  royaltyErp?: boolean; // ERP 출고율 정책 '프랜차이즈 출고율' 로 로열티를 한 번 켜 줬음 (그 뒤에 끄면 그대로 둠)
   royaltyFrom?: string; // 로열티 받기 시작한 달 YYYY-MM (그 전 달은 로열티 0) // 로열티 매장: 월 판매 합계의 5% 를 받음 (수출매출 ③)
   salesOn?: boolean; // 판매 데이터 수집 중 (설정 > 매장 설정에서 켬) — 켠 업체만 수집·홈에 보임
   orderNameByStore?: boolean; // (예전) = orderNameMode 'abbr'

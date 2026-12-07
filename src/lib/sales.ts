@@ -174,7 +174,9 @@ export const useStoreNicks = (codes: string[]) => useBranchField(codes, 'nicks')
 export const useStoreCurrencies = (codes: string[]) => useBranchField(codes, 'currencies')[0];
 /** 지점별 리드타임 일수 (거래처 정보 LEAD_TIME_DAYS) — storeBranches/{코드}.leads */
 export const useStoreLeads = (codes: string[]) => useBranchField(codes, 'leads')[0] as unknown as Record<string, number>;
-function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads') {
+/** 지점별 출고율 정책 (거래처 정보 OUT_RATE_POLICY — '프랜차이즈 출고율' 이면 로열티 매장) — storeBranches/{코드}.policies */
+export const useStorePolicies = (codes: string[]) => useBranchField(codes, 'policies')[0];
+function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
   const [has, setHas] = useState<string[]>([]);
