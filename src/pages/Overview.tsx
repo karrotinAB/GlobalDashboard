@@ -966,3 +966,71 @@ function TradeLoad({ requests, people, todayIso, who, onPick }: { requests: Trad
     </section>
   );
 }
+
+/** 팀장님 · 이사님 주문 관리 첫 화면: 1~3조 모든 업체 주문 (보기만) — 조 · 업체 고르기 · 검색 */
+export function AllTeamsOrders() {
+  const raw = TEAMS.map((t) => ({ team: t, ...useSpaceData(t, ['orders', 'companies']) }));
+  const teams: TeamData[] = raw.map((r) => ({
+    team: r.team,
+    label: teamLabel(r.team),
+    members: [],
+    companies: [...((r.data.companies as Company[]) ?? [])].sort((a, b) => a.order - b.order),
+    tasks: [],
+    orders: (r.data.orders as Order[]) ?? [],
+    claims: [],
+    ready: r.ready,
+    error: r.error,
+  }));
+  const [only, setOnly] = useState('');
+  const [co, setCo] = useState(''); // '조:업체id'
+  const [q, setQ] = useState('');
+  const shown = teams.filter((t) => !only || t.team === only);
+  const picked = co
+    ? shown
+        .filter((t) => co.startsWith(`${t.team}:`))
+        .map((t) => {
+          const cid = co.slice(t.team.length + 1);
+          return { ...t, companies: t.companies.filter((c) => c.id === cid), orders: t.orders.filter((o) => o.companyId === cid) };
+        })
+    : shown;
+  return (
+    <section className="all-teams-orders">
+      <div className="toolbar ov-toolbar">
+        <div className="rq-chips">
+          <button className={`cchip ${!only ? 'on' : ''}`} onClick={() => (setOnly(''), setCo(''))}>
+            모든 조
+          </button>
+          {TEAMS.map((t) => (
+            <button key={t} className={`cchip ${only === t ? 'on' : ''}`} onClick={() => (setOnly(t), setCo(''))}>
+              {teamLabel(t)}
+            </button>
+          ))}
+        </div>
+        <input className="search" placeholder="🔍 업체 · 주문 · 매장코드" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {teams.some((t) => t.error) && <p className="muted small">일부 조 주문을 못 읽었어요: {teams.filter((t) => t.error).map((t) => t.label).join(', ')}</p>}
+      <div className="company-chips ov-co-chips">
+        <span className="muted small">업체</span>
+        <button className={`cchip ${!co ? 'on' : ''}`} onClick={() => setCo('')}>
+          전체
+        </button>
+        {shown.flatMap((t) => {
+          const used = new Set(t.orders.map((o) => o.companyId));
+          return t.companies
+            .filter((c) => used.has(c.id))
+            .map((c) => {
+              const key = `${t.team}:${c.id}`;
+              return (
+                <button key={key} className={`cchip ${co === key ? 'on' : ''}`} style={{ '--c': c.color ?? '#999' } as CSSProperties} onClick={() => setCo((v) => (v === key ? '' : key))}>
+                  <span className="dot" style={{ background: c.color }} />
+                  {!only && <span className="muted small">{t.label} </span>}
+                  {c.name}
+                </button>
+              );
+            });
+        })}
+      </div>
+      {teams.some((t) => !t.ready) ? <p className="muted small">불러오는 중…</p> : <OrdersView teams={picked} q={q} />}
+    </section>
+  );
+}

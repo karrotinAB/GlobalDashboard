@@ -11,7 +11,7 @@ import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { useAccess } from '../components/AuthGate';
 import CompanyPicker from '../components/CompanyPicker';
-import { LinkedTeamView } from './Overview';
+import { AllTeamsOrders, LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
 import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
@@ -60,7 +60,8 @@ function toUnits(rows: Order[]): Unit[] {
 function OrdersList({ tabs }: { tabs: ReactNode }) {
   const auditorView = !!useAccess().auditor; // IT 검토용 계정
   const { data, save, saveMany, remove } = useStore();
-  const { myCompanies: companies, companyById } = useLookups();
+  const { myCompanies: companies, companyById, hasMirror } = useLookups();
+  const leaderAll = hasMirror && !auditorView; // 팀장님 · 이사님: 첫 화면에 1~3조 모든 업체 주문 (보기만)
   // 수출 통화가 USD 가 아닌 업체: 외화는 USD 로 바꿔 보여주고 원래 외화는 아래 작게
   const fxc = useOrderUsd(companies, data.orders);
   // 주문 이름 보이기
@@ -669,7 +670,29 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       )}
       {searching && <div className="banner">검색 중에는 진행중/완료 구분 없이 전체에서 찾아요. ({rows.length}건)</div>}
 
-      {landing ? (
+      {landing && leaderAll ? (
+        <>
+          <p className="muted small">🌐 1~3조 모든 업체 주문이에요 (보기만 · 고치는 건 각 조에서). 줄을 누르면 안의 주문을 볼 수 있어요.</p>
+          <AllTeamsOrders />
+          {companies.some((c) => !c.team) && (
+            <div className="pick-company">
+              <p>
+                <b>내가 직접 등록한 업체</b> · 누르면 그 업체 주문 (고칠 수 있음)
+              </p>
+              <CompanyPicker
+                companies={companies.filter((c) => !c.team)}
+                hasData={(c) => data.orders.some((o) => o.companyId === c.id)}
+                badge={(c) => <span className="cchip-n">{data.orders.filter((o) => o.companyId === c.id && !isOrderDone(o)).length}</span>}
+                onPick={(id) => {
+                  setCompanyFilter(id);
+                  setShowCompanies(false);
+                }}
+                emptyText=""
+              />
+            </div>
+          )}
+        </>
+      ) : landing ? (
         <div className="pick-company">
           <p>
             <b>업체를 골라주세요</b> · 고른 업체의 주문을 볼 수 있어요
