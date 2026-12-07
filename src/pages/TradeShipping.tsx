@@ -98,7 +98,7 @@ function TradeShipBoard({ readOnly, viewExtra }: { readOnly: boolean; viewExtra?
         const all = JSON.parse(localStorage.getItem(key) ?? '{}');
         all.orders = (all.orders ?? []).map((x: Order) => {
           const n = mine.find((o) => o.id === x.id);
-          return n ? { ...x, ship: n.ship, shipDate: n.shipDate, bundle: n.bundle } : x;
+          return n ? { ...x, ship: n.ship, shipDate: n.shipDate, bundle: n.bundle, shipped: n.shipped } : x;
         });
         localStorage.setItem(key, JSON.stringify(all));
       }
@@ -107,10 +107,14 @@ function TradeShipBoard({ readOnly, viewExtra }: { readOnly: boolean; viewExtra?
     for (const t of TEAMS) {
       const mine = list.filter((o) => o.team === t);
       if (!mine.length) continue;
-      const b = writeBatch(db);
       // 출고 관리 칸만 고침 (다른 칸은 건드리지 않음)
-      for (const o of mine) b.update(doc(db, physName('orders', t), o.id), o.bundle ? { bundle: clean(o.bundle) } : { ship: clean(o.ship), shipDate: clean(o.shipDate) });
-      await b.commit();
+      //   + 출고 체크 (관리부출고 날짜와 연동 — 주문 관리 '출고') · 서버 규칙이 아직 옛것이면 출고 체크 빼고 다시
+      const write = async (withShipped: boolean) => {
+        const b = writeBatch(db);
+        for (const o of mine) b.update(doc(db, physName('orders', t), o.id), { ...(o.bundle ? { bundle: clean(o.bundle) } : { ship: clean(o.ship), shipDate: clean(o.shipDate) }), ...(withShipped ? { shipped: !!o.shipped } : {}) });
+        await b.commit();
+      };
+      await write(true).catch(() => write(false));
     }
   };
 
