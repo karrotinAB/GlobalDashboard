@@ -144,19 +144,28 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, teamF, companies, nq]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
-  const palletByDay = useMemo(() => {
+  //   팔렛트 작업을 아직 안 했는데 그 토요일이 지났으면 → 이번 주 토요일로 계속 넘김 (끝낼 때까지 매주 밀림 · carried 에 원래 토요일)
+  const { palletByDay, carried } = useMemo(() => {
     const m = new Map<string, Map<string, typeof bars>>();
+    const carried = new Map<string, string>();
+    const t = iso(new Date());
+    const thisSat = addDays(t, 6 - new Date(`${t}T00:00:00`).getDay());
     for (const b of bars) {
       if (b.box) continue; // 박스 포장은 팔렛트 작업 없음
       const fin = b.doneAt ?? b.end; // 실제로 끝난 날이 있으면 그 주 토요일
       const dow = new Date(`${fin}T00:00:00`).getDay();
-      const sat = addDays(fin, 6 - dow);
+      let sat = addDays(fin, 6 - dow);
+      // 넘기는 건: API 가 '팔렛트 작업 전' 이라고 알려 준 것(approvedKnown) 중 아직 출고 안 된 것만 (예전 · 모르는 건 그 주에 그대로)
+      if (!b.approved && b.approvedKnown && !b.os.every((o) => o.shipped) && sat < thisSat) {
+        carried.set(b.key, sat);
+        sat = thisSat;
+      }
       const byCo = m.get(sat) ?? new Map<string, typeof bars>();
       const ck = `${b.o.team}|${b.o.companyId ?? ''}`;
       byCo.set(ck, [...(byCo.get(ck) ?? []), b]);
       m.set(sat, byCo);
     }
-    return m;
+    return { palletByDay: m, carried };
   }, [bars]);
   const [palPick, setPalPick] = useState<string | null>(null);
   const [loadPick, setLoadPick] = useState<string | null>(null); // 누른 날짜의 '패킹 중' 목록
@@ -362,6 +371,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                               ))}
                             </span>
                             <b>{pals.some((g) => g.some((b) => b.approvedKnown)) ? `${pals.filter((g) => g.every((b) => b.approved)).length}/${pals.length} 완료` : `${pals.length}곳`}</b>
+                            {pals.some((g) => g.some((b) => carried.has(b.key))) && <span className="pk-carried">↪ {pals.flat().filter((b) => carried.has(b.key)).length}건 넘어옴</span>}
                           </button>
                         )}
                       </div>
@@ -487,7 +497,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       {palPick && (
         <Modal title={`○ 팔렛트 작업 · ${dot(palPick)} (토)`} onClose={() => setPalPick(null)}>
           <p className="muted small" style={{ marginTop: 0 }}>
-            이번 주에 패킹이 끝나는 업체예요 (팔렛트 작업은 매주 토요일).
+            이번 주에 패킹이 끝나는 업체예요 (팔렛트 작업은 매주 토요일). 지난 토요일에 못 한 건 이번 주로 넘어와요 (↪).
           </p>
           <ul className="pk-ships">
             {[...(palletByDay.get(palPick)?.values() ?? [])].map((g) => (
@@ -505,6 +515,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                         {b.guess ? ' (예상)' : ''}
                         {b.approved ? ' · ✓ 팔렛트 완료' : ''}
                       </button>
+                      {carried.has(b.key) && <span className="pk-carried" title="그 주 토요일에 팔렛트 작업을 못 해서 이번 주로 넘어왔어요 (끝낼 때까지 매주 넘어가요)"> ↪ {dot(carried.get(b.key))}에서 넘어옴</span>}
                     </div>
                   ))}
                 </div>
