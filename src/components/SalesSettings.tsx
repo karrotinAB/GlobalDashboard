@@ -194,6 +194,11 @@ function CompanyAreas({ c, seen, forms, nick, nickState }: { c: Company; seen: M
           <span className={`flag-box royalty ${c.royalty ? 'on' : ''}`} title={c.royalty ? `로열티 받는 매장${c.royaltyFrom ? ` (${c.royaltyFrom.replace('-', '.')}부터)` : ''}${c.royaltyErp ? ' · ERP 출고율 정책: 프랜차이즈 출고율' : ''}` : '로열티 안 받음'}>
             {c.royalty ? '✓' : ''}
           </span>
+          {c.royalty && c.royaltyErp && (
+            <span className="royalty-erp" title="ERP 거래처 정보 출고율 정책(OUT_RATE_POLICY)이 '프랜차이즈 출고율' 이라 자동으로 켜졌어요">
+              ERP
+            </span>
+          )}
           <span className={`flag-box sales ${c.salesOn ? 'on' : ''}`} title={c.salesOn ? '판매 데이터 가져오는 중' : '판매 데이터 안 가져옴'}>
             {c.salesOn ? '✓' : ''}
           </span>
