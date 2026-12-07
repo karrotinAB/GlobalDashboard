@@ -42,7 +42,8 @@ function unitsOf(orders: O[]): Unit[] {
 }
 
 /** 단위마다 지금 기다리는 할 일 → { 할일: 칩[] } */
-function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefined, trade: boolean): Map<ActKey, Chip[]> {
+//   packAll: 팀장님 · 이사님 — '패킹 중' = 주문 관리 › 관리부 패킹에 올라 있는 주문 그대로 (업무협조전 썼는지 상관없이)
+function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefined, trade: boolean, packAll = false): Map<ActKey, Chip[]> {
   const out = new Map<ActKey, Chip[]>();
   const shipHref = (u: Unit) => `#/${trade ? 'tship' : 'shipping'}?hl=${u.orders.find((o) => o.outStatus === 'approved')?.id ?? u.orders[0].id}`;
   const orderHref = (o: O) => `#/orders?c=${o.companyId ?? ''}&o=${o.id}`;
@@ -59,7 +60,7 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     // ── 주문 단계
     push('erp', u, live.filter((o) => o.realOrder && !o.erp), orderHref(live.find((o) => o.realOrder && !o.erp) ?? live[0] ?? u.orders[0]));
     push('coop', u, live.filter((o) => o.erp && !o.packCoopDone && !o.packListDone), '#/coop');
-    push('packing', u, live.filter((o) => o.erp && o.packCoopDone && !o.packListDone), orderHref(live[0] ?? u.orders[0]));
+    push('packing', u, live.filter((o) => o.erp && !o.packListDone && (packAll ? !o.erpArchive && !!(o.acceptDate || o.orderDate) : o.packCoopDone)), orderHref(live[0] ?? u.orders[0]));
     const inv = u.orders.filter((o) => !o.closed && o.erp && o.packListDone && !o.invoice);
     push('invoice', u, inv, orderHref(inv[0] ?? u.orders[0]));
     if (!inShip) continue;
@@ -85,7 +86,7 @@ export default function NowTodo() {
   return (
     <section className="section now-todo">
       <div className="section-head">
-        <h2>✅ 지금 할일</h2>
+        <h2>{who === 'track' ? '📊 지금 우리 주문' : '✅ 지금 할일'}</h2>
         <div className="nt-who">
           {(
             [
@@ -280,14 +281,15 @@ function ChipView({ c, co, done }: { c: Chip; co?: Company; done?: () => void })
 
 /** 팀장님 · 이사님: 줄 = 1~3조 */
 function TeamTrack({ orders, coOf }: { orders: O[]; coOf: (id: string | null) => Company | undefined }) {
-  const rows = useMemo(() => TEAMS.map((t) => ({ key: t, label: `${t}조`, acts: actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true) })), [orders, coOf]);
-  return <Track rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
+  const rows = useMemo(() => TEAMS.map((t) => ({ key: t, label: `${t}조`, acts: actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true, true) })), [orders, coOf]);
+  return <Track cols={TRACK_LEAD} rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
 }
 
 /** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
 const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
+const TRACK_LEAD: ActKey[] = TRACK.slice(2); // 팀장님 · 이사님: 패킹 중부터
 type Row = { key: string; label: string; color?: string; acts: Map<ActKey, Chip[]> };
-function Track({ rows, detail, empty }: { rows: Row[]; detail: (acts: Map<ActKey, Chip[]>, k: ActKey) => ReactNode; empty?: string }) {
+function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: Row[]; detail: (acts: Map<ActKey, Chip[]>, k: ActKey) => ReactNode; empty?: string }) {
   const [pick, setPick] = useState<{ row: string; key: ActKey } | null>(null);
   const label = (k: ActKey) => ACTS.find((a) => a.key === k)!;
   if (!rows.length && empty) return <p className="muted small">{empty}</p>;
@@ -299,7 +301,7 @@ function Track({ rows, detail, empty }: { rows: Row[]; detail: (acts: Map<ActKey
           <thead>
             <tr>
               <th />
-              {TRACK.map((k) => (
+              {cols.map((k) => (
                 <th key={k} title={label(k).hint}>
                   {label(k).icon}
                   <br />
@@ -315,7 +317,7 @@ function Track({ rows, detail, empty }: { rows: Row[]; detail: (acts: Map<ActKey
                   {r.color && <span className="dot" style={{ background: r.color }} />}
                   {r.label}
                 </th>
-                {TRACK.map((k) => {
+                {cols.map((k) => {
                   const n = r.acts.get(k)?.length ?? 0;
                   const on = pick?.row === r.key && pick.key === k;
                   return (
