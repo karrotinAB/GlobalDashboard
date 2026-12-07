@@ -42,7 +42,7 @@ function unitsOf(orders: O[]): Unit[] {
 }
 
 /** 단위마다 지금 기다리는 할 일 → { 할일: 칩[] } */
-//   packAll: 팀장님 · 이사님 — '패킹 중' = 주문 관리 › 관리부 패킹에 올라 있는 주문 그대로 (업무협조전 썼는지 상관없이)
+//   packAll: 무역사무 · 팀장님 · 이사님 — '패킹 중' = 주문 관리 › 관리부 패킹에 올라 있는 주문 그대로 (업무협조전 썼는지 상관없이)
 function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefined, trade: boolean, packAll = false): Map<ActKey, Chip[]> {
   const out = new Map<ActKey, Chip[]>();
   const shipHref = (u: Unit) => `#/${trade ? 'tship' : 'shipping'}?hl=${u.orders.find((o) => o.outStatus === 'approved')?.id ?? u.orders[0].id}`;
@@ -152,7 +152,8 @@ function AllTeamsTodo({ track }: { track: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t1.data.companies, t2.data.companies, t3.data.companies]);
   const coOf = (id: string | null) => companies.get(id ?? '');
-  const acts = useMemo(() => actionsOf(unitsOf(orders), (id) => companies.get(id ?? ''), true), [orders, companies]);
+  // 무역사무도 '패킹 중' 은 관리부 패킹 기준 (업무협조전 썼는지 상관없이)
+  const acts = useMemo(() => actionsOf(unitsOf(orders), (id) => companies.get(id ?? ''), true, true), [orders, companies]);
   if (!t1.ready || !t2.ready || !t3.ready) return <p className="muted small">불러오는 중…</p>;
   return track ? <TeamTrack orders={orders} coOf={coOf} /> : <TaskBoard acts={acts} who="trade" coOf={coOf} />;
 }
