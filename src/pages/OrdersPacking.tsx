@@ -10,6 +10,7 @@ import { httpsCallable } from 'firebase/functions';
 import { DATA_MODE, useSpaceData, useStore } from '../data/store';
 import { useAccess } from '../components/AuthGate';
 import { physName, TEAMS } from '../lib/team';
+import { PACK_AT_FROM, packDoneOf } from '../lib/packDone';
 import { parseDate } from '../components/DateInput';
 import { DateCell } from '../components/OrderCells';
 import { Modal } from '../components/ui';
@@ -26,19 +27,8 @@ const addDays = (s: string, n: number) => {
 const dot = (s?: string) => (s ? s.replace(/-/g, '.') : '');
 /** 패킹완료일 (자유 글자) → YYYY-MM-DD */
 const packIso = (o: Order) => (o.packing ? parseDate(o.packing) : null);
-// 패킹리스트 등록일은 N → Y 로 바뀐 걸 본 날만 믿음 (API 를 처음 연결한 11.30 에 이미 Y 였던 것은 그날로 한꺼번에 찍혀서 빼고, 12.1 부터)
-const PACK_AT_FROM = '2026-12-01';
-// 처음 연결한 날(11.30)에 이미 등록돼 있던 것 = 그 전에 끝난 것 → 지난 토요일(11.28) 완료로 봄 (관리자가 날짜를 고칠 수 있음)
-const FIRST_RUN = '2026-11-30';
-const FIRST_RUN_AS = '2026-11-28';
-/** 이 주문의 실제 패킹 완료일: 관리자가 고친 날 → N→Y 를 본 날 → 처음 본 날 (11.30 이면 11.28) */
-const finOf = (o: Order): string | undefined => {
-  if (!o.packListDone) return undefined;
-  if (o.packDoneOn) return o.packDoneOn;
-  if (o.packListAt && o.packListAt >= PACK_AT_FROM) return o.packListAt;
-  const seen = o.packListAt ?? o.packListSeenAt;
-  return seen === FIRST_RUN ? FIRST_RUN_AS : seen;
-};
+/** 이 주문의 실제 패킹 완료일 (lib/packDone) */
+const finOf = packDoneOf;
 const shipOf = (o: Order) => o.bundle?.shipDate || o.shipDate || '';
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const dowOf = (d: string) => new Date(`${d}T00:00:00`).getDay();

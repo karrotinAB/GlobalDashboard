@@ -10557,3 +10557,5 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 
 /* 매장 설정: 로열티를 ERP 출고율 정책(프랜차이즈 출고율)로 켠 업체 */
 .royalty-erp { font-size: 10px; font-weight: 700; color: #8a6a00; background: #fff3c4; border-radius: 4px; padding: 0 4px; margin-left: -2px; align-self: center; }
+/* 주문 리스트 › 패킹 완료일: 관리부 패킹에서 끝난 날 (자동) */
+.pack-done-d { font-weight: 800; white-space: nowrap; }

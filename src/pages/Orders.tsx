@@ -15,6 +15,7 @@ import { AllTeamsOrders, LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
 import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
+import { packDoneOf } from '../lib/packDone';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
 
@@ -964,6 +965,9 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
             {/* 패킹 완료일: 묶음 안 주문 모두에 한 번에 (주문마다 다르면 '여러 날' — 고치면 모두 같게) */}
             <td className="c-pack bundle-pack" title="묶음 패킹 완료일 — 쓰면 묶음 안 주문 모두에 들어가요">
               {(() => {
+                // 관리부 패킹이 다 끝났고 날짜가 하나면 그 날짜 (굵게)
+                const fins = [...new Set(u.orders.map((o) => packDoneOf(o) ?? ''))];
+                if (fins.length === 1 && fins[0]) return <PackDone d={fins[0]} />;
                 const vals = [...new Set(u.orders.map((o) => o.packing ?? ''))];
                 const same = vals.length === 1 ? vals[0] : '';
                 return <EditableText key={vals.join('|')} value={same} oneLine placeholder={vals.length > 1 ? '여러 날 · 한번에 ✎' : '한번에 ✎'} onSave={(v) => setBundlePacking(u.bundle!, v)} />;
@@ -1078,7 +1082,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                     <DateCell value={o.orderDate} onSave={(v) => patch({ orderDate: v })} />
                   </dd>
                   <dt>패킹 완료일</dt>
-                  <dd>{txt('packing', '패킹')}</dd>
+                  <dd>{packDoneOf(o) ? <PackDone d={packDoneOf(o)!} memo={o.packing} /> : txt('packing', '패킹')}</dd>
                   <dt>출고 장소</dt>
                   <dd>{txt('shipFrom', '출고 장소')}</dd>
                   <dt>원화 금액</dt>
@@ -1222,7 +1226,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         <td className="c-date">
           <DateCell value={o.orderDate} onSave={(v) => patch({ orderDate: v })} />
         </td>
-        <td className="c-pack">{txt('packing', '패킹')}</td>
+        <td className="c-pack">{packDoneOf(o) ? <PackDone d={packDoneOf(o)!} memo={o.packing} /> : txt('packing', '패킹')}</td>
         <td className="c-from">{txt('shipFrom', '출고 장소')}</td>
         <td className="c-amt c-krw">
           <div className="amt-wrap">
@@ -1778,5 +1782,14 @@ function InvoiceNoModal({ o, orders, coCode, storeAbbr, storeSrc, onSave, onClos
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** 패킹 완료일: 관리부 패킹에서 끝난 걸 본 날 (굵게 · 자동) — 원래 써 둔 예정일은 마우스를 올리면 */
+function PackDone({ d, memo }: { d: string; memo?: string }) {
+  return (
+    <b className="pack-done-d" title={`관리부 패킹 완료 (자동 — 주문 관리 › 관리부 패킹)${memo ? `\n써 둔 예정: ${memo}` : ''}`}>
+      {d.replace(/-/g, '.')}
+    </b>
   );
 }
