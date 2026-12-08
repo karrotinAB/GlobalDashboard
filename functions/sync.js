@@ -52,6 +52,9 @@ export async function syncOne(o, apiKey, fetchImpl = fetch) {
     amountForeign: r2(num(info.TOTAL_OUT_AMT_F)),
     amountSource: 'api-order',
     outStatus: 'pending',
+    // ERP 에서 주문이 찾아짐 = 실주문 · ERP 등록 된 것 → 주문 관리 체크도 자동 (이미 체크면 안 바뀜)
+    realOrder: true,
+    erp: true,
   };
 
   const out = await call('getoutbounddata.asp', { EXP_NO: next.expNo }, apiKey, fetchImpl);
