@@ -295,6 +295,13 @@ export function guessCurrency(country?: string): string | undefined {
 /** 이 업체 수출 외화 통화 (없으면 USD) */
 //   KRW 업체: ERP 외화 금액은 USD 그대로 (바꾸지 않음)
 export const exportCur = (c?: { exportCurrency?: string } | null) => (c?.exportCurrency && c.exportCurrency !== 'USD' ? c.exportCurrency : 'USD');
+type CurCo = { exportCurrency?: string; exportCurrencyPrev?: { cur: string; until: string }[] };
+/** 그 날짜(주문일)의 수출 통화: 통화가 바뀐 업체면 바뀐 달 전 주문은 예전 통화 */
+export const exportCurAt = (c: CurCo | null | undefined, iso?: string | null) => {
+  const m = iso && /^\d{4}-\d{2}/.test(iso) ? iso.slice(0, 7) : '';
+  if (m) for (const p of [...(c?.exportCurrencyPrev ?? [])].sort((a, b) => a.until.localeCompare(b.until))) if (p.cur && p.until && m < p.until) return p.cur === 'USD' ? 'USD' : p.cur;
+  return exportCur(c);
+};
 /** 표 안에서 그 통화의 가장 최근 환율 (그날 환율이 아직 없을 때) */
 function latestRate(table: FxTable, cur: string) {
   const months = Object.keys(table[cur] ?? {}).sort().reverse();
@@ -327,13 +334,15 @@ const prevMon = (m: string) => {
  * 주문 외화 → USD 바꾸개: 수출 통화가 USD 가 아닌 업체 주문만 바꿈 (주문일 환율)
  *   usd(o, n) → USD 금액 (바꿀 수 없으면 원래 숫자) · orig(o, n) → 원래 외화 글자 (USD 업체면 '')
  */
-export function useOrderUsd(companies: { id: string; exportCurrency?: string }[], orders: { companyId?: string | null; orderDate?: string; createdAt?: string }[]) {
-  const curById = new Map(companies.map((c) => [c.id, exportCur(c)]));
-  const foreign = orders.filter((o) => (curById.get(o.companyId ?? '') ?? 'USD') !== 'USD');
-  const curs = [...new Set(foreign.map((o) => curById.get(o.companyId ?? '')!))];
+export function useOrderUsd(companies: ({ id: string } & CurCo)[], orders: { companyId?: string | null; orderDate?: string; createdAt?: string }[]) {
+  const coById = new Map(companies.map((c) => [c.id, c]));
+  // 주문일에 맞는 통화 (통화가 바뀐 업체는 바뀐 달 전 주문은 예전 통화)
+  const curAt = (o: { companyId?: string | null; orderDate?: string; createdAt?: string }) => exportCurAt(coById.get(o.companyId ?? ''), o.orderDate || o.createdAt);
+  const foreign = orders.filter((o) => curAt(o) !== 'USD');
+  const curs = [...new Set(foreign.map((o) => curAt(o)))];
   const months = curs.length ? [...new Set([nowMonth(), prevMon(nowMonth()), ...foreign.map((o) => monthOf(o.orderDate || o.createdAt)).filter(Boolean)])] : [];
   const table = useFxRates(curs.length ? [...curs, 'USD'] : [], months);
-  const curOf = (o: { companyId?: string | null }) => curById.get(o.companyId ?? '') ?? 'USD';
+  const curOf = (o: { companyId?: string | null; orderDate?: string; createdAt?: string }) => curAt(o);
   // KRW 업체(구매확인서 등): ERP 외화 금액은 다 USD 로 옴 → 그대로 $ (바꾸지 않음)
   type O = { companyId?: string | null; orderDate?: string; createdAt?: string };
   const usdAlready = (o: O) => curOf(o) === 'KRW';

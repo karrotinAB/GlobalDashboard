@@ -730,6 +730,11 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
   const [cur, setCur] = useState(c.salesCurrency ?? '');
   const [co, setCo] = useState(!!c.coRequired);
   const [coType, setCoType] = useState<'' | '특혜' | '비특혜'>(c.coType ?? '');
+  // 수출 통화가 바뀐 업체: 바뀐 달 전 주문은 예전 통화로 (예: 11월까지 EUR · 12월부터 USD)
+  const nowCur = c.exportCurrency || 'USD';
+  const [curChanged, setCurChanged] = useState(!!c.exportCurrencyPrev?.length);
+  const [prevCur, setPrevCur] = useState(c.exportCurrencyPrev?.[0]?.cur ?? '');
+  const [prevUntil, setPrevUntil] = useState(c.exportCurrencyPrev?.[0]?.until ?? '');
   const guess = guessCurrency(c.country);
   return (
     <Modal title={`${c.name} 설정`} onClose={onClose}>
@@ -777,6 +782,28 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
           </label>
         )}
         <label className="co-set-row">
+          <input type="checkbox" checked={curChanged} onChange={(e) => setCurChanged(e.target.checked)} />
+          <span>
+            <b>수출 통화</b>가 바뀐 업체
+            <span className="muted small"> — 바뀐 달 전 주문은 예전 통화로 계산 (지금 통화 {nowCur})</span>
+          </span>
+        </label>
+        {curChanged && (
+          <div className="co-set-row sub">
+            <select value={prevCur} onChange={(e) => setPrevCur(e.target.value)}>
+              <option value="">예전 통화</option>
+              {[...new Set(['USD', 'EUR', 'JPY', ...SALES_CURRENCIES.filter((x) => x !== 'KRW')])].filter((x) => x !== nowCur).map((x) => (
+                <option key={x} value={x}>
+                  {x}
+                </option>
+              ))}
+            </select>
+            <span className="small">→ {nowCur} 로 바뀐 달</span>
+            <input type="month" value={prevUntil} onChange={(e) => setPrevUntil(e.target.value)} />
+            <span className="muted small">{prevCur && prevUntil ? `주문일 ${prevUntil.replace('-', '.')} 전 = ${prevCur} · 그 달부터 ${nowCur}` : '둘 다 고르면 적용'}</span>
+          </div>
+        )}
+        <label className="co-set-row">
           <input type="checkbox" checked={co} onChange={(e) => setCo(e.target.checked)} />
           <span>
             <b className="flag-word co">C/O</b> 필요한 업체
@@ -800,7 +827,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
         <button
           className="primary"
           onClick={() => {
-            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined });
+            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined, exportCurrencyPrev: curChanged && prevCur && prevUntil ? [{ cur: prevCur, until: prevUntil }] : undefined });
             onClose();
           }}
         >

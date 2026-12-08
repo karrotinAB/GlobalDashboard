@@ -45,6 +45,7 @@ export interface Company {
   coRequired?: boolean; // C/O (원산지증명서) 필요한 업체 — 출고 관리에 C/O 칸
   coType?: '특혜' | '비특혜'; // C/O 종류 — 출고 관리 C/O 칸에 마우스를 올리면 보임
   erpCurrency?: boolean; // 새 업체: 수출 통화를 ERP 거래처 정보 CURRENCY 에서 자동 (직접 고르면 꺼짐) — 예전 업체는 안 붙음 (설정해 둔 그대로)
+  exportCurrencyPrev?: { cur: string; until: string }[]; // 수출 통화가 바뀐 업체: until(YYYY-MM) 달 '전'까지는 cur (그 달부터 exportCurrency) — 주문일 기준
   exportCurrency?: string; // 수출 외화 통화 (없으면 USD). USD 가 아니면 화면에는 USD 로 바꿔서 보여주고 원래 외화는 아래 작게
 }
 

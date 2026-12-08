@@ -413,6 +413,8 @@ async function fxCurrencies() {
       if ((d.get('royalty') || d.get('salesOn')) && d.get('salesCurrency')) set.add(String(d.get('salesCurrency')));
       // 수출 통화가 USD 가 아닌 업체 (주문 외화 → USD 로 바꿔 보여줄 때)
       if (d.get('exportCurrency') && d.get('exportCurrency') !== 'KRW') set.add(String(d.get('exportCurrency')));
+      // 수출 통화가 바뀐 업체: 예전 통화 환율도 (바뀐 달 전 주문)
+      for (const p of d.get('exportCurrencyPrev') ?? []) if (p?.cur && p.cur !== 'KRW') set.add(String(p.cur));
     }
   }
   // 전도금 금액 통화 (영수증 날짜 환율로 원화 환산)
