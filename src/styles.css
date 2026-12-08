@@ -10559,3 +10559,9 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .royalty-erp { font-size: 10px; font-weight: 700; color: #8a6a00; background: #fff3c4; border-radius: 4px; padding: 0 4px; margin-left: -2px; align-self: center; }
 /* 주문 리스트 › 패킹 완료일: 관리부 패킹에서 끝난 날 (자동) */
 .pack-done-d { font-weight: 800; white-space: nowrap; }
+
+/* 무역사무 홈 › 인보이스 제작: 번호 + 완료 */
+.nt-inv { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; border-left: 1px solid var(--line); flex-wrap: wrap; }
+.nt-inv input:not([type=checkbox]) { width: 170px; height: 24px; font-size: 12px; padding: 0 6px; }
+.nt-inv label { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.nt-inv-err { color: #b3261e; font-size: 11px; }

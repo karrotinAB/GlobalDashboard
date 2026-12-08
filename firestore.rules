@@ -40,13 +40,13 @@ service cloud.firestore {
     function isTeam() { return signedIn() && (role() in ['admin', 'member'] || isAuditor()); }
     function isAdmin() { return signedIn() && (role() == 'admin' || isAuditor()); }
     function isTrade() { return signedIn() && role() == 'trade'; }
-    // 무역사무 › 출고 관리: 각 조 주문에서 출고 관리 칸(ship · shipDate · 묶음의 ship · shipDate)만 고침 + 출고 체크(shipped — 관리부출고 날짜와 연동)
+    // 무역사무 › 출고 관리: 각 조 주문에서 출고 관리 칸(ship · shipDate · 묶음의 ship · shipDate)만 고침 + 출고 체크(shipped — 관리부출고 날짜와 연동) + 인보이스 ✓ · 번호 (무역사무 홈 › 인보이스 제작 완료)
     function tradeShipOnly() {
       let ks = request.resource.data.diff(resource.data).affectedKeys();
-      return ks.hasOnly(['ship', 'shipDate', 'bundle', 'palletDoneOn', 'shipped'])
+      return ks.hasOnly(['ship', 'shipDate', 'bundle', 'palletDoneOn', 'shipped', 'invoice', 'invoiceNo'])
         && (!ks.hasAny(['bundle'])
             || (resource.data.get('bundle', null) is map && request.resource.data.get('bundle', null) is map
-                && request.resource.data.bundle.diff(resource.data.bundle).affectedKeys().hasOnly(['ship', 'shipDate'])));
+                && request.resource.data.bundle.diff(resource.data.bundle).affectedKeys().hasOnly(['ship', 'shipDate', 'invoiceNo'])));
     }
     function isAny() { return signedIn() && (role() in ['admin', 'member', 'trade', 'lead', 'director'] || isAuditor()); }
 

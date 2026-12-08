@@ -5,9 +5,30 @@
 //   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { useSpaceData, useStore, useLookups } from '../data/store';
-import { TEAMS } from '../lib/team';
-import { isOrderDone, type Company, type Order, type ShipInfo } from '../types';
+import { deleteField, doc, writeBatch } from 'firebase/firestore';
+import { db } from '../firebase';
+import { DATA_MODE, useSpaceData, useStore, useLookups } from '../data/store';
+import { physName, TEAMS } from '../lib/team';
+import { useStoreBranches } from '../lib/sales';
+import { autoInvoiceOf, invoiceOf, isOrderDone, type Company, type Order, type ShipInfo } from '../types';
+
+/** 무역사무 홈 › 인보이스 제작 완료: 그 조 주문 관리 '인보이스' ✓ + 인보이스 번호 (묶음이면 묶음 안 주문 모두 · 묶음 번호) */
+async function saveInvoiceDone(unit: Unit, no: string) {
+  const v = no.trim() || undefined;
+  const team = unit.team ?? '';
+  const os = unit.orders;
+  if (DATA_MODE === 'local') {
+    const key = team === '2' || !team ? 'global-dashboard:v3' : `global-dashboard:v3:t${team}`;
+    const all = JSON.parse(localStorage.getItem(key) ?? '{}');
+    all.orders = (all.orders ?? []).map((x: Order) => (os.some((o) => o.id === x.id) ? (x.bundle ? { ...x, invoice: true, bundle: { ...x.bundle, invoiceNo: v } } : { ...x, invoice: true, invoiceNo: v }) : x));
+    localStorage.setItem(key, JSON.stringify(all));
+    window.location.reload();
+    return;
+  }
+  const b = writeBatch(db);
+  for (const o of os) b.update(doc(db, physName('orders', team), o.id), o.bundle ? { invoice: true, 'bundle.invoiceNo': v ?? deleteField() } : { invoice: true, invoiceNo: v ?? deleteField() });
+  await b.commit();
+}
 
 type Who = 'pm' | 'trade';
 type ActKey = 'erp' | 'coop' | 'packing' | 'invoice' | 'received' | 'fx' | 'license' | 'truck' | 'co' | 'closeOut' | 'papers';
@@ -139,9 +160,11 @@ function AllTeamsTodo({ track }: { track: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t1.data.companies, t2.data.companies, t3.data.companies]);
   const coOf = (id: string | null) => companies.get(id ?? '');
+  // 인보이스 번호 기본값: 업체 약자.매장 약자.주문일 (ERP 지점 약자)
+  const branches = useStoreBranches(track ? [] : [...companies.values()].flatMap((c) => (c.invoiceCode ? c.storeCodes ?? [] : [])));
   // 무역사무도 '패킹 중' 은 관리부 패킹 기준 (업무협조전 썼는지 상관없이)
   if (!t1.ready || !t2.ready || !t3.ready) return <p className="muted small">불러오는 중…</p>;
-  return <TeamTrack orders={orders} coOf={coOf} cols={track ? TRACK_LEAD : TRACK_TRADE} />;
+  return <TeamTrack orders={orders} coOf={coOf} cols={track ? TRACK_LEAD : TRACK_TRADE} invoice={track ? undefined : { branches, onDone: saveInvoiceDone }} />;
 }
 
 /** 주문 묶음별 카드: 묶음(또는 묶음 아닌 주문) 하나 = 카드 하나 · 안에 '지금 할 일' 줄 (먼저 할 단계 순) */
@@ -204,7 +227,8 @@ function Board({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]
 }
 
 /** 무역사무: 업무(할 일)별 칸 · 안에 묶음 칩 */
-function TaskBoard({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]>; who: Who; coOf: (id: string | null) => Company | undefined; onCoopDone?: (os: O[]) => void; only?: ActKey[] }) {
+type InvoiceOpt = { branches: Record<string, string>; onDone: (u: Unit, no: string) => Promise<void> };
+function TaskBoard({ acts, who, coOf, onCoopDone, only, invoice }: { acts: Map<ActKey, Chip[]>; who: Who; coOf: (id: string | null) => Company | undefined; onCoopDone?: (os: O[]) => void; only?: ActKey[]; invoice?: InvoiceOpt }) {
   const list = ACTS.filter((a) => (only ? only.includes(a.key) : a.who.includes(who)) && acts.get(a.key)?.length);
   const todo = list.filter((a) => !a.wait);
   if (!list.length) return <p className="muted small">지금 할 일이 없어요 🎉</p>;
@@ -233,7 +257,7 @@ function TaskBoard({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Ch
               </div>
               <div className="nt-chips">
                 {chips.map((c) => (
-                  <ChipView key={c.unit.key} c={c} co={coOf(c.unit.companyId)} done={a.key === 'coop' && onCoopDone ? () => onCoopDone(c.orders) : undefined} />
+                  <ChipView key={c.unit.key} c={c} co={coOf(c.unit.companyId)} done={a.key === 'coop' && onCoopDone ? () => onCoopDone(c.orders) : undefined} invoice={a.key === 'invoice' ? invoice : undefined} />
                 ))}
               </div>
             </div>
@@ -244,7 +268,7 @@ function TaskBoard({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Ch
   );
 }
 
-function ChipView({ c, co, done }: { c: Chip; co?: Company; done?: () => void }) {
+function ChipView({ c, co, done, invoice }: { c: Chip; co?: Company; done?: () => void; invoice?: InvoiceOpt }) {
   const { unit } = c;
   const bundle = !!unit.bundleId;
   const n = c.orders.length;
@@ -262,14 +286,45 @@ function ChipView({ c, co, done }: { c: Chip; co?: Company; done?: () => void })
           ✓ 완료
         </button>
       )}
+      {invoice && <InvoiceDone unit={unit} co={co} opt={invoice} />}
+    </span>
+  );
+}
+
+/** 인보이스 이름 + 완료 체크 → 그 조 주문 관리 '인보이스' ✓ · 번호 (다르면 이 이름으로 고침) */
+function InvoiceDone({ unit, co, opt }: { unit: Unit; co?: Company; opt: InvoiceOpt }) {
+  const first = unit.orders[0];
+  const [no, setNo] = useState(() => invoiceOf(first) || autoInvoiceOf(unit.orders, co, opt.branches));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <span className="nt-inv">
+      <input value={no} onChange={(e) => setNo(e.target.value)} placeholder="인보이스 번호" title="인보이스 번호 — 완료하면 그 조 주문 관리 인보이스 번호도 이걸로" />
+      <label title="인보이스 다 만들었으면 체크 → 그 조 주문 관리 '인보이스' 칸도 ✓">
+        <input
+          type="checkbox"
+          checked={false}
+          disabled={busy}
+          onChange={() => {
+            setBusy(true);
+            setErr('');
+            opt.onDone(unit, no).catch((e) => {
+              setErr(`저장 못 함: ${(e as Error).message}`);
+              setBusy(false);
+            });
+          }}
+        />
+        완료
+      </label>
+      {err && <span className="nt-inv-err">{err}</span>}
     </span>
   );
 }
 
 /** 무역사무 · 팀장님 · 이사님: 줄 = 1~3조 */
-function TeamTrack({ orders, coOf, cols }: { orders: O[]; coOf: (id: string | null) => Company | undefined; cols: ActKey[] }) {
+function TeamTrack({ orders, coOf, cols, invoice }: { orders: O[]; coOf: (id: string | null) => Company | undefined; cols: ActKey[]; invoice?: InvoiceOpt }) {
   const rows = useMemo(() => TEAMS.map((t) => ({ key: t, label: `${t}조`, acts: actionsOf(unitsOf(orders.filter((o) => o.team === t)), coOf, true, true) })), [orders, coOf]);
-  return <Track cols={cols} rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} />} />;
+  return <Track cols={cols} rows={rows} detail={(a, k) => <TaskBoard acts={a} who="trade" coOf={coOf} only={[k]} invoice={invoice} />} />;
 }
 
 /** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
