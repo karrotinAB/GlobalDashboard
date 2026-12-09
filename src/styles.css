@@ -10565,3 +10565,7 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .nt-inv input:not([type=checkbox]) { width: 170px; height: 24px; font-size: 12px; padding: 0 6px; }
 .nt-inv label { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .nt-inv-err { color: #b3261e; font-size: 11px; }
+/* 주문 표 비고: 작게 (승인/예정 표시 크기) · 자르지 않고 다 보이게 — 칸을 넓혀서 표가 넓어지면 아래 가로 스크롤바로 */
+.order-table th.c-onote, .order-table td.c-onote { width: 300px !important; }
+.order-table td.c-onote .cell-view, .order-table td.c-onote .cell-view.one-line { font-size: 11px; line-height: 1.45; white-space: pre-wrap; overflow: visible; text-overflow: clip; word-break: break-word; }
+.order-table { min-width: 1354px; }
