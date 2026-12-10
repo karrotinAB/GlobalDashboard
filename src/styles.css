@@ -10789,3 +10789,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 @media (max-width: 760px) { .mn-start-btns { grid-template-columns: 1fr 1fr; } }
 .mn-crumb-right .mn-edit-btn { border: 0; background: var(--ink, #3a2f2c); color: #fff; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .mn-crumb-right .mn-edit-btn:hover { opacity: .9; }
+.mn-edit-right { display: inline-flex; gap: 8px; align-items: center; }
+.mn-del-btn { border: 1px solid #e8b9b3; background: #fff; color: #c4362c; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.mn-del-btn:hover { background: #fde8e6; }

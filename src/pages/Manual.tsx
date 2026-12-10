@@ -508,9 +508,16 @@ export default function Manual() {
               <button className="ghost small" onClick={() => openEdit(null)}>
                 ← 쓰기 처음으로
               </button>
-              <button className="primary small" onClick={() => openRead(editPage.id)}>
-                ✓ 다 썼어요 · 보기
-              </button>
+              <span className="mn-edit-right">
+                {canDelete(editPage) && (
+                  <button className="mn-del-btn" onClick={() => void remove(editPage)} title={editPage.parentId ? '이 페이지와 그 안의 하위 페이지를 지워요' : '이 매뉴얼(책)과 하위 페이지를 모두 지워요'}>
+                    🗑 {editPage.parentId ? '이 페이지 지우기' : '이 매뉴얼 지우기'}
+                  </button>
+                )}
+                <button className="primary small" onClick={() => openRead(editPage.id)}>
+                  ✓ 다 썼어요 · 보기
+                </button>
+              </span>
             </div>
             <PageEditor key={editPage.id} page={editPage} trail={trail} readOnly={readOnly} me={me} myName={myName} subPages={kids.get(editPage.id) ?? []} onOpen={(id) => openEdit(id)} onAddSub={() => void create(editPage.id)} />
           </section>
