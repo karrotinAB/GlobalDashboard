@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { collection, doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
+import { useEffect, useMemo, useState } from 'react';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { usePeople } from './AddressBook';
 import { saveBirthdays, useBirthdays, type Birthday } from '../lib/birthdays';
 import { uid } from '../lib/date';
@@ -42,7 +42,6 @@ async function createAccount(email: string, password: string): Promise<'created'
 export default function AccessAdmin() {
   const bdays = useBirthdays();
   const me = useAccess();
-  const [rows, setRows] = useState<Row[]>([]);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('member');
@@ -50,23 +49,18 @@ export default function AccessAdmin() {
   const [pw, setPw] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const { contacts } = usePeople(); // 주소록 번호 (contacts/{이메일})
-
-  useEffect(
+  // 사용자 목록 · 주소록 번호: 앱 전체가 같이 쓰는 구독 (usePeople)
+  const { contacts, roles, error: rolesErr } = usePeople();
+  const rows: Row[] = useMemo(
     () =>
-      onSnapshot(
-        collection(db, 'roles'),
-        (snap) =>
-          setRows(
-            snap.docs
-              .map((d) => ({ email: d.id, role: d.data().level as Role, name: d.data().name as string | undefined, team: d.data().team as string | undefined, space: d.data().space as string | undefined }))
-              .filter((r) => r.role in ROLE_ORDER)
-              .sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : ROLE_ORDER[a.role] - ROLE_ORDER[b.role])),
-          ),
-        (err) => setMsg(`목록을 못 불러왔어요: ${err.message}`),
-      ),
-    [],
+      (roles ?? [])
+        .filter((r) => r.role in ROLE_ORDER)
+        .sort((a, b) => (a.role === b.role ? a.email.localeCompare(b.email) : ROLE_ORDER[a.role] - ROLE_ORDER[b.role])),
+    [roles],
   );
+  useEffect(() => {
+    if (rolesErr) setMsg(`목록을 못 불러왔어요: ${rolesErr}`);
+  }, [rolesErr]);
 
   const put = async (e: string, r: Role, n?: string, t?: string) => {
     try {

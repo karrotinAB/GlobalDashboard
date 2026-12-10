@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
@@ -22,35 +22,49 @@ interface Person {
   mobile?: string;
 }
 
-/** 대시보드 사용자(roles) + 연락처(contacts) 실시간 */
-export function usePeople(enabled = true) {
-  const [roles, setRoles] = useState<{ email: string; role: Role; name?: string; team?: string; space?: string }[] | null>(null);
-  const [contacts, setContacts] = useState<Record<string, Contact>>({});
-  const [error, setError] = useState('');
-  useEffect(() => {
-    if (DATA_MODE === 'local' || !enabled) {
-      setRoles([]);
-      return;
-    }
-    const u1 = onSnapshot(
-      collection(db, 'roles'),
-      (snap) => setRoles(snap.docs.map((d) => ({ email: d.id, role: d.data().level as Role, name: d.data().name as string | undefined, team: d.data().team as string | undefined, space: d.data().space as string | undefined }))),
-      (e) => {
-        setError(e.message);
-        setRoles([]);
-      },
-    );
-    const u2 = onSnapshot(
-      collection(db, 'contacts'),
-      (snap) => setContacts(Object.fromEntries(snap.docs.map((d) => [d.id, d.data() as Contact]))),
-      () => {},
-    );
-    return () => {
+/** 대시보드 사용자(roles) + 연락처(contacts) 실시간
+ *  앱 전체가 한 번만 구독해서 나눠 씀 (예전엔 쓰는 화면마다 따로 구독 → 화면을 옮길 때마다 다시 읽어서 읽기가 많았음)
+ *  한 번 시작하면 창을 닫을 때까지 계속 들음 · 권한 오류(로그인 전 등)면 다음에 다시 시도 */
+export type RoleRow = { email: string; role: Role; name?: string; team?: string; space?: string };
+type PeopleState = { roles: RoleRow[] | null; contacts: Record<string, Contact>; error: string };
+let people: PeopleState = { roles: null, contacts: {}, error: '' };
+let peopleOn = false;
+const peopleSubs = new Set<() => void>();
+const setPeople = (p: Partial<PeopleState>) => {
+  people = { ...people, ...p };
+  peopleSubs.forEach((f) => f());
+};
+function startPeople() {
+  if (peopleOn || DATA_MODE === 'local') return;
+  peopleOn = true;
+  const u1 = onSnapshot(
+    collection(db, 'roles'),
+    (snap) => setPeople({ error: '', roles: snap.docs.map((d) => ({ email: d.id, role: d.data().level as Role, name: d.data().name as string | undefined, team: d.data().team as string | undefined, space: d.data().space as string | undefined })) }),
+    (e) => {
+      setPeople({ error: e.message, roles: [] });
+      peopleOn = false; // 다음에 다시
       u1();
       u2();
-    };
-  }, [enabled]);
-  return { roles, contacts, error };
+    },
+  );
+  const u2 = onSnapshot(
+    collection(db, 'contacts'),
+    (snap) => setPeople({ contacts: Object.fromEntries(snap.docs.map((d) => [d.id, d.data() as Contact])) }),
+    () => {},
+  );
+}
+const subPeople = (f: () => void) => {
+  peopleSubs.add(f);
+  return () => peopleSubs.delete(f);
+};
+const EMPTY_PEOPLE: PeopleState = { roles: [], contacts: {}, error: '' };
+export function usePeople(enabled = true): PeopleState {
+  const on = enabled && DATA_MODE !== 'local';
+  useEffect(() => {
+    if (on) startPeople();
+  }, [on]);
+  const st = useSyncExternalStore(subPeople, () => people);
+  return on ? st : EMPTY_PEOPLE;
 }
 
 const GROUPS: { key: string; label: string; match: (p: Person) => boolean }[] = [
