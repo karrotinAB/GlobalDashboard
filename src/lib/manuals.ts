@@ -1,0 +1,153 @@
+// 도구함 › 📘 매뉴얼 (노션처럼): 페이지 · 하위 페이지 · 글 꾸미기 · 사진
+//   manuals/{id} = { title, icon, parentId, order, html, createdAt, createdBy, updatedAt, updatedBy, updatedName }
+//   사진: Storage manuals/{id}/{파일} · 로컬 모드는 이 브라우저(localStorage)에 글자로
+//   html 은 저장할 때 · 보여줄 때 둘 다 sanitizeHtml 로 걸러냄 (허락한 태그 · 속성만)
+import { useEffect, useState } from 'react';
+import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { db, storage } from '../firebase';
+import { DATA_MODE } from '../data/store';
+
+export interface ManualPage {
+  id: string;
+  title: string;
+  icon?: string;
+  parentId?: string | null;
+  order: number;
+  html: string;
+  createdAt: string;
+  createdBy?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  updatedName?: string;
+}
+
+const LS = 'gd:manuals';
+const readLocal = (): ManualPage[] => {
+  try {
+    return JSON.parse(localStorage.getItem(LS) ?? '[]') as ManualPage[];
+  } catch {
+    return [];
+  }
+};
+const writeLocal = (l: ManualPage[]) => {
+  localStorage.setItem(LS, JSON.stringify(l));
+  window.dispatchEvent(new Event('gd-manuals'));
+};
+
+/** 매뉴얼 페이지 전부 (이 화면을 열었을 때만 읽음) */
+export function useManuals(): ManualPage[] | null {
+  const [list, setList] = useState<ManualPage[] | null>(null);
+  useEffect(() => {
+    if (DATA_MODE === 'local') {
+      const load = () => setList(readLocal());
+      load();
+      window.addEventListener('gd-manuals', load);
+      return () => window.removeEventListener('gd-manuals', load);
+    }
+    return onSnapshot(
+      collection(db, 'manuals'),
+      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<ManualPage, 'id'>), id: d.id }))),
+      () => setList([]),
+    );
+  }, []);
+  return list;
+}
+
+export async function saveManual(p: ManualPage) {
+  const clean = JSON.parse(JSON.stringify({ ...p, html: sanitizeHtml(p.html) })) as ManualPage;
+  if (DATA_MODE === 'local') return writeLocal([...readLocal().filter((x) => x.id !== p.id), clean]);
+  const { id, ...rest } = clean;
+  await setDoc(doc(db, 'manuals', id), rest);
+}
+
+export async function deleteManual(id: string) {
+  if (DATA_MODE === 'local') return writeLocal(readLocal().filter((x) => x.id !== id));
+  await deleteDoc(doc(db, 'manuals', id));
+}
+
+/** 사진 올리기 → 주소 (로컬 모드는 data: 주소) */
+export async function uploadManualImage(pageId: string, file: File): Promise<string> {
+  if (DATA_MODE === 'local') {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(fr.error);
+      fr.readAsDataURL(file);
+    });
+  }
+  const name = (file.name || 'image.png').replace(/[^\w.\-가-힣]/g, '_');
+  const r = storageRef(storage, `manuals/${pageId}/${Date.now()}-${name}`);
+  await uploadBytes(r, file, { contentType: file.type || 'image/png' });
+  return getDownloadURL(r);
+}
+
+// ---------- HTML 거르기 (허락한 것만 남김) ----------
+const TAGS = new Set(['P', 'DIV', 'BR', 'H1', 'H2', 'H3', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'DEL', 'SPAN', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'HR', 'IMG', 'MARK', 'FIGURE', 'FIGCAPTION', 'SUB', 'SUP', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
+const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'TITLE', 'HEAD', 'SVG', 'MATH', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'TEMPLATE', 'NOSCRIPT']);
+const CLASSES = new Set(['mn-callout', 'mn-todo', 'mn-done', 'mn-img-s', 'mn-img-m', 'mn-img-l', 'mn-c-gray', 'mn-c-blue', 'mn-c-green', 'mn-c-yellow', 'mn-c-red', 'mn-c-purple']);
+const okColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(v.trim());
+const okUrl = (v: string) => /^(https?:|mailto:|#)/i.test(v.trim());
+const okImg = (v: string) => /^https:\/\//i.test(v.trim()) || /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(v.trim());
+
+function cleanNode(n: Node, out: Document): Node | null {
+  if (n.nodeType === Node.TEXT_NODE) return out.createTextNode(n.textContent ?? '');
+  if (n.nodeType !== Node.ELEMENT_NODE) return null;
+  const el = n as Element;
+  const tag = el.tagName.toUpperCase();
+  if (DROP.has(tag)) return null;
+  const kids = () => [...el.childNodes].map((c) => cleanNode(c, out)).filter((x): x is Node => !!x);
+  if (!TAGS.has(tag) && tag !== 'FONT') {
+    // 모르는 태그: 안의 글자만 남김
+    const f = out.createDocumentFragment();
+    kids().forEach((k) => f.appendChild(k));
+    return f;
+  }
+  const e = out.createElement(tag === 'FONT' ? 'span' : tag.toLowerCase());
+  if (tag === 'FONT' && el.getAttribute('color') && okColor(el.getAttribute('color')!)) e.setAttribute('style', `color: ${el.getAttribute('color')}`);
+  const cls = (el.getAttribute('class') ?? '').split(/\s+/).filter((c) => CLASSES.has(c));
+  if (cls.length) e.setAttribute('class', cls.join(' '));
+  const style = el.getAttribute('style');
+  if (style) {
+    const keep = style
+      .split(';')
+      .map((x) => x.split(':').map((y) => y.trim()))
+      .filter(([k, v]) => v && ((k === 'color' || k === 'background-color') ? okColor(v) : k === 'text-align' ? /^(left|right|center|justify)$/.test(v) : k === 'font-weight' ? /^(bold|[1-9]00)$/.test(v) : k === 'font-style' ? v === 'italic' : k === 'text-decoration' || k === 'text-decoration-line' ? /^(underline|line-through|none)(\s+(underline|line-through))?$/.test(v) : false))
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('; ');
+    if (keep) e.setAttribute('style', keep);
+  }
+  if (tag === 'A') {
+    const h = el.getAttribute('href') ?? '';
+    if (okUrl(h)) {
+      e.setAttribute('href', h);
+      e.setAttribute('target', '_blank');
+      e.setAttribute('rel', 'noreferrer noopener');
+    }
+  }
+  if (tag === 'IMG') {
+    const s = el.getAttribute('src') ?? '';
+    if (!okImg(s)) return null;
+    e.setAttribute('src', s);
+    const alt = el.getAttribute('alt');
+    if (alt) e.setAttribute('alt', alt.slice(0, 200));
+    return e;
+  }
+  if (tag === 'LI' && el.hasAttribute('data-checked')) e.setAttribute('data-checked', el.getAttribute('data-checked') === 'true' ? 'true' : 'false');
+  if ((tag === 'TD' || tag === 'TH') && el.getAttribute('colspan')) e.setAttribute('colspan', String(Math.min(20, Number(el.getAttribute('colspan')) || 1)));
+  kids().forEach((k) => e.appendChild(k));
+  return e;
+}
+
+/** 허락한 태그 · 속성만 남긴 HTML */
+export function sanitizeHtml(html: string): string {
+  if (typeof DOMParser === 'undefined') return '';
+  const src = new DOMParser().parseFromString(`<body>${html ?? ''}</body>`, 'text/html');
+  const out = document.implementation.createHTMLDocument('');
+  const box = out.createElement('div');
+  [...src.body.childNodes].forEach((c) => {
+    const k = cleanNode(c, out);
+    if (k) box.appendChild(k);
+  });
+  return box.innerHTML;
+}

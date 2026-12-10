@@ -145,6 +145,13 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isAny() && resource.data.get('authorEmail', '') == myEmail());
     }
     // 광장 게시판 공지: 모두 읽고 씀 (볼 사람은 사이트에서 거름) · 고치기 · 지우기는 쓴 사람 · 관리자 · 다른 사람은 '확인했어요'(readBy 의 자기 칸)만
+    // 도구함 › 📘 매뉴얼 (노션처럼): 모두 보고 씀 (IT 검토용은 보기만) · 지우기는 만든 사람 · 관리자
+    match /manuals/{id} {
+      allow read: if isAny();
+      allow create: if isAny() && !isAuditor() && request.resource.data.get('createdBy', '') == myEmail();
+      allow update: if isAny() && !isAuditor() && request.resource.data.get('createdBy', '') == resource.data.get('createdBy', '');
+      allow delete: if (isAdmin() && !isAuditor()) || (isAny() && !isAuditor() && resource.data.get('createdBy', '') == myEmail());
+    }
     match /notices/{id} {
       allow read: if isAny();
       allow create: if isAny() && request.resource.data.authorEmail == myEmail();
