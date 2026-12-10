@@ -244,6 +244,14 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
   const teamsHere = [...new Set(allRows.map((r) => teamOf(r.c)))].sort((a, b) => (a === 'own' ? -1 : b === 'own' ? 1 : a.localeCompare(b)));
   const rows = teamF ? allRows.filter((r) => teamOf(r.c) === teamF) : allRows;
   const scope = coId ? rows.filter((r) => r.c.id === coId) : rows;
+  // 왜 비었는지: 로열티 업체인데 '로열티 받기 시작한 달' 전이라 안 보이는 것
+  const notYet = royaltyCos.filter((c) => c.royaltyFrom && month < c.royaltyFrom && (!teamF || teamOf(c) === teamF));
+  const whyEmpty = notYet.length ? (
+    <>
+      {' '}
+      <b>{notYet.map((c) => `${c.name} (${c.royaltyFrom!.replace('-', '.')}부터)`).join(', ')}</b> 은(는) 설정 › 매장 설정 ⚙ 의 <b>로열티 받기 시작한 달</b>이 이 달보다 뒤라서 로열티가 안 보여요. (환율 방식 바뀐 달을 넣으려던 거면 이 칸은 비워 주세요)
+    </>
+  ) : null;
   const sum = (k: 'shipK' | 'shipF' | 'packK' | 'packF' | 'royalty' | 'royaltyF' | 'total' | 'totalF') => scope.reduce((a, r) => a + r[k], 0);
   // 외화를 USD 로 바꾼 업체가 섞여 있으면 합계는 USD ($)
   const fxCode = scope.some((r) => r.cur !== 'USD') ? undefined : scope.flatMap((r) => [...r.ship, ...r.pack]).find((x) => x.o.fxCode)?.o.fxCode;
@@ -282,7 +290,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
       <div className="export">
         <MobileCoList
           items={pickItems}
-          empty={`${m}월 출고·패킹 중 주문이나 로열티 매장이 없어요.`}
+          empty={`${m}월 출고·패킹 중 주문이나 로열티 매장이 없어요.${notYet.length ? ` (로열티 받기 시작한 달: ${notYet.map((c) => `${c.name} ${c.royaltyFrom}`).join(', ')})` : ''}`}
           onPick={(id) => {
             setCoId(id);
             setMPicked(true);
@@ -350,7 +358,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
       </div>
 
       {rows.length === 0 ? (
-        <p className="muted small">이 달 출고·패킹 중 주문이나 로열티 매장이 없어요.</p>
+        <p className="muted small">이 달 출고·패킹 중 주문이나 로열티 매장이 없어요.{whyEmpty}</p>
       ) : view === 'pie' ? (
         <SharePie
           rows={pieYear ? (teamF ? yearRows.filter((r) => teamOf(r.c) === teamF) : yearRows) : rows}

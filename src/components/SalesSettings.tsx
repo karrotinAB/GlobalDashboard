@@ -767,7 +767,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
           <label className="co-set-row sub">
             <span>로열티 받기 시작한 달</span>
             <input type="month" value={from} onChange={(e) => setFrom(e.target.value)} />
-            <span className="muted small">{from ? `${from.replace('-', '.')} 판매분부터 계산` : '비우면 처음부터'}</span>
+            <span className="muted small">{from ? `${from.replace('-', '.')} 전 달은 로열티 자체가 안 보여요` : '비우면 처음부터'}</span>
           </label>
         )}
         {royalty && (
@@ -782,7 +782,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
         )}
         {royalty && (
           <label className="co-set-row sub">
-            <span>이 환율 시작한 달</span>
+            <span>환율 방식 바뀐 달</span>
             <input type="month" value={rfxFrom} onChange={(e) => setRfxFrom(e.target.value)} />
             <span className="muted small">{rfxFrom ? `${rfxFrom.replace('-', '.')}부터 ${rfx === 'monthEnd' ? '월말' : '판매일'} 환율 · 그 전 달은 ${rfx === 'monthEnd' ? '판매일마다 그날' : '월말 마지막'} 환율` : '비우면 처음부터 위 방식'}</span>
           </label>
