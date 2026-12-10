@@ -131,7 +131,9 @@ export function breakdown(rows, f) {
     }
   }
   const qtyCounts = [...qtys.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([q, n]) => ({ value: String(q), count: n, amount: 0 }));
-  return { byStore: f.store ? by(f.store) : [], byDate: f.date ? by(f.date) : [], dup, dupAmt, qtyKey: qk, amtXqty, qtyCounts };
+  // 금액이 0 이거나 비어 있는 줄 (API 가 금액을 안 채워 준 날 찾기)
+  const zero = rows.filter((r) => !toNum(r?.[f.amount]));
+  return { byStore: f.store ? by(f.store) : [], byDate: f.date ? by(f.date) : [], dup, dupAmt, qtyKey: qk, amtXqty, qtyCounts, zero: zero.length, zeroSample: zero.slice(0, 3) };
 }
 
 /** API 한 번 부르기 → 계산 건 목록 */
@@ -332,6 +334,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
       continue;
     }
     for (const a of aggregate(g.rows, f, g.fallbackDate, g.store, { abbrToId, code: g.code, onlyAbbr: g.abbr })) {
+      if (a.count > 0 && !a.amount) errors.push(`${g.abbr || a.storeId} ${a.date}: ${a.count}줄이 왔는데 금액(${f.amount})이 전부 0 — API 쪽 확인 필요`);
       if (onlyStores && !onlyStores.has(a.storeId)) continue;
       if (codes && !codes.has(a.code)) continue;
       const month = a.date.slice(0, 7);

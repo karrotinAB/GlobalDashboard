@@ -307,7 +307,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
 }
 
 type Cfg = { hasEcos?: boolean; hasUrl: boolean; masked: string; dateParam: string; endParam: string; storeParam?: string; dateFormat: string; fields: Record<string, string> };
-type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string; split?: { byStore: Part[]; byDate: Part[]; dup: number; dupAmt: number; qtyKey?: string; amtXqty?: number | null; qtyCounts?: Part[] } };
+type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string; split?: { byStore: Part[]; byDate: Part[]; dup: number; dupAmt: number; qtyKey?: string; amtXqty?: number | null; qtyCounts?: Part[]; zero?: number; zeroSample?: Record<string, unknown>[] } };
 type Part = { value: string; count: number; amount: number };
 const FIELD_LABEL: [string, string][] = [
   ['date', '날짜'],
@@ -674,6 +674,11 @@ export function SalesApiAdmin() {
                   <span className="muted"> · 똑같은 줄 없음</span>
                 )}
               </p>
+              {!!insp.split.zero && (
+                <p className="warn">
+                  ⚠ 금액이 0 이거나 빈 줄 {insp.split.zero.toLocaleString()}개 — 예: {JSON.stringify(insp.split.zeroSample?.[0] ?? {})}
+                </p>
+              )}
               {insp.split.qtyKey && insp.split.amtXqty != null && (
                 <p>
                   <b>
