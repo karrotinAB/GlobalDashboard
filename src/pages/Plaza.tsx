@@ -410,7 +410,7 @@ export default function Plaza() {
     for (const t of TEAMS) for (const c of (spaces[t].data.companies as Company[] | undefined) ?? []) if (!companies.has(c.id)) companies.set(c.id, c);
     const all = TEAMS.flatMap((t) => ((spaces[t].data.orders as Order[] | undefined) ?? []).map((o) => ({ ...o, team: t })));
     // 관리부 패킹 화면과 같은 기준: ERP 등록 · 접수일(없으면 주문일자) ~ 패킹완료일(없으면 주문일자 + 14일), 패킹리스트 등록 전
-    const boxes = all
+    const boxMap = all
       .filter((o) => o.erp && !o.erpArchive && !o.shipped && !o.packListDone && (o.acceptDate || o.orderDate))
       .filter((o) => {
         const start = (o.acceptDate || o.orderDate)!.slice(0, 10);
@@ -421,9 +421,16 @@ export default function Plaza() {
         const c = companies.get(o.companyId ?? '');
         const p = o.packing ? parseDate(o.packing) : null;
         const until = p || addDays((o.orderDate || o.acceptDate || todayIso).slice(0, 10), 14);
-        return { id: `${o.team}|${o.id}`, name: o.name, co: coShort(c), color: c?.color ?? '#b5652b', krw: o.amountKRW ?? 0, team: o.team, until, guess: !p };
+        return { id: o.bundle ? `${o.team}|b:${o.bundle.id}` : `${o.team}|${o.id}`, name: o.bundle ? `📦 ${o.bundle.name || '묶음'}` : o.name, co: coShort(c), color: c?.color ?? '#b5652b', krw: o.amountKRW ?? 0, team: o.team, until, guess: !p, n: 1 };
       })
-      .sort((a, b) => b.krw - a.krw);
+      // 묶은 주문은 상자 하나로 (금액 합 · 패킹완료일은 가장 늦은 날)
+      .reduce((m, b) => {
+        const cur = m.get(b.id);
+        if (!cur) m.set(b.id, b);
+        else m.set(b.id, { ...cur, krw: cur.krw + b.krw, n: cur.n + 1, until: b.until > cur.until ? b.until : cur.until, guess: cur.guess || b.guess });
+        return m;
+      }, new Map<string, { id: string; name: string; co: string; color: string; krw: number; team: string; until: string; guess: boolean; n: number }>());
+    const boxes = [...boxMap.values()].sort((a, b) => b.krw - a.krw);
     // 출고 예정: 출고일(묶음이면 묶음 출고일)이 오늘 이후 · 아직 출고 안 됨 — 묶음은 하나로
     const byKey = new Map<string, { date: string; co: string; name: string; n: number; krw: number }>();
     for (const o of all) {
@@ -679,7 +686,10 @@ export default function Plaza() {
               <div className="pz-box-pop" onClick={() => setPickBox(null)}>
                 <span className="pz-box-pop-team">{teamLabel(pickBox.team)}</span>
                 {pickBox.co && <b>{pickBox.co}</b>}
-                <span className="pz-box-pop-name">{pickBox.name}</span>
+                <span className="pz-box-pop-name">
+                  {pickBox.name}
+                  {pickBox.n > 1 && <small> · 주문 {pickBox.n}개</small>}
+                </span>
                 <span className="pz-box-pop-amt">{won(pickBox.krw)}</span>
                 {pickBox.until && <small>패킹완료 {pickBox.guess ? '예상 ' : ''}{md(pickBox.until)}</small>}
               </div>
