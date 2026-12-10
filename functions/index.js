@@ -618,7 +618,7 @@ export const exportBackfillNow = onCall({ region: REGION, timeoutSeconds: 540, m
 // 어디까지 했는지: salesBackfill/state { next: 'YYYY-MM', done }
 // ------------------------------------------------------------------
 // ver: 가져오는 방식이 바뀌면 올림 → 1월부터 한 번 다시 채움 (2: 한 달 통째로 부르면 큰 매장이 잘려서 7일씩으로)
-const SALES_BACKFILL_VER = 2;
+const SALES_BACKFILL_VER = 3; // 3: 기간으로 부르면 날짜가 빠져서 하루씩
 async function runSalesBackfill({ from = '2026-01', budgetMs = 450000 } = {}) {
   const ref = db.doc('salesBackfill/state');
   let st = (await ref.get()).data() ?? {};

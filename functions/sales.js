@@ -188,8 +188,23 @@ export async function fetchSplit(cfg, apiKey, days, fetchImpl, extra, warn) {
   return [{ fallbackDate: days.length === 1 ? days[0] : undefined, rows: r.rows }];
 }
 
-/** 날짜들을 n일씩 묶음 (한 번에 너무 긴 기간을 부르지 않게) */
-export const chunkDays = (days, n = 7) => Array.from({ length: Math.ceil(days.length / n) }, (_, i) => days.slice(i * n, i * n + n));
+/** 날짜들을 n일씩 묶음 — 기간으로 부르면 API 가 날짜를 빠뜨릴 때가 있어서 (3/8~3/14 → 3/8 만 옴) 하루씩 */
+export const chunkDays = (days, n = 1) => Array.from({ length: Math.ceil(days.length / n) }, (_, i) => days.slice(i * n, i * n + n));
+
+/** 하루씩 부르되 동시에 몇 개씩 (순서는 그대로) */
+async function eachDay(chunks, fn, n = 4) {
+  const out = new Array(chunks.length);
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, chunks.length) }, async () => {
+      while (i < chunks.length) {
+        const k = i++;
+        out[k] = await fn(chunks[k]);
+      }
+    }),
+  );
+  return out.flat();
+}
 
 /** 서울 날짜로 오늘부터 n일 전까지 ['2026-11-12', '2026-11-11', …] */
 export function lastDays(n, now = new Date()) {
@@ -256,7 +271,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
       try {
         // 한 달을 통째로 부르면 큰 매장은 응답이 잘릴 수 있어서 7일씩 나눠서
         const got = []; // 다 받은 뒤에만 넣음 (중간에 실패해서 지점별로 다시 부를 때 두 번 더해지지 않게)
-        for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, u.extra, (w) => errors.push(`${label}: ${w}`))) got.push({ ...part, code: u.code, store: u.store, abbr: u.extra[bp] });
+        for (const part of await eachDay(chunkDays(sorted), (ch) => fetchSplit(cfg, apiKey, ch, fetchImpl, u.extra, (w) => errors.push(`${label}: ${w}`)))) got.push({ ...part, code: u.code, store: u.store, abbr: u.extra[bp] });
         groups.push(...got);
       } catch (e) {
         if (u.store) {
@@ -273,7 +288,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
         for (const [abbr, sid] of abbrs) {
           try {
             const got = [];
-            for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, { ...u.extra, [bp]: abbr }, (w) => errors.push(`${abbr}: ${w}`))) got.push({ ...part, code: u.code, store: sid, abbr });
+            for (const part of await eachDay(chunkDays(sorted), (ch) => fetchSplit(cfg, apiKey, ch, fetchImpl, { ...u.extra, [bp]: abbr }, (w) => errors.push(`${abbr}: ${w}`)))) got.push({ ...part, code: u.code, store: sid, abbr });
             groups.push(...got);
           } catch (e2) {
             failed.push(`${abbr}: ${e2.message}`);
