@@ -648,7 +648,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
   const later = useCallback(() => {
     window.clearTimeout(timer.current);
     setStatus('saving');
-    timer.current = window.setTimeout(() => void doSave(), 700);
+    timer.current = window.setTimeout(() => void doSave(), 2500); // 손을 2.5초 멈추면 저장 (쓰는 동안 계속 저장하지 않게) · 다른 곳을 누르거나 나갈 때도 저장
   }, [doSave]);
   // 다른 페이지로 갈 때 · 화면을 닫을 때 남은 것 저장
   useEffect(() => {
