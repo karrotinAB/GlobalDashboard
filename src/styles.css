@@ -10861,3 +10861,9 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-col-list label:hover { background: #faf6f4; }
 .mn-col-list label.on { background: #f4ecea; font-weight: 600; }
 .mn-modal-btns { display: flex; gap: 8px; align-items: center; }
+.mn-star { display: flex; align-items: center; justify-content: center; padding: 0; line-height: 1; font-size: 17px; }
+.mn-libtop { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; }
+.mn-libtop .mn-gsearch { margin: 0 !important; flex: 1; }
+.mn-col-btn { margin-left: auto; flex: none; height: 44px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--ink, #3a2f2c); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.mn-col-btn:hover { opacity: .9; }
+@media (max-width: 640px) { .mn-libtop { flex-wrap: wrap; } .mn-col-btn { margin-left: 0; } }

@@ -439,9 +439,11 @@ export default function Manual() {
             <span className="mn-tag none">컬렉션 없음</span>
           )}
         </span>
-        <span className="mn-book-meta">
-          페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
-        </span>
+        {!lib && (
+          <span className="mn-book-meta">
+            페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
+          </span>
+        )}
       </span>
     </div>
   );
@@ -464,7 +466,14 @@ export default function Manual() {
 
       {view === 'library' && !readPage && (
         <>
-          <input className="mn-gsearch" placeholder="🔍 모든 매뉴얼에서 찾기 — 제목 · 내용" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div className="mn-libtop">
+            <input className="mn-gsearch" placeholder="🔍 모든 매뉴얼에서 찾기 — 제목 · 내용 · #컬렉션" value={q} onChange={(e) => setQ(e.target.value)} />
+            {!readOnly && (
+              <button className="mn-col-btn" onClick={() => openCol(tagFilter ?? '')}>
+                {tagFilter ? '✏️ 이 컬렉션 고치기' : '＋ 컬렉션 만들기'}
+              </button>
+            )}
+          </div>
           {results ? (
             <div className="mn-results">
               <p className="muted small">
@@ -507,11 +516,6 @@ export default function Manual() {
                     # {t} <span className="n">{n}</span>
                   </button>
                 ))}
-                {!readOnly && (
-                  <button className="mn-tag big add" onClick={() => openCol(tagFilter ?? '')}>
-                    {tagFilter ? '✏️ 이 컬렉션 고치기' : '＋ 컬렉션 만들기'}
-                  </button>
-                )}
               </div>
               <div className="mn-lib">
                 {list === null ? <p className="muted small">불러오는 중…</p> : shelf.length ? shelf.map((b) => bookCard(b, () => openRead(b.id), true)) : <p className="muted">{books.length ? '이 컬렉션에 든 책이 없어요.' : '아직 매뉴얼이 없어요. ✏️ 쓰기에서 새로 쓰거나 노션에서 가져와 주세요.'}</p>}
