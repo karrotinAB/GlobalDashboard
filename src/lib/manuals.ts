@@ -3,7 +3,7 @@
 //   사진: Storage manuals/{id}/{파일} · 로컬 모드는 이 브라우저(localStorage)에 글자로
 //   html 은 저장할 때 · 보여줄 때 둘 다 sanitizeHtml 로 걸러냄 (허락한 태그 · 속성만)
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { db, storage } from '../firebase';
 import { DATA_MODE } from '../data/store';
@@ -20,6 +20,8 @@ export interface ManualPage {
   updatedAt?: string;
   updatedBy?: string;
   updatedName?: string;
+  tags?: string[]; // 컬렉션 (책 표지에 붙는 태그)
+  starredBy?: string[]; // ★ 별표 한 사람 (이메일)
 }
 
 const LS = 'gd:manuals';
@@ -59,6 +61,13 @@ export async function saveManual(p: ManualPage) {
   if (DATA_MODE === 'local') return writeLocal([...readLocal().filter((x) => x.id !== p.id), clean]);
   const { id, ...rest } = clean;
   await setDoc(doc(db, 'manuals', id), rest);
+}
+
+/** 몇 칸만 고치기 (다른 사람이 같이 고친 칸은 그대로 둠) */
+export async function patchManual(id: string, data: Partial<Omit<ManualPage, 'id'>>) {
+  const clean = JSON.parse(JSON.stringify(data.html !== undefined ? { ...data, html: sanitizeHtml(data.html) } : data)) as Partial<ManualPage>;
+  if (DATA_MODE === 'local') return writeLocal(readLocal().map((x) => (x.id === id ? { ...x, ...clean } : x)));
+  await updateDoc(doc(db, 'manuals', id), clean);
 }
 
 export async function deleteManual(id: string) {

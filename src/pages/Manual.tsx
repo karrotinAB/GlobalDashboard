@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
-import { deleteManual, fileBlockHtml, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
+import { deleteManual, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
 
 // 아이콘 고르기: [묶음, [아이콘, 찾는 말]]
 const ICON_SETS: [string, [string, string][]][] = [
@@ -285,7 +285,7 @@ export default function Manual() {
     for (const p of ordered) {
       const text = textOf.get(p.id) ?? '';
       const low = text.toLowerCase();
-      const inTitle = (p.title || '').toLowerCase().includes(query);
+      const inTitle = (p.title || '').toLowerCase().includes(query) || (!p.parentId && (p.tags ?? []).some((t) => t.toLowerCase().includes(query.replace(/^#/, ''))));
       const snips: [string, string, string][] = [];
       let n = 0;
       for (let i = low.indexOf(query); i >= 0; i = low.indexOf(query, i + query.length)) {
@@ -365,19 +365,85 @@ export default function Manual() {
       </aside>
     ) : null;
 
-  const bookCard = (b: ManualPage, onClick: () => void) => (
-    <button key={b.id} className="mn-book" onClick={onClick} style={{ ['--bk' as string]: bookColor(b.id) }}>
+  // ★ 별표 (사람마다) · 컬렉션 태그
+  const starred = (b: ManualPage) => (b.starredBy ?? []).includes(me);
+  const toggleStar = (b: ManualPage) => void patchManual(b.id, { starredBy: starred(b) ? (b.starredBy ?? []).filter((x) => x !== me) : [...(b.starredBy ?? []), me] });
+  const allTags = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const b of kids.get('') ?? []) for (const t of b.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1);
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ko'));
+  }, [kids]);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [col, setCol] = useState<{ name: string; ids: Set<string>; orig: string } | null>(null);
+  const openCol = (name = '') => setCol({ name, orig: name, ids: new Set(books.filter((b) => name && (b.tags ?? []).includes(name)).map((b) => b.id)) });
+  const saveCol = async () => {
+    if (!col) return;
+    const name = col.name.trim().replace(/^#/, '');
+    if (!name) return window.alert('컬렉션 이름을 넣어 주세요');
+    for (const b of books) {
+      const had = (b.tags ?? []).filter((t) => t !== col.orig && t !== name);
+      const next = col.ids.has(b.id) ? [...had, name] : had;
+      const cur = b.tags ?? [];
+      if (next.length !== cur.length || next.some((t) => !cur.includes(t))) await patchManual(b.id, { tags: next });
+    }
+    setCol(null);
+    setTagFilter(name);
+  };
+  const dropCol = async () => {
+    if (!col?.orig || !window.confirm(`'${col.orig}' 컬렉션을 지울까요? (책은 그대로, 태그만 빠져요)`)) return;
+    for (const b of books) if ((b.tags ?? []).includes(col.orig)) await patchManual(b.id, { tags: (b.tags ?? []).filter((t) => t !== col.orig) });
+    setCol(null);
+    setTagFilter(null);
+  };
+  // 라이브러리 순서: ★ 별표한 것 → 최근에 추가한 것
+  const shelf = useMemo(
+    () => [...books].filter((b) => !tagFilter || (b.tags ?? []).includes(tagFilter)).sort((a, b) => Number(starred(b)) - Number(starred(a)) || (b.createdAt || '').localeCompare(a.createdAt || '')),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [books, tagFilter, me],
+  );
+
+  const bookCard = (b: ManualPage, onClick: () => void, lib = false) => (
+    <div key={b.id} role="button" tabIndex={0} className="mn-book" onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: bookColor(b.id) }}>
       <span className="mn-book-cover">
         <span className="mn-book-ic">{b.icon || '📘'}</span>
         <span className="mn-book-t">{b.title || '제목 없음'}</span>
+        {lib && !readOnly && (
+          <button
+            className={`mn-star ${starred(b) ? 'on' : ''}`}
+            title={starred(b) ? '별표 빼기' : '별표 — 라이브러리 맨 앞에'}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleStar(b);
+            }}
+          >
+            {starred(b) ? '★' : '☆'}
+          </button>
+        )}
       </span>
       <span className="mn-book-info">
-        <span className="mn-book-snip">{(textOf.get(b.id) ?? '').slice(0, 90) || '아직 내용이 없어요'}</span>
+        <span className="mn-book-tags">
+          {(b.tags ?? []).length ? (
+            (b.tags ?? []).map((t) => (
+              <button
+                key={t}
+                className={`mn-tag ${tagFilter === t ? 'on' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (lib) setTagFilter(t);
+                }}
+              >
+                # {t}
+              </button>
+            ))
+          ) : (
+            <span className="mn-tag none">컬렉션 없음</span>
+          )}
+        </span>
         <span className="mn-book-meta">
           페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
         </span>
       </span>
-    </button>
+    </div>
   );
 
   return (
@@ -431,9 +497,26 @@ export default function Manual() {
               ))}
             </div>
           ) : (
-            <div className="mn-lib">
-              {list === null ? <p className="muted small">불러오는 중…</p> : books.length ? books.map((b) => bookCard(b, () => openRead(b.id))) : <p className="muted">아직 매뉴얼이 없어요. ✏️ 쓰기에서 새로 쓰거나 노션에서 가져와 주세요.</p>}
-            </div>
+            <>
+              <div className="mn-tagbar">
+                <button className={`mn-tag big ${!tagFilter ? 'on' : ''}`} onClick={() => setTagFilter(null)}>
+                  전체 {books.length}
+                </button>
+                {allTags.map(([t, n]) => (
+                  <button key={t} className={`mn-tag big ${tagFilter === t ? 'on' : ''}`} onClick={() => setTagFilter(tagFilter === t ? null : t)}>
+                    # {t} <span className="n">{n}</span>
+                  </button>
+                ))}
+                {!readOnly && (
+                  <button className="mn-tag big add" onClick={() => openCol(tagFilter ?? '')}>
+                    {tagFilter ? '✏️ 이 컬렉션 고치기' : '＋ 컬렉션 만들기'}
+                  </button>
+                )}
+              </div>
+              <div className="mn-lib">
+                {list === null ? <p className="muted small">불러오는 중…</p> : shelf.length ? shelf.map((b) => bookCard(b, () => openRead(b.id), true)) : <p className="muted">{books.length ? '이 컬렉션에 든 책이 없어요.' : '아직 매뉴얼이 없어요. ✏️ 쓰기에서 새로 쓰거나 노션에서 가져와 주세요.'}</p>}
+              </div>
+            </>
           )}
         </>
       )}
@@ -497,6 +580,60 @@ export default function Manual() {
           <p className="muted small mn-help">
             쓸 때: 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요. 쓰는 대로 저절로 저장돼요.
           </p>
+        </div>
+      )}
+
+      {col && (
+        <div className="mn-modal-bg" onClick={() => setCol(null)}>
+          <div className="mn-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{col.orig ? `✏️ '${col.orig}' 컬렉션 고치기` : '＋ 컬렉션 만들기'}</h3>
+            <label className="mn-col-name">
+              이름 (태그)
+              <input autoFocus list="mn-tag-list" placeholder="예: 수출 · 통관 · 신입 교육" value={col.name} onChange={(e) => setCol({ ...col, name: e.target.value })} />
+              <datalist id="mn-tag-list">
+                {allTags.map(([t]) => (
+                  <option key={t} value={t} />
+                ))}
+              </datalist>
+            </label>
+            <p className="muted small">묶을 매뉴얼을 고르세요 ({col.ids.size}권)</p>
+            <div className="mn-col-list">
+              {[...books].sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ko')).map((b) => (
+                <label key={b.id} className={col.ids.has(b.id) ? 'on' : ''}>
+                  <input
+                    type="checkbox"
+                    checked={col.ids.has(b.id)}
+                    onChange={() => {
+                      const ids = new Set(col.ids);
+                      if (ids.has(b.id)) ids.delete(b.id);
+                      else ids.add(b.id);
+                      setCol({ ...col, ids });
+                    }}
+                  />
+                  <span>{b.icon || '📘'}</span> {b.title || '제목 없음'}
+                  {(b.tags ?? []).filter((t) => t !== col.orig).map((t) => (
+                    <span key={t} className="mn-tag">
+                      # {t}
+                    </span>
+                  ))}
+                </label>
+              ))}
+            </div>
+            <div className="mn-modal-btns">
+              {col.orig && (
+                <button className="mn-del-btn" onClick={() => void dropCol()}>
+                  🗑 컬렉션 지우기
+                </button>
+              )}
+              <span style={{ flex: 1 }} />
+              <button className="ghost" onClick={() => setCol(null)}>
+                닫기
+              </button>
+              <button className="primary" onClick={() => void saveCol()}>
+                저장
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -692,7 +829,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     lastHtml.current = html;
     setStatus('saving');
     try {
-      await saveManual({ ...p, title: t, icon: ic, html, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName });
+      await patchManual(p.id, { title: t, icon: ic, html, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName });
       setStatus('saved');
     } catch {
       setStatus('error');
