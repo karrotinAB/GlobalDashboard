@@ -1,33 +1,16 @@
 // 관리자: 위쪽에서 1~3조 / 팀장님·이사님 대시보드를 골라 보기
-import { useEffect, useState } from 'react';
-import { collection, onSnapshot } from 'firebase/firestore';
-import { db } from '../firebase';
-import { DATA_MODE } from '../data/store';
+import { usePeople } from './AddressBook';
 import { isPersonal, IT_SPACE, setViewTeam, teamLabel, TEAMS } from '../lib/team';
-import { ROLE_NAME, useAccess, type Role } from './AuthGate';
+import { ROLE_NAME, useAccess } from './AuthGate';
 
 export default function TeamSwitch() {
   const { role, viewTeam, auditor } = useAccess();
-  const [spaces, setSpaces] = useState<{ id: string; label: string }[]>([]);
-
-  // 팀장님·이사님 개인 대시보드 목록 (관리자만 roles 를 읽을 수 있음)
-  useEffect(() => {
-    if (DATA_MODE === 'local' || role !== 'admin') return;
-    return onSnapshot(
-      collection(db, 'roles'),
-      (snap) =>
-        setSpaces(
-          snap.docs
-            .filter((d) => (d.get('level') === 'lead' || d.get('level') === 'director') && isPersonal(d.get('space')))
-            .map((d) => {
-              const name = (d.get('name') as string | undefined) || d.id.split('@')[0];
-              return { id: d.get('space') as string, label: `${name} (${ROLE_NAME[d.get('level') as Role]})` };
-            })
-            .sort((a, b) => a.label.localeCompare(b.label)),
-        ),
-      () => setSpaces([]),
-    );
-  }, [role]);
+  // 팀장님·이사님 개인 대시보드 목록 (관리자만 roles 를 읽을 수 있음) — 앱 전체가 같이 쓰는 구독
+  const { roles } = usePeople(role === 'admin');
+  const spaces = (roles ?? [])
+    .filter((r) => (r.role === 'lead' || r.role === 'director') && isPersonal(r.space))
+    .map((r) => ({ id: r.space as string, label: `${r.name || r.email.split('@')[0]} (${ROLE_NAME[r.role]})` }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   const all = [...(auditor ? [{ id: IT_SPACE, label: 'IT팀' }] : []), ...TEAMS.map((t) => ({ id: t as string, label: teamLabel(t) })), ...spaces];
   return (

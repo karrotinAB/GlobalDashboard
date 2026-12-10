@@ -9,10 +9,11 @@ import { openWishPreview } from '../components/BirthdayWish';
 import { useFxSetting, writeFx, type FxLevel, type FxMode } from '../components/WeatherFx';
 import { BLINKS, isXmas, PALETTES, XMAS_FROM, XMAS_TO, useLightsSetting, writeLights, type LightBlink, type LightPalette, type LightsCfg } from '../components/LightsFx';
 import { saveWorkTypes, useWorkTypes } from '../lib/workTypes';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ROLE_NAME, setViewAsMember, useAccess } from '../components/AuthGate';
 import { httpsCallable } from 'firebase/functions';
-import { collection, doc, getDoc, onSnapshot, setDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { usePeople } from '../components/AddressBook';
 import { db, functions } from '../firebase';
 import { COUNTRY_NAMES } from '../lib/worldHolidays';
 import DateInput from '../components/DateInput';
@@ -411,16 +412,8 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
 
 /** 관리자가 '대시보드 사용자'에 저장해 둔 계정 (담당자 로그인 이메일 고르기용) */
 function useAccounts(enabled: boolean) {
-  const [list, setList] = useState<{ email: string; name?: string }[]>([]);
-  useEffect(() => {
-    if (!enabled || DATA_MODE === 'local') return;
-    return onSnapshot(
-      collection(db, 'roles'),
-      (snap) => setList(snap.docs.map((d) => ({ email: d.id, name: d.get('name') as string | undefined })).sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email))),
-      () => setList([]),
-    );
-  }, [enabled]);
-  return list;
+  const { roles } = usePeople(enabled); // 앱 전체가 같이 쓰는 구독
+  return useMemo(() => (roles ?? []).map((r) => ({ email: r.email, name: r.name })).sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email)), [roles]);
 }
 
 function MemberRow({ m, accounts, onSave, onDelete }: { m: Member; accounts: { email: string; name?: string }[]; onSave: (m: Member) => void; onDelete: () => void }) {
