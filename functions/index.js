@@ -324,7 +324,7 @@ export const worldHolidays = onCall({ region: REGION }, async (req) => {
 // 판매 데이터 (POS 계산 건 → 지점·일자별 합계) — 홈 맨 아래 '업체별 판매 데이터'
 // 매주 월요일 아침 7시(서울) 지난 달 + 이번 달을 다시 계산 (salesBackfill). 주소·칸 이름은 secrets/sales
 // ------------------------------------------------------------------
-import { detectFields, fetchSales, isAbbr, lastDays, monthDays, syncSalesDates, aggregate } from './sales.js';
+import { detectFields, fetchSales, isAbbr, lastDays, monthDays, syncSalesDates, aggregate, breakdown } from './sales.js';
 import { syncFx } from './fx.js';
 
 // 기본값: getExportSalesData.asp?STORE_CODE=8254&DATE_FROM=2026.10.01&DATE_TO=2026.10.10
@@ -516,9 +516,9 @@ export const inspectSalesApi = onCall({ region: REGION }, async (req) => {
     if (!res) res = { rows: [], body: null };
     const { rows, body } = res;
     const fields = detectFields(rows, cfg.fields ?? {});
-    const sums = aggregate(rows, fields, from === to ? to : undefined, first?.[1], { abbrToId, code }).sort((a, b) => b.amount - a.amount).slice(0, 15);
+    const sums = aggregate(rows, fields, from === to ? to : undefined, first?.[1], { abbrToId, code, onlyAbbr: extra[bp] }).sort((a, b) => b.amount - a.amount).slice(0, 15);
     const u = new URL(cfg.url);
-    return { api: `${u.host}${u.pathname}`, attempts, date: from === to ? to : `${from} ~ ${to}`, called: Object.entries(extra).map(([k, v]) => `${k}=${v}`).join('&'), total: rows.length, keys: Object.keys(rows[0] ?? {}), sample: rows.slice(0, 5), fields, sums, top: rows.length ? undefined : JSON.stringify(body).slice(0, 500) };
+    return { api: `${u.host}${u.pathname}`, attempts, date: from === to ? to : `${from} ~ ${to}`, called: Object.entries(extra).map(([k, v]) => `${k}=${v}`).join('&'), total: rows.length, keys: Object.keys(rows[0] ?? {}), sample: rows.slice(0, 5), fields, sums, split: breakdown(rows, fields), top: rows.length ? undefined : JSON.stringify(body).slice(0, 500) };
   } catch (e) {
     throw new HttpsError('internal', e.message);
   }

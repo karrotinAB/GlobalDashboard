@@ -71,11 +71,13 @@ export function detectFields(rows, over = {}) {
 }
 
 /** 계산 건들 → { 'STORE_ID|YYYY-MM-DD': { storeId, code, name, date, amount, count } } */
-export function aggregate(rows, f, fallbackDate, forcedStore, { abbrToId = {}, code: callCode } = {}) {
+export function aggregate(rows, f, fallbackDate, forcedStore, { abbrToId = {}, code: callCode, onlyAbbr } = {}) {
   const out = new Map();
   for (const r of rows) {
     // 지점: 응답의 지점 칸 (약자면 지점 코드로 바꿈). 지점 칸이 없으면 부른 매장코드 하나로
     const raw = String(r?.[f.store] ?? '').trim();
+    // 지점 하나를 불렀는데 다른 지점 줄이 섞여 오면 버림
+    if (onlyAbbr && raw && raw.toUpperCase() !== onlyAbbr.toUpperCase() && raw !== forcedStore) continue;
     const storeId = forcedStore || abbrToId[raw.toUpperCase()] || raw || callCode || '';
     if (!storeId) continue;
     const date = parseDate(r?.[f.date]) ?? fallbackDate;
@@ -90,6 +92,32 @@ export function aggregate(rows, f, fallbackDate, forcedStore, { abbrToId = {}, c
     out.set(k, cur);
   }
   return [...out.values()];
+}
+
+/** 확인용: 응답 줄을 지점 칸 · 날짜별로 나눠 세기 + 똑같은 줄이 몇 개인지 */
+export function breakdown(rows, f) {
+  const by = (k) => {
+    const m = new Map();
+    for (const r of rows) {
+      const v = String(r?.[k] ?? '').trim() || '(빈칸)';
+      const x = m.get(v) ?? { value: v, count: 0, amount: 0 };
+      x.count += 1;
+      x.amount += toNum(r?.[f.amount]) ?? 0;
+      m.set(v, x);
+    }
+    return [...m.values()].sort((a, b) => b.count - a.count).slice(0, 20);
+  };
+  const seen = new Set();
+  let dup = 0;
+  let dupAmt = 0;
+  for (const r of rows) {
+    const k = JSON.stringify(r);
+    if (seen.has(k)) {
+      dup++;
+      dupAmt += toNum(r?.[f.amount]) ?? 0;
+    } else seen.add(k);
+  }
+  return { byStore: f.store ? by(f.store) : [], byDate: f.date ? by(f.date) : [], dup, dupAmt };
 }
 
 /** API 한 번 부르기 → 계산 건 목록 */
@@ -228,7 +256,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
       try {
         // 한 달을 통째로 부르면 큰 매장은 응답이 잘릴 수 있어서 7일씩 나눠서
         const got = []; // 다 받은 뒤에만 넣음 (중간에 실패해서 지점별로 다시 부를 때 두 번 더해지지 않게)
-        for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, u.extra, (w) => errors.push(`${label}: ${w}`))) got.push({ ...part, code: u.code, store: u.store });
+        for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, u.extra, (w) => errors.push(`${label}: ${w}`))) got.push({ ...part, code: u.code, store: u.store, abbr: u.extra[bp] });
         groups.push(...got);
       } catch (e) {
         if (u.store) {
@@ -245,7 +273,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
         for (const [abbr, sid] of abbrs) {
           try {
             const got = [];
-            for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, { ...u.extra, [bp]: abbr }, (w) => errors.push(`${abbr}: ${w}`))) got.push({ ...part, code: u.code, store: sid });
+            for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, { ...u.extra, [bp]: abbr }, (w) => errors.push(`${abbr}: ${w}`))) got.push({ ...part, code: u.code, store: sid, abbr });
             groups.push(...got);
           } catch (e2) {
             failed.push(`${abbr}: ${e2.message}`);
@@ -274,7 +302,7 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
       errors.push(`칸 이름을 못 찾았어요 (매장: ${f.store ?? '?'}, 금액: ${f.amount ?? '?'}, 날짜: ${f.date ?? '?'}) — 설정에서 칸 이름을 넣어 주세요`);
       continue;
     }
-    for (const a of aggregate(g.rows, f, g.fallbackDate, g.store, { abbrToId, code: g.code })) {
+    for (const a of aggregate(g.rows, f, g.fallbackDate, g.store, { abbrToId, code: g.code, onlyAbbr: g.abbr })) {
       if (onlyStores && !onlyStores.has(a.storeId)) continue;
       if (codes && !codes.has(a.code)) continue;
       const month = a.date.slice(0, 7);

@@ -307,7 +307,8 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
 }
 
 type Cfg = { hasEcos?: boolean; hasUrl: boolean; masked: string; dateParam: string; endParam: string; storeParam?: string; dateFormat: string; fields: Record<string, string> };
-type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string };
+type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string; split?: { byStore: Part[]; byDate: Part[]; dup: number; dupAmt: number } };
+type Part = { value: string; count: number; amount: number };
 const FIELD_LABEL: [string, string][] = [
   ['date', '날짜'],
   ['amount', '금액'],
@@ -663,6 +664,25 @@ export function SalesApiAdmin() {
             </ul>
           )}
           {insp.keys.length > 0 && <p className="muted small">응답 칸: {insp.keys.join(', ')}</p>}
+          {insp.split && insp.total > 0 && (
+            <div className="insp-split small">
+              <p>
+                <b>받은 {insp.total.toLocaleString()}줄 나눠 보기</b>
+                {insp.split.dup > 0 ? (
+                  <span className="warn"> · 완전히 똑같은 줄 {insp.split.dup.toLocaleString()}개 (금액 {Math.round(insp.split.dupAmt).toLocaleString()})</span>
+                ) : (
+                  <span className="muted"> · 똑같은 줄 없음</span>
+                )}
+              </p>
+              {([['지점 칸', insp.split.byStore], ['날짜 칸', insp.split.byDate]] as const).map(([t, list]) =>
+                list.length ? (
+                  <p key={t}>
+                    {t}: {list.map((x) => `${x.value} ${x.count}줄 · ${Math.round(x.amount).toLocaleString()}`).join(' / ')}
+                  </p>
+                ) : null,
+              )}
+            </div>
+          )}
           {insp.sums.length > 0 && (
             <table className="mini-table">
               <thead>
