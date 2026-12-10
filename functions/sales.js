@@ -117,7 +117,21 @@ export function breakdown(rows, f) {
       dupAmt += toNum(r?.[f.amount]) ?? 0;
     } else seen.add(k);
   }
-  return { byStore: f.store ? by(f.store) : [], byDate: f.date ? by(f.date) : [], dup, dupAmt };
+  // 수량 칸이 있으면: 금액 × 수량 합계와 수량별 줄 수 (금액이 단가인지 보려고)
+  const keys = Object.keys(rows[0] ?? {});
+  const qk = keys.find((k) => /QTY|QUANTITY|수량/i.test(k));
+  let amtXqty = null;
+  const qtys = new Map();
+  if (qk) {
+    amtXqty = 0;
+    for (const r of rows) {
+      const q = toNum(r?.[qk]) ?? 0;
+      amtXqty += (toNum(r?.[f.amount]) ?? 0) * q;
+      qtys.set(q, (qtys.get(q) ?? 0) + 1);
+    }
+  }
+  const qtyCounts = [...qtys.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([q, n]) => ({ value: String(q), count: n, amount: 0 }));
+  return { byStore: f.store ? by(f.store) : [], byDate: f.date ? by(f.date) : [], dup, dupAmt, qtyKey: qk, amtXqty, qtyCounts };
 }
 
 /** API 한 번 부르기 → 계산 건 목록 */

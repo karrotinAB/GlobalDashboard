@@ -307,7 +307,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
 }
 
 type Cfg = { hasEcos?: boolean; hasUrl: boolean; masked: string; dateParam: string; endParam: string; storeParam?: string; dateFormat: string; fields: Record<string, string> };
-type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string; split?: { byStore: Part[]; byDate: Part[]; dup: number; dupAmt: number } };
+type Inspect = { api?: string; attempts?: string[]; date: string; called?: string; total: number; keys: string[]; sample: Record<string, unknown>[]; fields: Record<string, string | undefined>; sums: { storeId: string; name: string; amount: number; count: number }[]; top?: string; split?: { byStore: Part[]; byDate: Part[]; dup: number; dupAmt: number; qtyKey?: string; amtXqty?: number | null; qtyCounts?: Part[] } };
 type Part = { value: string; count: number; amount: number };
 const FIELD_LABEL: [string, string][] = [
   ['date', '날짜'],
@@ -674,6 +674,14 @@ export function SalesApiAdmin() {
                   <span className="muted"> · 똑같은 줄 없음</span>
                 )}
               </p>
+              {insp.split.qtyKey && insp.split.amtXqty != null && (
+                <p>
+                  <b>
+                    {insp.fields.amount} × {insp.split.qtyKey} 합계: {Math.round(insp.split.amtXqty).toLocaleString()}
+                  </b>
+                  {insp.split.qtyCounts?.length ? <span className="muted"> · 수량별 줄 수: {insp.split.qtyCounts.map((x) => `${x.value}개 ${x.count}줄`).join(' / ')}</span> : null}
+                </p>
+              )}
               {([['지점 칸', insp.split.byStore], ['날짜 칸', insp.split.byDate]] as const).map(([t, list]) =>
                 list.length ? (
                   <p key={t}>
