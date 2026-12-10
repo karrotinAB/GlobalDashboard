@@ -8,7 +8,7 @@ import { collection, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
 import { physName, DEFAULT_TEAM } from '../lib/team';
-import { exportCur, fmtCur, fullAmt, perUsdKey, rateOn, shortAmt, toUsd, useFxRates, useSales, useStoreBranches, type FxTable } from '../lib/sales';
+import { exportCur, fmtCur, fullAmt, perUsdKey, rateOn, royaltyMonthEnd, shortAmt, toUsd, useFxRates, useSales, useStoreBranches, type FxTable } from '../lib/sales';
 import { isOrderDone, type Company, type Order } from '../types';
 import { CoSelect, LIST, MobileCoList } from './MobilePick';
 
@@ -110,7 +110,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
     // 판매일 하루 → 달러 = 판매(현지) ÷ 그날 (현지/달러, ECOS 대미달러환율) × 5% · 원화 = 달러 × 그날 원/달러 (참고)
     //  중간에 반올림 안 함 (화면에 보일 때만)
     // 업체 설정 '월말 마지막 환율': 그 달 말일 환율 하나로 (이번 달이면 지금까지 나온 마지막 환율)
-    const monthEnd = c.royaltyFx === 'monthEnd' ? `${mo}-${String(new Date(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)), 0).getDate()).padStart(2, '0')}` : '';
+    const monthEnd = royaltyMonthEnd(c, mo) ? `${mo}-${String(new Date(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)), 0).getDate()).padStart(2, '0')}` : '';
     const conv = (day: string, amt: number) => {
       const date = monthEnd || day;
       const ur = rateOn(fx, 'USD', date);
@@ -142,6 +142,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
       .map(([date, amt]) => ({ date, amt, roy: amt * ROYALTY_RATE, ...conv(date, amt) }));
     return {
       cur,
+      monthEnd: !!monthEnd,
       days,
       branches: branches.sort((a, b) => b.total - a.total),
       total: branches.reduce((a, b) => a + b.total, 0),
@@ -565,8 +566,8 @@ function RoyaltyBox({ c, sale, live }: { c: Company; sale: Sale; live: boolean }
         <span className="dot" style={{ background: c.color }} />
         <b>{c.name}</b>
         <span className="muted small">매장코드 {(c.storeCodes ?? []).join(', ')}</span>
-        <span className={`tag small ${c.royaltyFx === 'monthEnd' ? 'roy-fx-me' : ''}`} title="설정 › 매장 설정 › 업체 ⚙ 에서 바꿔요">
-          환율: {c.royaltyFx === 'monthEnd' ? '월말 마지막 환율' : '판매일마다'}
+        <span className={`tag small ${sale.monthEnd ? 'roy-fx-me' : ''}`} title={`설정 › 매장 설정 › 업체 ⚙ 에서 바꿔요${c.royaltyFxFrom ? ` (${c.royaltyFxFrom.replace('-', '.')}부터 ${c.royaltyFx === 'monthEnd' ? '월말' : '판매일'} 환율 · 그 전은 ${c.royaltyFx === 'monthEnd' ? '판매일' : '월말'} 환율)` : ''}`}>
+          환율: {sale.monthEnd ? '월말 마지막 환율' : '판매일마다'}
         </span>
         {sale.days.length > 0 && (
           <button className={`roy-daily-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
@@ -625,7 +626,7 @@ function RoyaltyBox({ c, sale, live }: { c: Company; sale: Sale; live: boolean }
       )}
       {!cur && <div className="warn small">판매 통화를 아직 안 골랐어요 — 설정 &gt; 매장 설정에서 이 업체의 <b>판매 통화</b>를 골라 주세요. (그 전까지 원화·달러 환산은 0)</div>}
       {cur && sale.missing > 0 && <div className="warn small">환율이 없는 날 {sale.missing}일은 원화·달러에서 빠졌어요 (ECOS 인증키·환율 가져오기 확인)</div>}
-      {live && <div className="muted small">이번 달은 어제까지 판매 기준 — 월말에 확정 · 원화·달러는 {c.royaltyFx === 'monthEnd' ? '월말 환율 (월말 전까지는 지금까지 나온 마지막 환율)' : '판매일마다 그날 환율'}</div>}
+      {live && <div className="muted small">이번 달은 어제까지 판매 기준 — 월말에 확정 · 원화·달러는 {sale.monthEnd ? '월말 환율 (월말 전까지는 지금까지 나온 마지막 환율)' : '판매일마다 그날 환율'}</div>}
       {open && sale.days.length > 0 && (
           <div className="sales-table-wrap">
             <table className="mini-table">

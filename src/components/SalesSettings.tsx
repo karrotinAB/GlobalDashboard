@@ -220,7 +220,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
         <span className="muted small area-codes">
           매장코드 {c.storeCodes!.join(', ')}
           {c.royalty && c.royaltyFrom && ` · 로열티 ${c.royaltyFrom.replace('-', '.')}부터`}
-          {c.royalty && c.royaltyFx === 'monthEnd' && ' · 로열티 월말 환율'}
+          {c.royalty && (c.royaltyFx === 'monthEnd' || c.royaltyFxFrom) && ` · 로열티 ${c.royaltyFx === 'monthEnd' ? '월말' : '판매일'} 환율${c.royaltyFxFrom ? ` (${c.royaltyFxFrom.replace('-', '.')}부터)` : ''}`}
           {DATA_MODE !== 'local' && (
             <span title="ERP 거래처 정보 OUT_RATE_POLICY — '프랜차이즈 출고율' 이면 로열티 매장으로 켜요">
               {' · 출고율 정책: '}
@@ -729,6 +729,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
   const [royalty, setRoyalty] = useState(!!c.royalty);
   const [from, setFrom] = useState(c.royaltyFrom ?? '');
   const [rfx, setRfx] = useState<'' | 'monthEnd'>(c.royaltyFx ?? '');
+  const [rfxFrom, setRfxFrom] = useState(c.royaltyFxFrom ?? '');
   const [cur, setCur] = useState(c.salesCurrency ?? '');
   const [co, setCo] = useState(!!c.coRequired);
   const [coType, setCoType] = useState<'' | '특혜' | '비특혜'>(c.coType ?? '');
@@ -777,6 +778,13 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
               <option value="monthEnd">월말 마지막 환율 하나로</option>
             </select>
             <span className="muted small">{rfx === 'monthEnd' ? '그 달 말일 환율 (주말·공휴일이면 그 전 영업일)로 한 달 치를 한 번에' : '하루하루 판매일 환율로 바꿔서 더함'}</span>
+          </label>
+        )}
+        {royalty && (
+          <label className="co-set-row sub">
+            <span>이 환율 시작한 달</span>
+            <input type="month" value={rfxFrom} onChange={(e) => setRfxFrom(e.target.value)} />
+            <span className="muted small">{rfxFrom ? `${rfxFrom.replace('-', '.')}부터 ${rfx === 'monthEnd' ? '월말' : '판매일'} 환율 · 그 전 달은 ${rfx === 'monthEnd' ? '판매일마다 그날' : '월말 마지막'} 환율` : '비우면 처음부터 위 방식'}</span>
           </label>
         )}
         {(salesOn || royalty) && (
@@ -839,7 +847,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
         <button
           className="primary"
           onClick={() => {
-            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, royaltyFx: royalty && rfx ? rfx : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined, exportCurrencyPrev: curChanged && prevCur && prevUntil ? [{ cur: prevCur, until: prevUntil }] : undefined });
+            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, royaltyFx: royalty && rfx ? rfx : undefined, royaltyFxFrom: royalty && rfxFrom ? rfxFrom : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined, exportCurrencyPrev: curChanged && prevCur && prevUntil ? [{ cur: prevCur, until: prevUntil }] : undefined });
             onClose();
           }}
         >

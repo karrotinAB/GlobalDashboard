@@ -267,6 +267,12 @@ export function useFxRates(curs: string[], months: string[]) {
 }
 
 /** 그날 환율 (주말·공휴일이면 그 전 영업일). KRW 는 1 */
+/** 이 달 로열티를 월말 환율로 계산하는지 (시작 달 전은 반대 방식) */
+export function royaltyMonthEnd(c: { royaltyFx?: 'monthEnd'; royaltyFxFrom?: string }, month: string): boolean {
+  const me = c.royaltyFx === 'monthEnd';
+  return !c.royaltyFxFrom || month >= c.royaltyFxFrom ? me : !me;
+}
+
 export function rateOn(table: FxTable, cur: string, iso: string): { rate: number; date: string } | null {
   if (cur === 'KRW') return { rate: 1, date: iso };
   const d = new Date(`${iso}T00:00:00`);
