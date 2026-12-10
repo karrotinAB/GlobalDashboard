@@ -18,7 +18,7 @@ const COLORS: { name: string; fg: string; bg: string }[] = [
   { name: '파랑', fg: '#2f5f9e', bg: '#e3edfa' },
   { name: '보라', fg: '#7b4aa8', bg: '#efe6f8' },
 ];
-type BlockKey = 'p' | 'h1' | 'h2' | 'h3' | 'ul' | 'ol' | 'todo' | 'quote' | 'callout' | 'code' | 'hr' | 'image';
+type BlockKey = 'p' | 'h1' | 'h2' | 'h3' | 'ul' | 'ol' | 'todo' | 'quote' | 'callout' | 'toggle' | 'code' | 'hr' | 'image';
 const BLOCKS: { key: BlockKey; label: string; icon: string; hint: string; words: string }[] = [
   { key: 'p', label: '본문', icon: '¶', hint: '보통 글', words: 'text p 본문 글' },
   { key: 'h1', label: '제목 1', icon: 'H1', hint: '큰 제목', words: 'h1 heading 제목 큰' },
@@ -29,6 +29,7 @@ const BLOCKS: { key: BlockKey; label: string; icon: string; hint: string; words:
   { key: 'todo', label: '체크리스트', icon: '☑', hint: '[] 띄어쓰기', words: 'todo check 체크 할일' },
   { key: 'quote', label: '인용', icon: '❝', hint: '> 띄어쓰기', words: 'quote 인용' },
   { key: 'callout', label: '콜아웃', icon: '💡', hint: '눈에 띄는 상자', words: 'callout 콜아웃 강조 상자 박스' },
+  { key: 'toggle', label: '토글', icon: '▸', hint: '접고 펴는 목록', words: 'toggle 토글 접기 펼치기' },
   { key: 'code', label: '코드', icon: '</>', hint: '고정폭 글자', words: 'code 코드' },
   { key: 'hr', label: '구분선', icon: '—', hint: '가로 줄', words: 'hr divider 구분선 줄' },
   { key: 'image', label: '사진', icon: '🖼', hint: '사진 올리기', words: 'image img 사진 이미지 그림' },
@@ -84,7 +85,10 @@ export default function Manual() {
       const r = await importNotion(files, { me, myName, parentId: null, startOrder: kids.get('')?.at(-1)?.order ?? 0, onProgress: setImporting });
       if (r.rootIds[0]) setSel(r.rootIds[0]);
       setNavOpen(false);
-      window.alert(`노션에서 페이지 ${r.pages}개${r.images ? ` · 사진 ${r.images}장` : ''}을 가져왔어요.`);
+      const lines = [`노션에서 페이지 ${r.pages}개${r.images ? ` · 사진 ${r.images}장` : ''}을 가져왔어요.`];
+      if (r.missing.length) lines.push(`zip 안에서 못 찾은 사진 ${r.missing.length}장: ${r.missing.slice(0, 5).join(', ')}${r.missing.length > 5 ? ' …' : ''}`);
+      if (r.failed) lines.push(`사진 올리기 실패: ${r.failed}${/permission|unauthorized/i.test(r.failed) ? ' — deploy.bat 를 돌려야 사진을 올릴 수 있어요' : ''}`);
+      window.alert(lines.join('\n'));
     } catch (e) {
       window.alert(`가져오지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -342,7 +346,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     const s = window.getSelection();
     if (!el || !s || !s.rangeCount) return null;
     let n: Node | null = s.anchorNode;
-    while (n && n.parentNode !== el) n = n.parentNode;
+    while (n && n.parentNode !== el && !(n.parentNode as HTMLElement | null)?.classList?.contains('mn-toggle-b') && !(n as HTMLElement).classList?.contains('mn-toggle-h')) n = n.parentNode;
     if (n && n.nodeType === Node.TEXT_NODE) {
       // 본문에 글자가 블록 없이 바로 있으면 <p> 로 감쌈
       const p = document.createElement('p');
@@ -376,6 +380,24 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
       return later();
     }
     let b = curBlock();
+    if (k === 'toggle') {
+      const t = document.createElement('div');
+      t.className = 'mn-toggle';
+      t.setAttribute('data-open', 'true');
+      const h = document.createElement('p');
+      h.className = 'mn-toggle-h';
+      const plain = b && !b.classList.contains('mn-toggle-h') && ['P', 'H1', 'H2', 'H3'].includes(b.tagName);
+      h.innerHTML = plain ? b!.innerHTML || '<br>' : '<br>';
+      const body = document.createElement('div');
+      body.className = 'mn-toggle-b';
+      body.innerHTML = '<p><br></p>';
+      t.append(h, body);
+      if (plain) b!.replaceWith(t);
+      else if (b && b.parentNode) b.after(t);
+      else el.appendChild(t);
+      caretTo(h, true);
+      return later();
+    }
     // 콜아웃 안이면 먼저 풀기
     if (b?.classList.contains('mn-callout') && k !== 'callout') {
       const p = document.createElement('p');
@@ -524,6 +546,27 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         block(map[t]);
       }
     }
+    // 토글 제목에서 Enter → 펼쳐서 안쪽 첫 줄로
+    if (e.key === 'Enter' && !e.shiftKey && !slash) {
+      const b = curBlock();
+      if (b?.classList.contains('mn-toggle-h')) {
+        e.preventDefault();
+        const t = b.parentElement!;
+        t.setAttribute('data-open', 'true');
+        let body = t.querySelector(':scope > .mn-toggle-b');
+        if (!body) {
+          body = document.createElement('div');
+          body.className = 'mn-toggle-b';
+          t.appendChild(body);
+        }
+        const p = document.createElement('p');
+        p.innerHTML = '<br>';
+        body.prepend(p);
+        caretTo(p);
+        later();
+        return;
+      }
+    }
     // 콜아웃 · 인용에서 Enter → 다음 줄은 보통 글 (상자 안에서 줄 바꿈은 Shift+Enter)
     if (e.key === 'Enter' && !e.shiftKey && !slash) {
       const b = curBlock();
@@ -559,6 +602,14 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         later();
         return;
       }
+    }
+    // 토글: 제목 왼쪽 ▸ 를 누르면 접고 펴기
+    const th = t.closest('.mn-toggle-h') as HTMLElement | null;
+    if (th && th.parentElement?.classList.contains('mn-toggle') && e.clientX - th.getBoundingClientRect().left < 24) {
+      const tg = th.parentElement;
+      tg.setAttribute('data-open', tg.getAttribute('data-open') === 'true' ? 'false' : 'true');
+      if (!readOnly) later();
+      return;
     }
     if (t.tagName === 'IMG' && !readOnly) {
       const r = t.getBoundingClientRect();
@@ -728,6 +779,9 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           </Btn>
           <Btn on={() => block('callout')} title="💡 콜아웃 (! 띄어쓰기)">
             💡
+          </Btn>
+          <Btn on={() => block('toggle')} title="▸ 토글 (접고 펴는 목록)">
+            ▸
           </Btn>
           <Btn on={() => block('code')} title="코드">
             {'</>'}

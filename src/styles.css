@@ -10681,3 +10681,10 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-import { display: block; text-align: center; margin-top: 6px; border: 1px dashed var(--line); border-radius: 8px; padding: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .mn-import:hover { color: var(--ink); background: #fbf6f4; }
 .mn-import.busy { cursor: wait; color: var(--ink); background: #fff8e6; }
+/* 매뉴얼 토글 */
+.mn-body .mn-toggle { margin: 4px 0; }
+.mn-body .mn-toggle-h { position: relative; padding-left: 24px; margin: 4px 0; }
+.mn-body .mn-toggle-h::before { content: '▸'; position: absolute; left: 4px; top: 0; width: 18px; color: var(--muted); cursor: pointer; transition: transform .15s; display: inline-block; text-align: center; }
+.mn-body .mn-toggle[data-open="true"] > .mn-toggle-h::before { transform: rotate(90deg); }
+.mn-body .mn-toggle-b { padding-left: 24px; }
+.mn-body .mn-toggle[data-open="false"] > .mn-toggle-b { display: none; }

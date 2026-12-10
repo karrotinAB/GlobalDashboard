@@ -21,7 +21,20 @@ const NOTION: Record<string, { fg: string; bg: string }> = {
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 type Entries = Map<string, Uint8Array>;
-const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '');
+const norm = (p: string) => fixName(p).replace(/\\/g, '/').replace(/^\.\//, '').normalize('NFC');
+/** zip 안 한글 파일 이름 살리기: 'UTF-8 표시' 가 없는 zip 은 이름이 깨져서 읽힘 (노션 · 윈도우 압축) → UTF-8 / EUC-KR 로 다시 읽기 */
+function fixName(name: string) {
+  if (![...name].some((c) => c.charCodeAt(0) > 127) || [...name].some((c) => c.charCodeAt(0) > 255)) return name;
+  const bytes = Uint8Array.from([...name].map((c) => c.charCodeAt(0)));
+  for (const enc of ['utf-8', 'euc-kr']) {
+    try {
+      return new TextDecoder(enc, { fatal: true }).decode(bytes);
+    } catch {
+      /* 다음 */
+    }
+  }
+  return name;
+}
 const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 const extOf = (p: string) => p.slice(p.lastIndexOf('.') + 1).toLowerCase();
 /** 'a/b/../c.png' 같은 것 풀기 */
@@ -114,7 +127,9 @@ function fromNotionHtml(text: string) {
     const box = doc.createElement('div');
     const im = doc.createElement('img');
     im.setAttribute('src', img.getAttribute('src') ?? f.querySelector('a')?.getAttribute('href') ?? '');
-    im.className = 'mn-img-l';
+    // 노션에서 줄여 둔 크기 → 작게 · 중간 · 크게
+    const w = Number((img.getAttribute('style') ?? '').match(/width:\s*(\d+)/)?.[1] ?? 0);
+    im.className = w && w <= 320 ? 'mn-img-s' : w && w <= 560 ? 'mn-img-m' : 'mn-img-l';
     box.appendChild(im);
     const cap = f.querySelector('figcaption')?.textContent?.trim();
     if (cap) {
@@ -131,20 +146,31 @@ function fromNotionHtml(text: string) {
     p.textContent = `📄 ${f.textContent?.trim() ?? ''}`;
     f.replaceWith(p);
   });
-  // 토글: 제목은 굵게 · 안 내용은 그대로 펼쳐서
-  body.querySelectorAll('details').forEach((d) => {
-    const s = d.querySelector('summary');
+  // 토글 → 매뉴얼 토글 (▸ 누르면 접고 펴기) · 안쪽 토글부터
+  [...body.querySelectorAll('details')].reverse().forEach((d) => {
+    const s = d.querySelector(':scope > summary');
     const box = doc.createElement('div');
-    if (s) {
-      const p = doc.createElement('p');
-      const b = doc.createElement('b');
-      b.textContent = `▸ ${s.textContent?.trim() ?? ''}`;
-      p.appendChild(b);
-      box.appendChild(p);
-      s.remove();
-    }
-    [...d.childNodes].forEach((c) => box.appendChild(c));
-    d.replaceWith(box);
+    box.className = 'mn-toggle';
+    box.setAttribute('data-open', 'false');
+    const hTag = s?.querySelector('h1,h2,h3')?.tagName.toLowerCase() ?? (s?.closest('h1,h2,h3')?.tagName.toLowerCase());
+    const h = doc.createElement(hTag ?? 'p');
+    h.className = 'mn-toggle-h';
+    h.innerHTML = (s?.querySelector('h1,h2,h3') ?? s)?.innerHTML ?? '';
+    if (!h.innerHTML.trim()) h.innerHTML = '<br>';
+    s?.remove();
+    const b = doc.createElement('div');
+    b.className = 'mn-toggle-b';
+    [...d.childNodes].forEach((c) => b.appendChild(c));
+    if (!b.childNodes.length || !b.textContent?.trim() && !b.querySelector('img')) b.innerHTML = '<p><br></p>';
+    box.append(h, b);
+    // 노션은 토글을 <ul class="toggle"><li> 로 감쌈 → 벗기기
+    const li = d.parentElement?.tagName === 'LI' ? d.parentElement : null;
+    const ul = li?.parentElement;
+    if (li && ul && ul.classList.contains('toggle') && ul.children.length === 1) ul.replaceWith(box);
+    else if (li && ul && ul.classList.contains('toggle')) {
+      li.remove();
+      ul.before(box);
+    } else d.replaceWith(box);
   });
   // 노션 목록은 줄마다 <ul> 하나씩 → 이어진 것끼리 합치기
   body.querySelectorAll('ul + ul, ol + ol').forEach((l) => {
@@ -188,27 +214,38 @@ async function fromNotionMd(text: string) {
 }
 
 /** 본문 안 사진: zip 안 경로면 올리고 주소 바꿈 · 인터넷 주소면 그대로 · 못 찾으면 뺌 */
-async function fixImages(html: string, pageId: string, pagePath: string, entries: Entries, onImg: () => void) {
+type Stat = { images: number; missing: string[]; failed: string };
+async function fixImages(html: string, pageId: string, pagePath: string, entries: Entries, st: Stat) {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const dir = dirOf(pagePath);
   for (const img of [...doc.querySelectorAll('img')]) {
     const src = img.getAttribute('src') ?? '';
     if (/^https:\/\//i.test(src)) continue;
-    const path = join(dir, safeDecode(src.split('#')[0].split('?')[0]));
-    const bytes = entries.get(path) ?? [...entries.entries()].find(([k]) => k.endsWith(`/${path.split('/').pop()}`))?.[1];
-    const mime = MIME[extOf(path)];
-    if (!bytes || !mime) {
+    const href = img.closest('a')?.getAttribute('href') ?? '';
+    const cands = [src, href].filter((x) => x && !/^https?:/i.test(x)).map((x) => join(dir, safeDecode(x.split('#')[0].split('?')[0]).normalize('NFC')));
+    const base = (x: string) => x.split('/').pop()!.toLowerCase();
+    let path = cands.find((c) => entries.has(c));
+    if (!path) path = [...entries.keys()].find((k) => cands.some((c) => base(k) === base(c)) && MIME[extOf(k)]);
+    const bytes = path ? entries.get(path) : undefined;
+    const mime = path ? MIME[extOf(path)] : undefined;
+    if (!path || !bytes || !mime) {
+      st.missing.push(safeDecode(src).split('/').pop() || src);
       img.remove();
       continue;
     }
     const file = new File([new Uint8Array(bytes)], path.split('/').pop() || 'image', { type: mime });
-    img.setAttribute('src', await uploadManualImage(pageId, file));
-    onImg();
+    try {
+      img.setAttribute('src', await uploadManualImage(pageId, file));
+      st.images++;
+    } catch (e) {
+      st.failed = e instanceof Error ? e.message : String(e);
+      img.remove();
+    }
   }
   return doc.body.innerHTML;
 }
 
-export type ImportResult = { pages: number; images: number; rootIds: string[] };
+export type ImportResult = { pages: number; images: number; missing: string[]; failed: string; rootIds: string[] };
 
 /** 노션 내보내기 파일들 → 매뉴얼 페이지 (parentId 아래로) */
 export async function importNotion(files: File[], o: { me: string; myName: string; parentId: string | null; startOrder: number; onProgress?: (msg: string) => void }): Promise<ImportResult> {
@@ -220,7 +257,7 @@ export async function importNotion(files: File[], o: { me: string; myName: strin
   // 페이지 id 먼저 (하위 페이지 = '부모 페이지 이름' 폴더 안)
   const idOf = new Map(pagePaths.map((p) => [p.replace(/\.(html?|md)$/i, ''), uid()]));
   const roots: string[] = [];
-  let images = 0;
+  const st: Stat = { images: 0, missing: [], failed: '' };
   let order = o.startOrder;
   const childOrder = new Map<string, number>();
   for (const [i, path] of pagePaths.entries()) {
@@ -228,10 +265,10 @@ export async function importNotion(files: File[], o: { me: string; myName: strin
     const key = path.replace(/\.(html?|md)$/i, '');
     const id = idOf.get(key)!;
     const parentKey = dirOf(path);
-    const parentId = idOf.get(parentKey) ?? null;
+    const parentId = idOf.get(parentKey) ?? (parentKey ? [...idOf.entries()].find(([k]) => dirOf(k) === dirOf(parentKey) && cleanName(k.split('/').pop()!) === cleanName(parentKey.split('/').pop()!))?.[1] : undefined) ?? null;
     const text = dec.decode(entries.get(path)!);
     const conv = /\.md$/i.test(path) ? await fromNotionMd(text) : fromNotionHtml(text);
-    const html = sanitizeHtml(await fixImages(conv.html, id, path, entries, () => images++));
+    const html = sanitizeHtml(await fixImages(conv.html, id, path, entries, st));
     const fileTitle = cleanName(safeDecode(key.split('/').pop() ?? ''));
     const now = new Date().toISOString();
     const n = parentId ? (childOrder.get(parentId) ?? 0) + 1 : ++order;
@@ -240,5 +277,5 @@ export async function importNotion(files: File[], o: { me: string; myName: strin
     await saveManual(page);
     if (!parentId) roots.push(id);
   }
-  return { pages: pagePaths.length, images, rootIds: roots };
+  return { pages: pagePaths.length, ...st, rootIds: roots };
 }

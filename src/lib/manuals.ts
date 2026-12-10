@@ -85,7 +85,7 @@ export async function uploadManualImage(pageId: string, file: File): Promise<str
 // ---------- HTML 거르기 (허락한 것만 남김) ----------
 const TAGS = new Set(['P', 'DIV', 'BR', 'H1', 'H2', 'H3', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'DEL', 'SPAN', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'HR', 'IMG', 'MARK', 'FIGURE', 'FIGCAPTION', 'SUB', 'SUP', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
 const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'TITLE', 'HEAD', 'SVG', 'MATH', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'TEMPLATE', 'NOSCRIPT']);
-const CLASSES = new Set(['mn-callout', 'mn-todo', 'mn-done', 'mn-img-s', 'mn-img-m', 'mn-img-l', 'mn-c-gray', 'mn-c-blue', 'mn-c-green', 'mn-c-yellow', 'mn-c-red', 'mn-c-purple']);
+const CLASSES = new Set(['mn-callout', 'mn-todo', 'mn-done', 'mn-img-s', 'mn-img-m', 'mn-img-l', 'mn-c-gray', 'mn-c-blue', 'mn-c-green', 'mn-c-yellow', 'mn-c-red', 'mn-c-purple', 'mn-toggle', 'mn-toggle-h', 'mn-toggle-b']);
 const okColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(v.trim());
 const okUrl = (v: string) => /^(https?:|mailto:|#)/i.test(v.trim());
 const okImg = (v: string) => /^https:\/\//i.test(v.trim()) || /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(v.trim());
@@ -133,6 +133,7 @@ function cleanNode(n: Node, out: Document): Node | null {
     if (alt) e.setAttribute('alt', alt.slice(0, 200));
     return e;
   }
+  if (tag === 'DIV' && el.hasAttribute('data-open')) e.setAttribute('data-open', el.getAttribute('data-open') === 'true' ? 'true' : 'false');
   if (tag === 'LI' && el.hasAttribute('data-checked')) e.setAttribute('data-checked', el.getAttribute('data-checked') === 'true' ? 'true' : 'false');
   if ((tag === 'TD' || tag === 'TH') && el.getAttribute('colspan')) e.setAttribute('colspan', String(Math.min(20, Number(el.getAttribute('colspan')) || 1)));
   kids().forEach((k) => e.appendChild(k));
