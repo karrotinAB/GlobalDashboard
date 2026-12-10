@@ -66,6 +66,14 @@ export async function deleteManual(id: string) {
   await deleteDoc(doc(db, 'manuals', id));
 }
 
+/** 너무 오래 걸리면 멈추지 말고 오류로 */
+function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  return new Promise((res, rej) => {
+    const t = window.setTimeout(() => rej(new Error(msg)), ms);
+    p.then((v) => (window.clearTimeout(t), res(v)), (e) => (window.clearTimeout(t), rej(e)));
+  });
+}
+
 /** 사진 올리기 → 주소 (로컬 모드는 data: 주소) */
 export async function uploadManualImage(pageId: string, file: File): Promise<string> {
   if (DATA_MODE === 'local') {
@@ -78,14 +86,14 @@ export async function uploadManualImage(pageId: string, file: File): Promise<str
   }
   const name = (file.name || 'image.png').replace(/[^\w.\-가-힣]/g, '_');
   const r = storageRef(storage, `manuals/${pageId}/${Date.now()}-${name}`);
-  await uploadBytes(r, file, { contentType: file.type || 'image/png' });
+  await withTimeout(uploadBytes(r, file, { contentType: file.type || 'image/png' }), 60000, '사진 올리기가 1분 넘게 안 끝나요 (deploy.bat 로 사진 저장 규칙이 올라갔는지 · 인터넷 확인)');
   return getDownloadURL(r);
 }
 
 // ---------- HTML 거르기 (허락한 것만 남김) ----------
 const TAGS = new Set(['P', 'DIV', 'BR', 'H1', 'H2', 'H3', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE', 'DEL', 'SPAN', 'A', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'CODE', 'HR', 'IMG', 'MARK', 'FIGURE', 'FIGCAPTION', 'SUB', 'SUP', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH']);
 const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'LINK', 'META', 'TITLE', 'HEAD', 'SVG', 'MATH', 'FORM', 'INPUT', 'BUTTON', 'SELECT', 'TEXTAREA', 'TEMPLATE', 'NOSCRIPT']);
-const CLASSES = new Set(['mn-callout', 'mn-todo', 'mn-done', 'mn-img-s', 'mn-img-m', 'mn-img-l', 'mn-c-gray', 'mn-c-blue', 'mn-c-green', 'mn-c-yellow', 'mn-c-red', 'mn-c-purple', 'mn-toggle', 'mn-toggle-h', 'mn-toggle-b']);
+const CLASSES = new Set(['mn-callout', 'mn-todo', 'mn-done', 'mn-img-s', 'mn-img-m', 'mn-img-l', 'mn-c-gray', 'mn-c-blue', 'mn-c-green', 'mn-c-yellow', 'mn-c-red', 'mn-c-purple', 'mn-toggle', 'mn-toggle-h', 'mn-toggle-b', 'mn-indent']);
 const okColor = (v: string) => /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(v.trim());
 const okUrl = (v: string) => /^(https?:|mailto:|#)/i.test(v.trim());
 const okImg = (v: string) => /^https:\/\//i.test(v.trim()) || /^data:image\/(png|jpe?g|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(v.trim());

@@ -102,6 +102,8 @@ function fromNotionHtml(text: string) {
     [...m.childNodes].forEach((c) => sp.appendChild(c));
     m.replaceWith(sp);
   });
+  // 노션 들여쓴 하위 블록
+  body.querySelectorAll('div.indented').forEach((d) => (d.className = 'mn-indent'));
   // 체크리스트
   body.querySelectorAll('ul.to-do-list').forEach((ul) => {
     ul.className = 'mn-todo';
