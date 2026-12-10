@@ -527,11 +527,57 @@ export default function Manual() {
   );
 }
 
+/** 📎 파일 미리보기: 누르면 아래에 펼쳐지고 다시 누르면 접힘 (PDF · 사진 · 동영상 · 소리 · 글자 파일) */
+function fileName(a: HTMLAnchorElement) {
+  const t = (a.textContent ?? '').replace(/^📎\s*/, '').replace(/\s*·\s*[\d.]+\s*(KB|MB)\s*$/, '').trim();
+  if (t) return t;
+  try {
+    return decodeURIComponent(new URL(a.href).pathname.split('/').pop() ?? '').split('/').pop() ?? '';
+  } catch {
+    return '';
+  }
+}
+function toggleFilePreview(a: HTMLAnchorElement) {
+  const host = (a.closest('p, li, div.mn-callout') as HTMLElement | null) ?? a;
+  const next = host.nextElementSibling;
+  if (next?.classList.contains('mn-file-prev')) {
+    next.remove();
+    a.classList.remove('open');
+    return;
+  }
+  const name = fileName(a);
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  const url = a.href;
+  const box = document.createElement('div');
+  box.className = 'mn-file-prev';
+  const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const u = esc(url);
+  let view = '';
+  if (ext === 'pdf') view = `<iframe src="${u}#view=FitH" title="${esc(name)}"></iframe>`;
+  else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) view = `<img src="${u}" alt="${esc(name)}">`;
+  else if (['mp4', 'webm', 'mov'].includes(ext)) view = `<video src="${u}" controls></video>`;
+  else if (['mp3', 'wav', 'm4a'].includes(ext)) view = `<audio src="${u}" controls></audio>`;
+  else if (['txt', 'csv', 'md', 'json', 'log'].includes(ext)) view = `<iframe class="text" src="${u}" title="${esc(name)}"></iframe>`;
+  else view = `<div class="mn-file-none">이 파일(${esc(ext.toUpperCase() || '?')})은 브라우저에서 미리보기가 안 돼요 — ⬇ 받아서 열어 주세요</div>`;
+  box.innerHTML = `${view}<div class="mn-file-bar"><span>📎 ${esc(name)}</span><a href="${u}" target="_blank" rel="noreferrer noopener" download="${esc(name)}">⬇ 받기</a><a href="${u}" target="_blank" rel="noreferrer noopener">↗ 새 창</a></div>`;
+  host.after(box);
+  a.classList.add('open');
+}
+
 /** 완성된 페이지 보기 (라이브러리) — 고치려면 ✏️ 수정 */
 function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { page: ManualPage; trail: ManualPage[]; subPages: ManualPage[]; find?: string; onOpen: (id: string) => void; onBack: () => void; onEdit?: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const html = useMemo(() => sanitizeHtml(page.html), [page.html]);
   useFindHighlight(box, find, page.id + html.length);
+  // 파일만 있는 페이지는 미리보기를 바로 펼쳐 둠
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const files = [...el.querySelectorAll<HTMLAnchorElement>('a.mn-file')];
+    if (!files.length) return;
+    const rest = (el.textContent ?? '').replace(/\s/g, '').length - files.reduce((n, a) => n + (a.textContent ?? '').replace(/\s/g, '').length, 0);
+    if (rest <= 0) files.forEach((a) => !a.classList.contains('open') && toggleFilePreview(a));
+  }, [html]);
   return (
     <article className="mn-doc mn-reading">
       <div className="mn-crumbs">
@@ -564,6 +610,13 @@ function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { p
         ref={box}
         className="mn-body"
         onClick={(e) => {
+          const fa = (e.target as HTMLElement).closest('a.mn-file') as HTMLAnchorElement | null;
+          if (fa) {
+            e.preventDefault();
+            toggleFilePreview(fa);
+            return;
+          }
+          if ((e.target as HTMLElement).closest('.mn-file-prev')) return;
           const th = (e.target as HTMLElement).closest('.mn-toggle-h') as HTMLElement | null;
           if (th?.parentElement?.classList.contains('mn-toggle')) {
             const t = th.parentElement;
@@ -651,13 +704,31 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     timer.current = window.setTimeout(() => void doSave(), 2500); // 손을 2.5초 멈추면 저장 (쓰는 동안 계속 저장하지 않게) · 다른 곳을 누르거나 나갈 때도 저장
   }, [doSave]);
   // 다른 페이지로 갈 때 · 화면을 닫을 때 남은 것 저장
+  // 제목도 내용도 없이 나가면 (하위 페이지도 없으면) 저장하지 않고 지움
+  const subsRef = useRef(subPages.length);
+  subsRef.current = subPages.length;
+  const isBlank = (el: HTMLDivElement | null) => {
+    if (!el || readOnly) return false;
+    const empty = !(el.textContent ?? '').replace(/[\s\u200B]/g, '') && !el.querySelector('img,a,hr,table,li');
+    return empty && !latest.current.title.trim() && subsRef.current === 0 && (!latest.current.page.createdBy || latest.current.page.createdBy === me);
+  };
   useEffect(() => {
-    const flush = () => timer.current && void doSave();
+    const el = ed.current; // 화면을 떠날 때는 ed.current 가 이미 비어 있어서 미리 잡아 둠
+    const flush = () => {
+      if (isBlank(el)) {
+        window.clearTimeout(timer.current);
+        timer.current = 0;
+        void deleteManual(latest.current.page.id);
+        return;
+      }
+      if (timer.current) void doSave();
+    };
     window.addEventListener('beforeunload', flush);
     return () => {
       window.removeEventListener('beforeunload', flush);
       flush();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doSave]);
   useEffect(() => {
     if (icon !== (page.icon || '📄')) later();

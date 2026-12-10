@@ -74,6 +74,13 @@ function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   });
 }
 
+const MIMES: Record<string, string> = { pdf: 'application/pdf', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', txt: 'text/plain; charset=utf-8', csv: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', json: 'text/plain; charset=utf-8', log: 'text/plain; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', xls: 'application/vnd.ms-excel', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', hwp: 'application/x-hwp', zip: 'application/zip' };
+/** 파일 이름 → 종류 (미리보기가 브라우저에서 바로 열리게: PDF · 글자 파일은 inline 으로) */
+export const mimeOf = (name: string, given?: string) => {
+  const ext = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  return MIMES[ext] ?? (given || 'application/octet-stream');
+};
+
 /** 첨부 파일 한 칸 (📎 이름 · 크기 → 누르면 받기) */
 export function fileBlockHtml(url: string, name: string, size: number) {
   const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -93,7 +100,7 @@ export async function uploadManualImage(pageId: string, file: File): Promise<str
   }
   const name = (file.name || 'image.png').replace(/[^\w.\-가-힣]/g, '_');
   const r = storageRef(storage, `manuals/${pageId}/${Date.now()}-${name}`);
-  await withTimeout(uploadBytes(r, file, { contentType: file.type || 'image/png' }), 60000, '사진 올리기가 1분 넘게 안 끝나요 (deploy.bat 로 사진 저장 규칙이 올라갔는지 · 인터넷 확인)');
+  await withTimeout(uploadBytes(r, file, { contentType: mimeOf(file.name, file.type) }), 60000, '사진 올리기가 1분 넘게 안 끝나요 (deploy.bat 로 사진 저장 규칙이 올라갔는지 · 인터넷 확인)');
   return getDownloadURL(r);
 }
 

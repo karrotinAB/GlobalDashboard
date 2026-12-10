@@ -10822,3 +10822,17 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-body h3 { font-size: 18px; }
 .mn-body > .mn-toggle:first-child > .mn-toggle-h, .mn-body > :first-child { margin-top: 0; }
 @media (max-width: 640px) { .mn-head .mn-title, .mn-head .mn-title-read { font-size: 28px; } .mn-head .mn-icon { font-size: 38px; } }
+/* 📎 파일 미리보기 */
+.mn-body a.mn-file { cursor: pointer; }
+.mn-body a.mn-file::after { content: '▾ 미리보기'; margin-left: 8px; font-size: 11.5px; color: var(--muted); }
+.mn-body a.mn-file.open::after { content: '▴ 접기'; }
+.mn-body .mn-file-prev { margin: 4px 0 12px; border: 1px solid #e6dcd8; border-radius: 10px; overflow: hidden; background: #faf7f6; }
+.mn-file-prev iframe { display: block; width: 100%; height: 78vh; min-height: 420px; border: 0; background: #fff; }
+.mn-file-prev iframe.text { height: 50vh; min-height: 260px; }
+.mn-file-prev img, .mn-file-prev video { display: block; max-width: 100%; max-height: 78vh; margin: 0 auto; border-radius: 0; cursor: default; }
+.mn-file-prev audio { display: block; width: 100%; padding: 12px; box-sizing: border-box; }
+.mn-file-none { padding: 22px 16px; text-align: center; color: var(--muted); font-size: 14px; }
+.mn-file-bar { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-top: 1px solid #ece3e0; font-size: 13px; background: #fff; }
+.mn-file-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #5b4f4b; }
+.mn-file-bar a { color: #2f5f9e; text-decoration: none; font-weight: 600; }
+.mn-doc:not(.mn-reading) .mn-body a.mn-file::after { content: none; }
