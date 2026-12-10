@@ -10813,3 +10813,12 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-page .mn-gsearch { height: 50px; font-size: 15.5px; padding: 0 20px; border: 1.5px solid #d9c9c4; box-shadow: 0 2px 8px rgba(60, 40, 35, .06); }
 .mn-page .mn-gsearch:focus { border-color: var(--ink, #3a2f2c); outline: none; }
 @media (max-width: 640px) { .mn-head .mn-icon { font-size: 36px; } }
+/* 매뉴얼: 페이지 제목과 본문 구분 */
+.mn-head { padding-bottom: 20px; margin-bottom: 22px; border-bottom: 1px solid #eee3df; }
+.mn-head .mn-title, .mn-head .mn-title-read { font-size: 38px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; }
+.mn-head .mn-icon { font-size: 52px; }
+.mn-body h1 { font-size: 26px; }
+.mn-body h2 { font-size: 21px; }
+.mn-body h3 { font-size: 18px; }
+.mn-body > .mn-toggle:first-child > .mn-toggle-h, .mn-body > :first-child { margin-top: 0; }
+@media (max-width: 640px) { .mn-head .mn-title, .mn-head .mn-title-read { font-size: 28px; } .mn-head .mn-icon { font-size: 38px; } }
