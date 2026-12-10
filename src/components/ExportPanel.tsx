@@ -542,6 +542,7 @@ function OrderList({
 
 type Sale = {
   cur?: string;
+  monthEnd?: boolean; // 이 달은 월말 환율 하나로
   branches: { sid: string; name: string; total: number; days: number; roy: number; krw: number; usd: number; miss: number }[];
   total: number;
   royLocal: number;
