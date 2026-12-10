@@ -109,7 +109,10 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
     const cur = c.salesCurrency;
     // 판매일 하루 → 달러 = 판매(현지) ÷ 그날 (현지/달러, ECOS 대미달러환율) × 5% · 원화 = 달러 × 그날 원/달러 (참고)
     //  중간에 반올림 안 함 (화면에 보일 때만)
-    const conv = (date: string, amt: number) => {
+    // 업체 설정 '월말 마지막 환율': 그 달 말일 환율 하나로 (이번 달이면 지금까지 나온 마지막 환율)
+    const monthEnd = c.royaltyFx === 'monthEnd' ? `${mo}-${String(new Date(Number(mo.slice(0, 4)), Number(mo.slice(5, 7)), 0).getDate()).padStart(2, '0')}` : '';
+    const conv = (day: string, amt: number) => {
+      const date = monthEnd || day;
       const ur = rateOn(fx, 'USD', date);
       const pu = !cur ? null : cur === 'USD' ? { rate: 1, date } : cur === 'KRW' ? ur : rateOn(fx, perUsdKey(cur), date);
       const usd = pu ? (amt / pu.rate) * ROYALTY_RATE : null;
@@ -266,7 +269,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
     { key: 'total', n: '', label: '총 수출 금액', k: sum('total'), f: sum('totalF'), sub: '① + ② + ③ (로열티는 환율 적용)' },
     { key: 'ship', n: '①', label: `${m}월 출고 금액`, k: sum('shipK'), f: sum('shipF'), sub: '출고 체크한 주문의 ERP 출고승인 금액 (출고일 기준)' },
     { key: 'pack', n: '②', label: '패킹 중 금액', k: sum('packK'), f: sum('packF'), sub: '주문 들어갔고 아직 출고 체크 전 (ERP 승인 났어도) · 지금 기준' },
-    { key: 'royalty', n: '③', label: '로열티', k: sum('royalty'), f: sum('royaltyF'), sub: `${m}월 판매 × ${ROYALTY_RATE * 100}% · 판매일 ECOS 환율` },
+    { key: 'royalty', n: '③', label: '로열티', k: sum('royalty'), f: sum('royaltyF'), sub: `${m}월 판매 × ${ROYALTY_RATE * 100}% · ECOS 환율 (판매일 · 월말은 업체 설정)` },
   ];
 
   const pickItems = [
@@ -405,7 +408,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
           {open === 'royalty' && (
             <div className="export-detail">
               <h3>③ 로열티 — {m}월 판매 합계 × {ROYALTY_RATE * 100}%</h3>
-              <p className="muted small detail-note">{m}월 판매 × {ROYALTY_RATE * 100}% · 달러 = 판매 ÷ 그날 현지통화/USD (ECOS 대미달러환율) × {ROYALTY_RATE * 100}% · 원화 = 달러 × 그날 원/USD (참고) · 주말·공휴일은 그 전 영업일 환율 · 반올림은 화면에서만</p>
+              <p className="muted small detail-note">{m}월 판매 × {ROYALTY_RATE * 100}% · 달러 = 판매 ÷ 그날 현지통화/USD (ECOS 대미달러환율) × {ROYALTY_RATE * 100}% · 원화 = 달러 × 그날 원/USD (참고) · 주말·공휴일은 그 전 영업일 환율 · <b>‘월말 환율’ 업체</b>는 그날 대신 그 달 말일 환율 하나로 · 반올림은 화면에서만</p>
               {scope.filter((r) => r.sale).length === 0 && <p className="muted small">로열티 매장이 없어요. 설정 &gt; 매장 설정에서 업체의 ⚙ 를 눌러 <b>로열티</b>를 켜 주세요.</p>}
               {scope
                 .filter((r) => r.sale)
@@ -562,6 +565,9 @@ function RoyaltyBox({ c, sale, live }: { c: Company; sale: Sale; live: boolean }
         <span className="dot" style={{ background: c.color }} />
         <b>{c.name}</b>
         <span className="muted small">매장코드 {(c.storeCodes ?? []).join(', ')}</span>
+        <span className={`tag small ${c.royaltyFx === 'monthEnd' ? 'roy-fx-me' : ''}`} title="설정 › 매장 설정 › 업체 ⚙ 에서 바꿔요">
+          환율: {c.royaltyFx === 'monthEnd' ? '월말 마지막 환율' : '판매일마다'}
+        </span>
         {sale.days.length > 0 && (
           <button className={`roy-daily-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)}>
             📅 일별 계산 보기 ({sale.days.length}일) {open ? '▴' : '▾'}
@@ -619,7 +625,7 @@ function RoyaltyBox({ c, sale, live }: { c: Company; sale: Sale; live: boolean }
       )}
       {!cur && <div className="warn small">판매 통화를 아직 안 골랐어요 — 설정 &gt; 매장 설정에서 이 업체의 <b>판매 통화</b>를 골라 주세요. (그 전까지 원화·달러 환산은 0)</div>}
       {cur && sale.missing > 0 && <div className="warn small">환율이 없는 날 {sale.missing}일은 원화·달러에서 빠졌어요 (ECOS 인증키·환율 가져오기 확인)</div>}
-      {live && <div className="muted small">이번 달은 어제까지 판매 기준 — 월말에 확정 · 원화·달러는 판매일마다 그날 환율</div>}
+      {live && <div className="muted small">이번 달은 어제까지 판매 기준 — 월말에 확정 · 원화·달러는 {c.royaltyFx === 'monthEnd' ? '월말 환율 (월말 전까지는 지금까지 나온 마지막 환율)' : '판매일마다 그날 환율'}</div>}
       {open && sale.days.length > 0 && (
           <div className="sales-table-wrap">
             <table className="mini-table">

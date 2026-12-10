@@ -10867,3 +10867,4 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-col-btn { margin-left: auto; flex: none; height: 44px; padding: 0 18px; border-radius: 999px; border: 0; background: var(--ink, #3a2f2c); color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .mn-col-btn:hover { opacity: .9; }
 @media (max-width: 640px) { .mn-libtop { flex-wrap: wrap; } .mn-col-btn { margin-left: 0; } }
+.roy-fx-me { background: #fff2d6; color: #8a5a00; }

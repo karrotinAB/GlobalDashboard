@@ -220,6 +220,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
         <span className="muted small area-codes">
           매장코드 {c.storeCodes!.join(', ')}
           {c.royalty && c.royaltyFrom && ` · 로열티 ${c.royaltyFrom.replace('-', '.')}부터`}
+          {c.royalty && c.royaltyFx === 'monthEnd' && ' · 로열티 월말 환율'}
           {DATA_MODE !== 'local' && (
             <span title="ERP 거래처 정보 OUT_RATE_POLICY — '프랜차이즈 출고율' 이면 로열티 매장으로 켜요">
               {' · 출고율 정책: '}
@@ -727,6 +728,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
   const [salesOn, setSalesOn] = useState(!!c.salesOn);
   const [royalty, setRoyalty] = useState(!!c.royalty);
   const [from, setFrom] = useState(c.royaltyFrom ?? '');
+  const [rfx, setRfx] = useState<'' | 'monthEnd'>(c.royaltyFx ?? '');
   const [cur, setCur] = useState(c.salesCurrency ?? '');
   const [co, setCo] = useState(!!c.coRequired);
   const [coType, setCoType] = useState<'' | '특혜' | '비특혜'>(c.coType ?? '');
@@ -765,6 +767,16 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
             <span>로열티 받기 시작한 달</span>
             <input type="month" value={from} onChange={(e) => setFrom(e.target.value)} />
             <span className="muted small">{from ? `${from.replace('-', '.')} 판매분부터 계산` : '비우면 처음부터'}</span>
+          </label>
+        )}
+        {royalty && (
+          <label className="co-set-row sub">
+            <span>로열티 환율</span>
+            <select value={rfx} onChange={(e) => setRfx(e.target.value as '' | 'monthEnd')}>
+              <option value="">판매일마다 그날 환율</option>
+              <option value="monthEnd">월말 마지막 환율 하나로</option>
+            </select>
+            <span className="muted small">{rfx === 'monthEnd' ? '그 달 말일 환율 (주말·공휴일이면 그 전 영업일)로 한 달 치를 한 번에' : '하루하루 판매일 환율로 바꿔서 더함'}</span>
           </label>
         )}
         {(salesOn || royalty) && (
@@ -827,7 +839,7 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
         <button
           className="primary"
           onClick={() => {
-            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined, exportCurrencyPrev: curChanged && prevCur && prevUntil ? [{ cur: prevCur, until: prevUntil }] : undefined });
+            onSave({ ...c, salesOn: salesOn || undefined, royalty: royalty || undefined, royaltyFrom: royalty && from ? from : undefined, royaltyFx: royalty && rfx ? rfx : undefined, salesCurrency: cur || undefined, coRequired: co || undefined, coType: co && coType ? coType : undefined, exportCurrencyPrev: curChanged && prevCur && prevUntil ? [{ cur: prevCur, until: prevUntil }] : undefined });
             onClose();
           }}
         >
