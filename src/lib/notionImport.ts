@@ -1,0 +1,244 @@
+// 📘 매뉴얼 › 📥 노션에서 가져오기: 노션 '내보내기' 로 받은 파일을 그 모양대로 매뉴얼 페이지로
+//   받는 것: .zip (HTML 또는 Markdown 내보내기 · zip 안의 zip 도) · .html · .md
+//   하위 페이지(폴더) → 하위 페이지 · 사진(zip 안) → 매뉴얼 사진으로 올림 · 체크리스트 · 콜아웃 · 글자색/배경색 · 토글 · 표 · 코드
+//   fflate · marked 는 가져오기를 누를 때만 불러옴
+import { uid } from './date';
+import { sanitizeHtml, saveManual, uploadManualImage, type ManualPage } from './manuals';
+
+// 노션 색 이름 → 매뉴얼 색
+const NOTION: Record<string, { fg: string; bg: string }> = {
+  gray: { fg: '#8a817c', bg: '#f1efed' },
+  brown: { fg: '#8b5a3c', bg: '#f4ebe4' },
+  orange: { fg: '#c76a12', bg: '#fdeedd' },
+  yellow: { fg: '#a8840a', bg: '#fff5c2' },
+  teal: { fg: '#2e7d4f', bg: '#e2f3e8' },
+  green: { fg: '#2e7d4f', bg: '#e2f3e8' },
+  blue: { fg: '#2f5f9e', bg: '#e3edfa' },
+  purple: { fg: '#7b4aa8', bg: '#efe6f8' },
+  pink: { fg: '#b8457a', bg: '#fbe4ef' },
+  red: { fg: '#c4362c', bg: '#fde8e6' },
+};
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+type Entries = Map<string, Uint8Array>;
+const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\.\//, '');
+const dirOf = (p: string) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+const extOf = (p: string) => p.slice(p.lastIndexOf('.') + 1).toLowerCase();
+/** 'a/b/../c.png' 같은 것 풀기 */
+function join(dir: string, rel: string) {
+  const out: string[] = dir ? dir.split('/') : [];
+  for (const part of rel.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') out.pop();
+    else out.push(part);
+  }
+  return out.join('/');
+}
+const safeDecode = (s: string) => {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+};
+// 노션 파일 이름 끝의 id (' 1a2b3c…' 32자리) 떼기
+const cleanName = (s: string) => s.replace(/\s+[0-9a-f]{32}$/i, '').trim();
+
+async function readAll(files: File[]): Promise<Entries> {
+  const { unzipSync } = await import('fflate');
+  const out: Entries = new Map();
+  const addZip = (data: Uint8Array, prefix: string, depth: number) => {
+    const z = unzipSync(data);
+    for (const [name, bytes] of Object.entries(z)) {
+      if (name.endsWith('/') || name.startsWith('__MACOSX')) continue;
+      const p = norm(prefix + name);
+      if (p.toLowerCase().endsWith('.zip') && depth < 3) addZip(bytes, '', depth + 1); // 노션은 zip 안에 zip 을 넣어 줄 때가 있음
+      else out.set(p, bytes);
+    }
+  };
+  for (const f of files) {
+    const data = new Uint8Array(await f.arrayBuffer());
+    if (f.name.toLowerCase().endsWith('.zip')) addZip(data, '', 0);
+    else out.set(norm(f.name), data);
+  }
+  return out;
+}
+
+const color = (el: HTMLElement) => {
+  const cls = [...el.classList];
+  for (const c of cls) {
+    const m = c.match(/^(?:highlight|block-color)-([a-z]+?)(_background)?$/);
+    if (!m || !NOTION[m[1]]) continue;
+    if (m[2]) el.style.backgroundColor = NOTION[m[1]].bg;
+    else el.style.color = NOTION[m[1]].fg;
+  }
+};
+
+/** 노션 HTML 내보내기 한 장 → { 제목, 아이콘, 본문 html (사진 주소는 아직 zip 안 경로) } */
+function fromNotionHtml(text: string) {
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  const title = doc.querySelector('.page-title')?.textContent?.trim() || doc.title || '';
+  const iconText = doc.querySelector('.page-header-icon')?.textContent?.trim() ?? '';
+  const icon = iconText && [...iconText].length <= 4 ? iconText : undefined;
+  const body = (doc.querySelector('.page-body') as HTMLElement | null) ?? doc.body;
+  body.querySelectorAll<HTMLElement>('[class*="highlight-"],[class*="block-color-"]').forEach(color);
+  // <mark> 는 기본 노란 배경이 붙어서 → <span> (색만 남김)
+  body.querySelectorAll('mark').forEach((m) => {
+    const sp = doc.createElement('span');
+    sp.setAttribute('style', m.getAttribute('style') ?? '');
+    [...m.childNodes].forEach((c) => sp.appendChild(c));
+    m.replaceWith(sp);
+  });
+  // 체크리스트
+  body.querySelectorAll('ul.to-do-list').forEach((ul) => {
+    ul.className = 'mn-todo';
+    ul.querySelectorAll(':scope > li').forEach((li) => {
+      li.setAttribute('data-checked', li.querySelector('.checkbox-on') ? 'true' : 'false');
+      li.querySelectorAll('.checkbox').forEach((c) => c.remove());
+    });
+  });
+  // 콜아웃: 아이콘 칸은 빼고 내용만 💡 상자로
+  body.querySelectorAll('figure.callout').forEach((f) => {
+    const d = doc.createElement('div');
+    d.className = 'mn-callout';
+    const parts = [...f.children];
+    const content = parts.length > 1 ? parts.slice(1) : parts;
+    content.forEach((c) => d.appendChild(c));
+    if ((f as HTMLElement).style.backgroundColor) d.style.backgroundColor = (f as HTMLElement).style.backgroundColor;
+    f.replaceWith(d);
+  });
+  // 사진 (figure.image) · 캡션
+  body.querySelectorAll('figure.image, figure').forEach((f) => {
+    const img = f.querySelector('img');
+    if (!img) return;
+    const box = doc.createElement('div');
+    const im = doc.createElement('img');
+    im.setAttribute('src', img.getAttribute('src') ?? f.querySelector('a')?.getAttribute('href') ?? '');
+    im.className = 'mn-img-l';
+    box.appendChild(im);
+    const cap = f.querySelector('figcaption')?.textContent?.trim();
+    if (cap) {
+      const p = doc.createElement('p');
+      p.style.color = NOTION.gray.fg;
+      p.textContent = cap;
+      box.appendChild(p);
+    }
+    f.replaceWith(...box.childNodes);
+  });
+  // 하위 페이지 링크 → '📄 이름' 글자 (하위 페이지는 따로 만들어짐)
+  body.querySelectorAll('figure.link-to-page').forEach((f) => {
+    const p = doc.createElement('p');
+    p.textContent = `📄 ${f.textContent?.trim() ?? ''}`;
+    f.replaceWith(p);
+  });
+  // 토글: 제목은 굵게 · 안 내용은 그대로 펼쳐서
+  body.querySelectorAll('details').forEach((d) => {
+    const s = d.querySelector('summary');
+    const box = doc.createElement('div');
+    if (s) {
+      const p = doc.createElement('p');
+      const b = doc.createElement('b');
+      b.textContent = `▸ ${s.textContent?.trim() ?? ''}`;
+      p.appendChild(b);
+      box.appendChild(p);
+      s.remove();
+    }
+    [...d.childNodes].forEach((c) => box.appendChild(c));
+    d.replaceWith(box);
+  });
+  // 노션 목록은 줄마다 <ul> 하나씩 → 이어진 것끼리 합치기
+  body.querySelectorAll('ul + ul, ol + ol').forEach((l) => {
+    const prev = l.previousElementSibling;
+    if (prev && prev.tagName === l.tagName && prev.className === l.className) {
+      [...l.children].forEach((c) => prev.appendChild(c));
+      l.remove();
+    }
+  });
+  return { title, icon, html: body.innerHTML };
+}
+
+/** 노션 Markdown 내보내기 한 장 */
+async function fromNotionMd(text: string) {
+  const { marked } = await import('marked');
+  let md = text.replace(/^﻿/, '');
+  let title = '';
+  const m = md.match(/^#\s+(.+)\n?/);
+  if (m) {
+    title = m[1].trim();
+    md = md.slice(m[0].length);
+  }
+  const html = await marked.parse(md, { gfm: true, breaks: false });
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  // - [ ] 체크리스트
+  doc.querySelectorAll('li > input[type=checkbox]').forEach((cb) => {
+    const li = cb.parentElement!;
+    li.setAttribute('data-checked', (cb as HTMLInputElement).checked || cb.hasAttribute('checked') ? 'true' : 'false');
+    li.parentElement?.classList.add('mn-todo');
+    cb.remove();
+  });
+  // <aside> = 노션 콜아웃
+  doc.querySelectorAll('aside').forEach((a) => {
+    const d = doc.createElement('div');
+    d.className = 'mn-callout';
+    d.innerHTML = a.innerHTML.replace(/^(\s*(?:<p>)?\s*)\p{Extended_Pictographic}\uFE0F?\s*/u, '$1'); // 맨 앞 아이콘 빼기
+    a.replaceWith(d);
+  });
+  doc.querySelectorAll('img').forEach((i) => i.classList.add('mn-img-l'));
+  return { title, icon: undefined as string | undefined, html: doc.body.innerHTML };
+}
+
+/** 본문 안 사진: zip 안 경로면 올리고 주소 바꿈 · 인터넷 주소면 그대로 · 못 찾으면 뺌 */
+async function fixImages(html: string, pageId: string, pagePath: string, entries: Entries, onImg: () => void) {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  const dir = dirOf(pagePath);
+  for (const img of [...doc.querySelectorAll('img')]) {
+    const src = img.getAttribute('src') ?? '';
+    if (/^https:\/\//i.test(src)) continue;
+    const path = join(dir, safeDecode(src.split('#')[0].split('?')[0]));
+    const bytes = entries.get(path) ?? [...entries.entries()].find(([k]) => k.endsWith(`/${path.split('/').pop()}`))?.[1];
+    const mime = MIME[extOf(path)];
+    if (!bytes || !mime) {
+      img.remove();
+      continue;
+    }
+    const file = new File([new Uint8Array(bytes)], path.split('/').pop() || 'image', { type: mime });
+    img.setAttribute('src', await uploadManualImage(pageId, file));
+    onImg();
+  }
+  return doc.body.innerHTML;
+}
+
+export type ImportResult = { pages: number; images: number; rootIds: string[] };
+
+/** 노션 내보내기 파일들 → 매뉴얼 페이지 (parentId 아래로) */
+export async function importNotion(files: File[], o: { me: string; myName: string; parentId: string | null; startOrder: number; onProgress?: (msg: string) => void }): Promise<ImportResult> {
+  o.onProgress?.('파일 여는 중…');
+  const entries = await readAll(files);
+  const dec = new TextDecoder();
+  const pagePaths = [...entries.keys()].filter((p) => /\.(html?|md)$/i.test(p) && !/(^|\/)index\.html?$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  if (!pagePaths.length) throw new Error('노션 페이지(.html · .md)가 없어요 — 노션에서 내보내기 한 zip 을 그대로 올려 주세요');
+  // 페이지 id 먼저 (하위 페이지 = '부모 페이지 이름' 폴더 안)
+  const idOf = new Map(pagePaths.map((p) => [p.replace(/\.(html?|md)$/i, ''), uid()]));
+  const roots: string[] = [];
+  let images = 0;
+  let order = o.startOrder;
+  const childOrder = new Map<string, number>();
+  for (const [i, path] of pagePaths.entries()) {
+    o.onProgress?.(`페이지 ${i + 1}/${pagePaths.length} 가져오는 중…`);
+    const key = path.replace(/\.(html?|md)$/i, '');
+    const id = idOf.get(key)!;
+    const parentKey = dirOf(path);
+    const parentId = idOf.get(parentKey) ?? null;
+    const text = dec.decode(entries.get(path)!);
+    const conv = /\.md$/i.test(path) ? await fromNotionMd(text) : fromNotionHtml(text);
+    const html = sanitizeHtml(await fixImages(conv.html, id, path, entries, () => images++));
+    const fileTitle = cleanName(safeDecode(key.split('/').pop() ?? ''));
+    const now = new Date().toISOString();
+    const n = parentId ? (childOrder.get(parentId) ?? 0) + 1 : ++order;
+    if (parentId) childOrder.set(parentId, n);
+    const page: ManualPage = { id, title: conv.title || fileTitle || '가져온 페이지', icon: conv.icon || '📄', parentId: parentId ?? o.parentId, order: n, html, createdAt: now, createdBy: o.me, updatedAt: now, updatedBy: o.me, updatedName: o.myName };
+    await saveManual(page);
+    if (!parentId) roots.push(id);
+  }
+  return { pages: pagePaths.length, images, rootIds: roots };
+}

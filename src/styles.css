@@ -10678,3 +10678,6 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-side { top: 72px; max-height: calc(100vh - 90px); }
 .mn-body h1, .mn-body h2, .mn-body h3 { font-family: inherit; color: #2f2725; letter-spacing: -0.01em; }
 @media (max-width: 860px) { .mn-toolbar { top: 58px; } }
+.mn-import { display: block; text-align: center; margin-top: 6px; border: 1px dashed var(--line); border-radius: 8px; padding: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.mn-import:hover { color: var(--ink); background: #fbf6f4; }
+.mn-import.busy { cursor: wait; color: var(--ink); background: #fff8e6; }

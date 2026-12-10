@@ -75,6 +75,22 @@ export default function Manual() {
     if (window.location.hash !== h) window.history.replaceState(null, '', h);
   }, [sel]);
 
+  const [importing, setImporting] = useState('');
+  const importFiles = async (files: File[]) => {
+    if (!files.length) return;
+    setImporting('준비 중…');
+    try {
+      const { importNotion } = await import('../lib/notionImport');
+      const r = await importNotion(files, { me, myName, parentId: null, startOrder: kids.get('')?.at(-1)?.order ?? 0, onProgress: setImporting });
+      if (r.rootIds[0]) setSel(r.rootIds[0]);
+      setNavOpen(false);
+      window.alert(`노션에서 페이지 ${r.pages}개${r.images ? ` · 사진 ${r.images}장` : ''}을 가져왔어요.`);
+    } catch (e) {
+      window.alert(`가져오지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setImporting('');
+    }
+  };
   const create = async (parentId: string | null) => {
     const sib = kids.get(parentId ?? '') ?? [];
     const p: ManualPage = { id: uid(), title: '', icon: '📄', parentId, order: (sib.at(-1)?.order ?? 0) + 1, html: '', createdAt: new Date().toISOString(), createdBy: me, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName };
@@ -187,6 +203,23 @@ export default function Manual() {
               <button className="mn-new" onClick={() => void create(null)}>
                 ＋ 새 페이지
               </button>
+            )}
+            {!readOnly && (
+              <label className={`mn-import${importing ? ' busy' : ''}`} title="노션 페이지 ··· › 내보내기 (HTML 또는 Markdown, 하위 페이지 포함) 로 받은 zip 을 그대로 올리면 모양 그대로 들어와요">
+                {importing || '📥 노션에서 가져오기'}
+                <input
+                  type="file"
+                  accept=".zip,.html,.htm,.md"
+                  multiple
+                  hidden
+                  disabled={!!importing}
+                  onChange={(e) => {
+                    const fs = [...(e.target.files ?? [])];
+                    e.target.value = '';
+                    void importFiles(fs);
+                  }}
+                />
+              </label>
             )}
           </div>
         </aside>
