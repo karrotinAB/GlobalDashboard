@@ -27,11 +27,11 @@ const BLOCKS: { key: BlockKey; label: string; icon: string; hint: string; words:
   { key: 'ul', label: '글머리 목록', icon: '•', hint: '- 띄어쓰기', words: 'ul bullet list 목록 글머리' },
   { key: 'ol', label: '번호 목록', icon: '1.', hint: '1. 띄어쓰기', words: 'ol number list 번호 목록' },
   { key: 'todo', label: '체크리스트', icon: '☑', hint: '[] 띄어쓰기', words: 'todo check 체크 할일' },
-  { key: 'quote', label: '인용', icon: '❝', hint: '> 띄어쓰기', words: 'quote 인용' },
+  { key: 'quote', label: '인용', icon: '❝', hint: '" 띄어쓰기', words: 'quote 인용' },
   { key: 'callout', label: '콜아웃', icon: '💡', hint: '눈에 띄는 상자', words: 'callout 콜아웃 강조 상자 박스' },
-  { key: 'toggle', label: '토글', icon: '▸', hint: '접고 펴는 목록', words: 'toggle 토글 접기 펼치기' },
-  { key: 'code', label: '코드', icon: '</>', hint: '고정폭 글자', words: 'code 코드' },
-  { key: 'hr', label: '구분선', icon: '—', hint: '가로 줄', words: 'hr divider 구분선 줄' },
+  { key: 'toggle', label: '토글', icon: '▸', hint: '> 띄어쓰기', words: 'toggle 토글 접기 펼치기' },
+  { key: 'code', label: '코드', icon: '</>', hint: '``` 치기', words: 'code 코드' },
+  { key: 'hr', label: '구분선', icon: '—', hint: '--- 치기', words: 'hr divider 구분선 줄' },
   { key: 'image', label: '사진', icon: '🖼', hint: '사진 올리기', words: 'image img 사진 이미지 그림' },
 ];
 
@@ -176,7 +176,7 @@ export default function Manual() {
     <div className="page mn-page">
       <div className="page-head">
         <h1>📘 매뉴얼</h1>
-        <p className="muted">업무 매뉴얼을 노션처럼 페이지로 정리해요. 왼쪽에서 페이지 · 하위 페이지를 만들고, 오른쪽에 바로 쓰면 저절로 저장돼요. 글 안에서 <b>/</b> 를 치면 제목 · 목록 · 콜아웃 · 사진 메뉴가 떠요.</p>
+        <p className="muted">업무 매뉴얼을 노션처럼 페이지로 정리해요. 왼쪽에서 페이지 · 하위 페이지를 만들고, 오른쪽에 바로 쓰면 저절로 저장돼요. 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요.</p>
       </div>
       <div className="mn-wrap">
         <aside className={`mn-side ${navOpen ? 'open' : ''}`}>
@@ -290,7 +290,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     timer.current = 0;
     const el = ed.current;
     if (!el || readOnly) return;
-    const html = sanitizeHtml(el.innerHTML);
+    const html = sanitizeHtml(el.innerHTML.replace(/\u200B/g, ''));
     const { page: p, title: t, icon: ic } = latest.current;
     if (html === lastHtml.current && t === p.title && ic === (p.icon || '📄')) return;
     lastHtml.current = html;
@@ -516,6 +516,69 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     setSlash(null);
     block(k);
   };
+  /** 고른 글자를 <code> 등으로 감싸기 (이미 감싸져 있으면 풀기) */
+  const wrapInline = (tag: 'code') => {
+    focusEd();
+    const s = window.getSelection();
+    if (!s || !s.rangeCount) return;
+    const r = s.getRangeAt(0);
+    const n = r.commonAncestorContainer;
+    const inside = (n.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : n.parentElement)?.closest(tag);
+    if (inside && ed.current?.contains(inside)) {
+      inside.replaceWith(...inside.childNodes);
+      return later();
+    }
+    if (r.collapsed) return;
+    const w = document.createElement(tag);
+    w.appendChild(r.extractContents());
+    r.insertNode(w);
+    const after = document.createTextNode('\u200B');
+    w.after(after);
+    const rr = document.createRange();
+    rr.setStart(after, 1);
+    rr.collapse(true);
+    s.removeAllRanges();
+    s.addRange(rr);
+    later();
+  };
+  /** 방금 친 글자로 **…** 같은 게 닫히면 꾸미기로 바꿈 → 바꿨으면 true */
+  const inlineMd = (ch: string): boolean => {
+    const s = window.getSelection();
+    if (!s || !s.isCollapsed || !s.anchorNode || s.anchorNode.nodeType !== Node.TEXT_NODE) return false;
+    const node = s.anchorNode as Text;
+    if (node.parentElement?.closest('code, pre')) return false;
+    const before = node.data.slice(0, s.anchorOffset) + ch;
+    // [규칙, 태그, 앞뒤 기호 길이]
+    const rules: [RegExp, string, number][] =
+      ch === '*' ? [[/\*\*([^*]+)\*\*$/, 'b', 2], [/(?:^|[^*])\*([^*\s][^*]*)\*$/, 'i', 1]]
+      : ch === '_' ? [[/__([^_]+)__$/, 'b', 2], [/(?:^|[^_\w])_([^_\s][^_]*)_$/, 'i', 1]]
+      : ch === '`' ? [[/`([^`]+)`$/, 'code', 1]]
+      : [[/~~([^~]+)~~$/, 's', 2], [/(?:^|[^~])~([^~\s][^~]*)~$/, 's', 1]];
+    for (const [re, tag, d] of rules) {
+      const m = before.match(re);
+      if (!m) continue;
+      const inner = m[1];
+      const start = s.anchorOffset - (inner.length + 2 * d - 1);
+      if (start < 0) continue;
+      const r = document.createRange();
+      r.setStart(node, start);
+      r.setEnd(node, s.anchorOffset);
+      r.deleteContents();
+      const el = document.createElement(tag);
+      el.textContent = inner;
+      r.insertNode(el);
+      const after = document.createTextNode('\u200B');
+      el.after(after);
+      const rr = document.createRange();
+      rr.setStart(after, 1);
+      rr.collapse(true);
+      s.removeAllRanges();
+      s.addRange(rr);
+      later();
+      return true;
+    }
+    return false;
+  };
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
     if (slash && slashItems.length) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -530,21 +593,90 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
       }
       if (e.key === 'Escape') return setSlash(null);
     }
-    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && ['b', 'i', 'u'].includes(e.key.toLowerCase())) {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    // 노션 단축키: Ctrl+B 굵게 · I 기울임 · U 밑줄 · Shift+S 취소선 · E 코드 · K 링크 · Shift+H 형광펜
+    if (mod && !e.shiftKey && !e.altKey && ['b', 'i', 'u'].includes(key)) {
       e.preventDefault();
-      cmd(e.key.toLowerCase() === 'b' ? 'bold' : e.key.toLowerCase() === 'i' ? 'italic' : 'underline');
+      cmd(key === 'b' ? 'bold' : key === 'i' ? 'italic' : 'underline');
       return;
     }
-    if (e.key === ' ') {
+    if (mod && e.shiftKey && !e.altKey && (key === 's' || e.code === 'KeyS')) {
+      e.preventDefault();
+      cmd('strikeThrough');
+      return;
+    }
+    if (mod && e.shiftKey && !e.altKey && (key === 'h' || e.code === 'KeyH')) {
+      e.preventDefault();
+      cmd('hiliteColor', '#fff5c2');
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && key === 'e') {
+      e.preventDefault();
+      wrapInline('code');
+      return;
+    }
+    if (mod && !e.shiftKey && !e.altKey && key === 'k') {
+      e.preventDefault();
+      link();
+      return;
+    }
+    // Ctrl+Alt+0~8: 본문 · 제목1~3 · 체크리스트 · 글머리 · 번호 · 토글 · 코드
+    if (mod && e.altKey && /^Digit[0-8]$/.test(e.code)) {
+      e.preventDefault();
+      const k = (['p', 'h1', 'h2', 'h3', 'todo', 'ul', 'ol', 'toggle', 'code'] as BlockKey[])[Number(e.code.slice(5))];
+      block(k);
+      return;
+    }
+    // 목록에서 Tab = 들여쓰기 · Shift+Tab = 내어쓰기
+    if (e.key === 'Tab') {
+      const n = window.getSelection()?.anchorNode;
+      const inLi = (n?.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : n?.parentElement)?.closest('li');
+      e.preventDefault();
+      if (inLi) {
+        document.execCommand(e.shiftKey ? 'outdent' : 'indent');
+        later();
+      }
+      return;
+    }
+    // 노션처럼 줄 맨 앞에 치고 띄어쓰기 (> 는 Enter 도)
+    if (e.key === ' ' || (e.key === 'Enter' && !e.shiftKey && !slash)) {
       const b = curBlock();
-      const t = b?.textContent ?? '';
-      const map: Record<string, BlockKey> = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'ul', '*': 'ul', '1.': 'ol', '[]': 'todo', '>': 'quote', '!': 'callout' };
-      if (b && map[t] && b.tagName === 'P') {
+      const t = (b?.textContent ?? '').replace(/\u200B/g, '');
+      const map: Record<string, BlockKey> = { '#': 'h1', '##': 'h2', '###': 'h3', '-': 'ul', '*': 'ul', '+': 'ul', '1.': 'ol', 'a.': 'ol', 'i.': 'ol', '[]': 'todo', '[ ]': 'todo', '>': 'toggle', '"': 'quote', '“': 'quote', '|': 'quote', '!': 'callout' };
+      const k = e.key === 'Enter' ? (t === '>' ? 'toggle' : undefined) : map[t];
+      if (b && k && b.tagName === 'P' && !b.classList.contains('mn-toggle-h')) {
         e.preventDefault();
         b.innerHTML = '<br>';
         caretTo(b);
-        block(map[t]);
+        block(k);
+        return;
       }
+    }
+    // --- → 구분선 · ``` → 코드 블록 (세 번째 글자를 치는 순간)
+    if ((e.key === '-' || e.key === '`') && !mod) {
+      const b = curBlock();
+      const t = (b?.textContent ?? '').replace(/\u200B/g, '');
+      if (b && b.tagName === 'P' && !b.classList.contains('mn-toggle-h') && t === e.key.repeat(2)) {
+        e.preventDefault();
+        if (e.key === '-') {
+          const p = document.createElement('p');
+          p.innerHTML = '<br>';
+          b.replaceWith(document.createElement('hr'), p);
+          caretTo(p);
+          later();
+        } else {
+          b.innerHTML = '<br>';
+          caretTo(b);
+          block('code');
+        }
+        return;
+      }
+    }
+    // 글 안 마크다운: **굵게** *기울임* `코드` ~취소선~ (닫는 글자를 치는 순간)
+    if ((e.key === '*' || e.key === '`' || e.key === '~' || e.key === '_') && !mod && inlineMd(e.key)) {
+      e.preventDefault();
+      return;
     }
     // 토글 제목에서 Enter → 펼쳐서 안쪽 첫 줄로
     if (e.key === 'Enter' && !e.shiftKey && !slash) {
@@ -559,9 +691,12 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           body.className = 'mn-toggle-b';
           t.appendChild(body);
         }
-        const p = document.createElement('p');
-        p.innerHTML = '<br>';
-        body.prepend(p);
+        const first = body.firstElementChild as HTMLElement | null;
+        const p = first && first.tagName === 'P' && !first.textContent?.trim() && !first.querySelector('img') ? first : document.createElement('p');
+        if (p !== first) {
+          p.innerHTML = '<br>';
+          body.prepend(p);
+        }
         caretTo(p);
         later();
         return;
@@ -733,7 +868,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           <Btn on={() => cmd('underline')} title="밑줄 (Ctrl+U)">
             <u>U</u>
           </Btn>
-          <Btn on={() => cmd('strikeThrough')} title="취소선">
+          <Btn on={() => cmd('strikeThrough')} title="취소선 (Ctrl+Shift+S)">
             <s>S</s>
           </Btn>
           <span className="mn-pal-wrap">
@@ -774,19 +909,19 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           <Btn on={() => block('todo')} title="체크리스트 ([] 띄어쓰기)">
             ☑
           </Btn>
-          <Btn on={() => block('quote')} title="인용 (> 띄어쓰기)">
+          <Btn on={() => block('quote')} title="인용 (&quot; 띄어쓰기)">
             ❝
           </Btn>
           <Btn on={() => block('callout')} title="💡 콜아웃 (! 띄어쓰기)">
             💡
           </Btn>
-          <Btn on={() => block('toggle')} title="▸ 토글 (접고 펴는 목록)">
+          <Btn on={() => block('toggle')} title="▸ 토글 (> 띄어쓰기 · Ctrl+Alt+7)">
             ▸
           </Btn>
-          <Btn on={() => block('code')} title="코드">
+          <Btn on={() => block('code')} title="코드 블록 (``` · Ctrl+Alt+8) — 글 안 코드는 Ctrl+E">
             {'</>'}
           </Btn>
-          <Btn on={() => block('hr')} title="구분선">
+          <Btn on={() => block('hr')} title="구분선 (--- 치기)">
             —
           </Btn>
           <span className="mn-tb-gap" />
@@ -797,7 +932,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
             ≡
           </Btn>
           <span className="mn-tb-gap" />
-          <Btn on={link} title="링크">
+          <Btn on={link} title="링크 (Ctrl+K)">
             🔗
           </Btn>
           <Btn on={() => block('image')} title="사진 넣기 (붙여넣기 · 끌어다 놓기도 돼요)" wide>
