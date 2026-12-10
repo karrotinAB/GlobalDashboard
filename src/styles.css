@@ -10792,3 +10792,24 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mn-edit-right { display: inline-flex; gap: 8px; align-items: center; }
 .mn-del-btn { border: 1px solid #e8b9b3; background: #fff; color: #c4362c; border-radius: 999px; padding: 5px 14px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .mn-del-btn:hover { background: #fde8e6; }
+/* 매뉴얼: 간격 더 넓게 · 아이콘 옆 제목 · 가운데 보기 · 굵은 검색창 */
+.mn-body { line-height: 1.7; }
+.mn-body p { padding: 5px 2px; }
+.mn-body li { padding: 4px 0; }
+.mn-body .mn-toggle { margin: 6px 0; }
+.mn-body .mn-toggle-h { padding-top: 5px; padding-bottom: 5px; }
+.mn-body .mn-toggle-h::before { top: 5px; line-height: calc(1.7 / 0.7); }
+.mn-body h1.mn-toggle-h::before, .mn-body h2.mn-toggle-h::before, .mn-body h3.mn-toggle-h::before { top: 5px; }
+.mn-body .mn-toggle + .mn-toggle { margin-top: 10px; }
+.mn-body h1.mn-toggle-h { margin-top: 26px; }
+.mn-body h2.mn-toggle-h { margin-top: 20px; }
+.mn-body h3.mn-toggle-h { margin-top: 14px; }
+.mn-body .mn-toggle-b { padding-top: 2px; padding-bottom: 6px; }
+.mn-head { flex-direction: row; align-items: center; gap: 14px; margin: 6px 0 18px; }
+.mn-head .mn-icon { font-size: 46px; flex: none; }
+.mn-head .mn-title, .mn-head .mn-title-read { flex: 1; min-width: 0; }
+.mn-wrap.solo { margin: 0 auto; width: 100%; }
+.mn-reading { max-width: 920px; margin: 0 auto; }
+.mn-page .mn-gsearch { height: 50px; font-size: 15.5px; padding: 0 20px; border: 1.5px solid #d9c9c4; box-shadow: 0 2px 8px rgba(60, 40, 35, .06); }
+.mn-page .mn-gsearch:focus { border-color: var(--ink, #3a2f2c); outline: none; }
+@media (max-width: 640px) { .mn-head .mn-icon { font-size: 36px; } }
