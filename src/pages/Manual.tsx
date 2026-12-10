@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
-import { deleteManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
+import { deleteManual, fileBlockHtml, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
 
 // 아이콘 고르기: [묶음, [아이콘, 찾는 말]]
 const ICON_SETS: [string, [string, string][]][] = [
@@ -95,7 +95,39 @@ const fmtTime = (iso?: string) => {
 };
 const BOOK_COLORS = ['#8f2d3c', '#2f5f9e', '#2e7d4f', '#c76a12', '#7b4aa8', '#3a6b73', '#a8840a', '#b8457a', '#5b4a42'];
 const bookColor = (id: string) => BOOK_COLORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % BOOK_COLORS.length];
-const pageFromHash = () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('p');
+const hashParam = (k: string) => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get(k);
+
+/** 찾은 글자를 노랗게 표시하고 첫 곳으로 (접힌 토글은 펼침) */
+function useFindHighlight(ref: React.RefObject<HTMLDivElement | null>, find: string | undefined, key: string) {
+  useEffect(() => {
+    const el = ref.current;
+    const hl = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
+    hl?.delete('mn-find');
+    if (!el || !find) return;
+    const t = window.setTimeout(() => {
+      const ranges: Range[] = [];
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const f = find.toLowerCase();
+      for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+        const low = n.data.toLowerCase();
+        for (let i = low.indexOf(f); i >= 0; i = low.indexOf(f, i + f.length)) {
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + f.length);
+          ranges.push(r);
+        }
+      }
+      if (!ranges.length) return;
+      for (const r of ranges) {
+        for (let x: HTMLElement | null = (r.startContainer as Text).parentElement; x && x !== el; x = x.parentElement) if (x.classList.contains('mn-toggle')) x.setAttribute('data-open', 'true');
+      }
+      const H = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+      if (hl && H) hl.set('mn-find', new H(...ranges));
+      (ranges[0].startContainer as Text).parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [ref, find, key]);
+}
 
 export default function Manual() {
   const acc = useAccess();
@@ -104,19 +136,15 @@ export default function Manual() {
   const readOnly = !!acc.auditor;
   const canDelete = (p: ManualPage) => !readOnly && (acc.role === 'admin' || acc.role === null || !p.createdBy || p.createdBy === me);
   const list = useManuals();
-  const [sel, setSel] = useState<string | null>(pageFromHash);
+  // 📚 라이브러리: readId = 보고 있는 페이지 (없으면 책 카드) · ✏️ 쓰기: editId = 고치는 페이지 (없으면 처음 화면)
+  const [view, setView] = useState<'library' | 'write'>(() => (hashParam('p') ? 'write' : 'library'));
+  const [readId, setReadId] = useState<string | null>(() => hashParam('r'));
+  const [editId, setEditId] = useState<string | null>(() => hashParam('p'));
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'library' | 'write'>(() => (pageFromHash() ? 'write' : 'library'));
   const [find, setFind] = useState(''); // 검색에서 열면 본문에 표시할 글자
-  const openPage = (id: string, f = '') => {
-    setSel(id);
-    setFind(f);
-    setView('write');
-    setQ('');
-    window.scrollTo({ top: 0 });
-  };
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const [navOpen, setNavOpen] = useState(false); // 휴대폰: 목록 펼치기
+  const [pickEdit, setPickEdit] = useState(false); // 쓰기 처음: 고칠 것 고르기 펼침
 
   const kids = useMemo(() => {
     const m = new Map<string, ManualPage[]>();
@@ -128,21 +156,40 @@ export default function Manual() {
     return m;
   }, [list]);
   const byId = useMemo(() => new Map((list ?? []).map((p) => [p.id, p])), [list]);
-  const page = sel ? byId.get(sel) : undefined;
-  // 처음: 주소의 페이지 → 없으면 맨 위 페이지
+  const rootOf = (p: ManualPage): ManualPage => {
+    let r = p;
+    for (let i = 0; i < 30 && r.parentId && byId.has(r.parentId); i++) r = byId.get(r.parentId)!;
+    return r;
+  };
+  const readPage = readId ? byId.get(readId) : undefined;
+  const editPage = editId ? byId.get(editId) : undefined;
+  const cur = view === 'library' ? readPage : editPage;
+  const book = cur ? rootOf(cur) : undefined;
+
   useEffect(() => {
-    if (!list) return;
-    if (!sel || !byId.has(sel)) setSel(kids.get('')?.[0]?.id ?? null);
-  }, [list, sel, byId, kids]);
-  useEffect(() => {
-    if (view === 'library') {
-      if (window.location.hash !== '#/manual') window.history.replaceState(null, '', '#/manual');
-      return;
-    }
-    if (!sel) return;
-    const h = `#/manual?p=${sel}`;
+    const h = view === 'library' ? (readId ? `#/manual?r=${readId}` : '#/manual') : editId ? `#/manual?p=${editId}` : '#/manual?w=1';
     if (window.location.hash !== h) window.history.replaceState(null, '', h);
-  }, [sel, view]);
+  }, [view, readId, editId]);
+  useEffect(() => {
+    if (hashParam('w')) setView('write');
+  }, []);
+
+  const openRead = (id: string | null, f = '') => {
+    setView('library');
+    setReadId(id);
+    setFind(f);
+    setQ('');
+    setNavOpen(false);
+    window.scrollTo({ top: 0 });
+  };
+  const openEdit = (id: string | null) => {
+    setView('write');
+    setEditId(id);
+    setFind('');
+    setNavOpen(false);
+    setPickEdit(false);
+    window.scrollTo({ top: 0 });
+  };
 
   const [importing, setImporting] = useState('');
   const importFiles = async (files: File[]) => {
@@ -151,11 +198,10 @@ export default function Manual() {
     try {
       const { importNotion } = await import('../lib/notionImport');
       const r = await importNotion(files, { me, myName, parentId: null, startOrder: kids.get('')?.at(-1)?.order ?? 0, onProgress: setImporting });
-      if (r.rootIds[0]) openPage(r.rootIds[0]);
-      setNavOpen(false);
-      const lines = [`노션에서 페이지 ${r.pages}개${r.images ? ` · 사진 ${r.images}장` : ''}을 가져왔어요.`];
+      if (r.rootIds[0]) openRead(r.rootIds[0]);
+      const lines = [`노션에서 가져왔어요: 페이지 ${r.pages}개${r.images ? ` · 사진 ${r.images}장` : ''}${r.files ? ` · 파일 ${r.files}개` : ''} (📚 라이브러리에 들어갔어요)`];
       if (r.missing.length) lines.push(`zip 안에서 못 찾은 사진 ${r.missing.length}장: ${r.missing.slice(0, 5).join(', ')}${r.missing.length > 5 ? ' …' : ''}`);
-      if (r.failed) lines.push(`사진 올리기 실패: ${r.failed}${/permission|unauthorized/i.test(r.failed) ? ' — deploy.bat 를 돌려야 사진을 올릴 수 있어요' : ''}`);
+      if (r.failed) lines.push(`올리기 실패: ${r.failed}${/permission|unauthorized/i.test(r.failed) ? ' — deploy.bat 를 돌려야 사진 · 파일을 올릴 수 있어요' : ''}`);
       window.alert(lines.join('\n'));
     } catch (e) {
       window.alert(`가져오지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
@@ -163,14 +209,38 @@ export default function Manual() {
       setImporting('');
     }
   };
-  const create = async (parentId: string | null) => {
+  const newPage = (parentId: string | null, extra: Partial<ManualPage> = {}): ManualPage => {
     const sib = kids.get(parentId ?? '') ?? [];
-    const p: ManualPage = { id: uid(), title: '', icon: '📄', parentId, order: (sib.at(-1)?.order ?? 0) + 1, html: '', createdAt: new Date().toISOString(), createdBy: me, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName };
+    const now = new Date().toISOString();
+    return { id: uid(), title: '', icon: '📄', parentId, order: (sib.at(-1)?.order ?? 0) + 1, html: '', createdAt: now, createdBy: me, updatedAt: now, updatedBy: me, updatedName: myName, ...extra };
+  };
+  const create = async (parentId: string | null) => {
+    const p = newPage(parentId);
     await saveManual(p);
     if (parentId) setClosed((s) => new Set([...s].filter((x) => x !== parentId)));
-    setSel(p.id);
-    setView('write');
-    setNavOpen(false);
+    openEdit(p.id);
+  };
+  // 📎 파일만 올리기: 파일 이름을 제목으로 새 매뉴얼 (사진은 사진 · 나머지는 받기 칸)
+  const [fileUp, setFileUp] = useState('');
+  const uploadFilesOnly = async (files: File[]) => {
+    if (!files.length) return;
+    const base = files[0].name.replace(/\.[^.]+$/, '');
+    const p = newPage(null, { title: files.length > 1 ? `${base} 외 ${files.length - 1}개` : base, icon: '📎' });
+    let html = '';
+    try {
+      for (const [i, f] of files.entries()) {
+        setFileUp(`올리는 중 ${i + 1}/${files.length}…`);
+        if (f.size > 50 * 1024 * 1024) throw new Error(`${f.name}: 50MB 넘는 파일은 못 올려요`);
+        const url = await uploadManualImage(p.id, f);
+        html += /^image\/(png|jpe?g|gif|webp)$/.test(f.type) ? `<p><img src="${url.replace(/"/g, '%22')}" class="mn-img-l"></p>` : fileBlockHtml(url, f.name, f.size);
+      }
+      await saveManual({ ...p, html });
+      openRead(p.id);
+    } catch (e) {
+      window.alert(`파일을 못 올렸어요: ${e instanceof Error ? e.message : String(e)}${/permission|unauthorized/i.test(String(e)) ? ' — deploy.bat 를 돌려야 파일을 올릴 수 있어요' : ''}`);
+    } finally {
+      setFileUp('');
+    }
   };
   const remove = async (p: ManualPage) => {
     const all: string[] = [];
@@ -181,7 +251,8 @@ export default function Manual() {
     walk(p.id);
     if (!window.confirm(`'${p.title || '제목 없음'}' ${all.length > 1 ? `와 하위 페이지 ${all.length - 1}개를` : '를'} 지울까요? 되돌릴 수 없어요.`)) return;
     for (const id of all) await deleteManual(id);
-    if (all.includes(sel ?? '')) setSel(p.parentId ?? null);
+    if (all.includes(editId ?? '')) setEditId(p.parentId ?? null);
+    if (all.includes(readId ?? '')) setReadId(p.parentId ?? null);
   };
   const move = (p: ManualPage, dir: -1 | 1) => {
     const sib = kids.get(p.parentId && byId.has(p.parentId) ? p.parentId : '') ?? [];
@@ -202,11 +273,6 @@ export default function Manual() {
     }
     return m;
   }, [list]);
-  const rootOf = (p: ManualPage): ManualPage => {
-    let r = p;
-    for (let i = 0; i < 30 && r.parentId && byId.has(r.parentId); i++) r = byId.get(r.parentId)!;
-    return r;
-  };
   const query = q.trim().toLowerCase();
   const books = kids.get('') ?? [];
   const countIn = (id: string): number => 1 + (kids.get(id) ?? []).reduce((a, c) => a + countIn(c.id), 0);
@@ -227,205 +293,290 @@ export default function Manual() {
         if (snips.length < 3) snips.push([(i > 40 ? '…' : '') + text.slice(Math.max(0, i - 40), i), text.slice(i, i + query.length), text.slice(i + query.length, i + query.length + 70) + (i + query.length + 70 < text.length ? '…' : '')]);
       }
       if (!n && !inTitle) continue;
-      const book = rootOf(p);
+      const bk = rootOf(p);
       const trailT: string[] = [];
-      for (let x: ManualPage | undefined = p; x && x.id !== book.id; x = x.parentId ? byId.get(x.parentId) : undefined) trailT.unshift(x.title || '제목 없음');
-      let g = out.find((o) => o.book.id === book.id);
-      if (!g) out.push((g = { book, pages: [] }));
+      for (let x: ManualPage | undefined = p; x && x.id !== bk.id; x = x.parentId ? byId.get(x.parentId) : undefined) trailT.unshift(x.title || '제목 없음');
+      let g = out.find((o) => o.book.id === bk.id);
+      if (!g) out.push((g = { book: bk, pages: [] }));
       g.pages.push({ p, path: trailT.join(' › '), snips, n });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, list, textOf, kids, byId]);
   const trail: ManualPage[] = [];
-  for (let p = page; p; p = p.parentId ? byId.get(p.parentId) : undefined) trail.unshift(p);
+  for (let p = cur; p; p = p.parentId ? byId.get(p.parentId) : undefined) trail.unshift(p);
 
-  const tree = (parent: string, depth: number): ReactNode =>
-    (kids.get(parent) ?? []).map((p) => {
-      const has = (kids.get(p.id) ?? []).length > 0;
-      const open = !closed.has(p.id);
-      return (
-        <div key={p.id}>
-          <div className={`mn-row ${sel === p.id ? 'on' : ''}`} style={{ paddingLeft: 6 + depth * 14 }}>
-            <button className="mn-caret" onClick={() => setClosed((s) => (s.has(p.id) ? new Set([...s].filter((x) => x !== p.id)) : new Set([...s, p.id])))} style={{ visibility: has ? 'visible' : 'hidden' }} aria-label={open ? '접기' : '펼치기'}>
-              {open ? '▾' : '▸'}
-            </button>
-            <button
-              className="mn-row-name"
-              onClick={() => {
-                openPage(p.id);
-                setNavOpen(false);
-              }}
-            >
-              <span className="mn-row-ic">{p.icon || '📄'}</span>
-              <span className="mn-row-t">{p.title || '제목 없음'}</span>
-            </button>
-            {!readOnly && (
-              <span className="mn-row-act">
-                <button title="위로" onClick={() => move(p, -1)}>
-                  ↑
-                </button>
-                <button title="아래로" onClick={() => move(p, 1)}>
-                  ↓
-                </button>
-                <button title="하위 페이지 추가" onClick={() => void create(p.id)}>
-                  ＋
-                </button>
-                {canDelete(p) && (
-                  <button title="지우기" onClick={() => void remove(p)}>
-                    🗑
+  /** 책 안 페이지 목록 (하위 탭) · edit = 고치기 버튼까지 */
+  const row = (p: ManualPage, depth: number, edit: boolean): ReactNode => {
+    const ch = kids.get(p.id) ?? [];
+    const open = !closed.has(p.id);
+    const on = cur?.id === p.id;
+    return (
+      <div key={p.id}>
+        <div className={`mn-row ${on ? 'on' : ''}`} style={{ paddingLeft: 6 + depth * 14 }}>
+          <button className="mn-caret" onClick={() => setClosed((s) => (s.has(p.id) ? new Set([...s].filter((x) => x !== p.id)) : new Set([...s, p.id])))} style={{ visibility: ch.length ? 'visible' : 'hidden' }} aria-label={open ? '접기' : '펼치기'}>
+            {open ? '▾' : '▸'}
+          </button>
+          <button className="mn-row-name" onClick={() => (edit ? openEdit(p.id) : openRead(p.id))}>
+            <span className="mn-row-ic">{p.icon || '📄'}</span>
+            <span className="mn-row-t">{p.title || '제목 없음'}</span>
+          </button>
+          {edit && !readOnly && (
+            <span className="mn-row-act">
+              {depth > 0 && (
+                <>
+                  <button title="위로" onClick={() => move(p, -1)}>
+                    ↑
                   </button>
-                )}
-              </span>
-            )}
-          </div>
-          {has && open && tree(p.id, depth + 1)}
+                  <button title="아래로" onClick={() => move(p, 1)}>
+                    ↓
+                  </button>
+                </>
+              )}
+              <button title="하위 페이지 추가" onClick={() => void create(p.id)}>
+                ＋
+              </button>
+              {canDelete(p) && (
+                <button title="지우기" onClick={() => void remove(p)}>
+                  🗑
+                </button>
+              )}
+            </span>
+          )}
         </div>
-      );
-    });
+        {open && ch.map((c) => row(c, depth + 1, edit))}
+      </div>
+    );
+  };
+  const side = (edit: boolean) =>
+    book && (edit || countIn(book.id) > 1) ? (
+      <aside className={`mn-side ${navOpen ? 'open' : ''}`}>
+        <button className="mn-side-toggle" onClick={() => setNavOpen((v) => !v)}>
+          {book.icon || '📘'} {book.title || '제목 없음'} 목차 {navOpen ? '▴' : '▾'}
+        </button>
+        <div className="mn-side-body">
+          <div className="mn-tree">{row(book, 0, edit)}</div>
+          {edit && !readOnly && (
+            <button className="mn-new" onClick={() => void create(cur?.id ?? book.id)}>
+              ＋ 하위 페이지
+            </button>
+          )}
+        </div>
+      </aside>
+    ) : null;
+
+  const bookCard = (b: ManualPage, onClick: () => void) => (
+    <button key={b.id} className="mn-book" onClick={onClick} style={{ ['--bk' as string]: bookColor(b.id) }}>
+      <span className="mn-book-cover">
+        <span className="mn-book-ic">{b.icon || '📘'}</span>
+        <span className="mn-book-t">{b.title || '제목 없음'}</span>
+      </span>
+      <span className="mn-book-info">
+        <span className="mn-book-snip">{(textOf.get(b.id) ?? '').slice(0, 90) || '아직 내용이 없어요'}</span>
+        <span className="mn-book-meta">
+          페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
+        </span>
+      </span>
+    </button>
+  );
 
   return (
     <div className="page mn-page">
       <div className="page-head">
         <h1>📘 매뉴얼</h1>
-        <div className="mn-top">
-          <div className="mn-tabs">
-            <button className={view === 'library' ? 'on' : ''} onClick={() => (setView('library'), setQ(''))}>
-              📚 라이브러리
-            </button>
-            <button className={view === 'write' ? 'on' : ''} onClick={() => (setView('write'), setQ(''))}>
-              ✏️ 쓰기 · 올리기
-            </button>
-          </div>
-          <input className="mn-gsearch" placeholder="🔍 모든 매뉴얼에서 찾기 — 제목 · 내용" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <p className="muted mn-help" hidden={view !== 'write'}>업무 매뉴얼을 노션처럼 페이지로 정리해요. 왼쪽에서 페이지 · 하위 페이지를 만들고, 오른쪽에 바로 쓰면 저절로 저장돼요. 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요.</p>
       </div>
-      {results ? (
-        <div className="mn-results">
-          <p className="muted small">
-            ‘{q.trim()}’ — {results.length ? `${results.length}권 · 페이지 ${results.reduce((a, g) => a + g.pages.length, 0)}곳에서 찾았어요` : '찾는 내용이 없어요'}
-          </p>
-          {results.map((g) => (
-            <section key={g.book.id} className="mn-res-book">
-              <h3>
-                <span className="mn-res-cover" style={{ background: bookColor(g.book.id) }}>{g.book.icon || '📘'}</span>
-                {g.book.title || '제목 없음'}
-              </h3>
-              {g.pages.map(({ p, path, snips, n }) => (
-                <button key={p.id} className="mn-res" onClick={() => openPage(p.id, q.trim())}>
-                  <span className="mn-res-t">
-                    {p.icon || '📄'} {path || p.title || '제목 없음'}
-                    {n > 0 && <span className="mn-res-n">{n}곳</span>}
-                  </span>
-                  {snips.map(([a, m, b], i) => (
-                    <span key={i} className="mn-res-s">
-                      {a}
-                      <mark>{m}</mark>
-                      {b}
-                    </span>
-                  ))}
-                </button>
-              ))}
-            </section>
-          ))}
-        </div>
-      ) : view === 'library' ? (
-        <div className="mn-lib">
-          {list === null ? (
-            <p className="muted small">불러오는 중…</p>
-          ) : (
-            <>
-              {books.map((b) => {
-                const first = (textOf.get(b.id) ?? '').slice(0, 90);
-                return (
-                  <button key={b.id} className="mn-book" onClick={() => openPage(b.id)} style={{ ['--bk' as string]: bookColor(b.id) }}>
-                    <span className="mn-book-cover">
-                      <span className="mn-book-ic">{b.icon || '📘'}</span>
-                      <span className="mn-book-t">{b.title || '제목 없음'}</span>
-                    </span>
-                    <span className="mn-book-info">
-                      <span className="mn-book-snip">{first || '아직 내용이 없어요'}</span>
-                      <span className="mn-book-meta">
-                        페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-              {!readOnly && (
-                <button className="mn-book add" onClick={() => void create(null)}>
-                  <span className="mn-book-cover">
-                    <span className="mn-book-ic">＋</span>
-                    <span className="mn-book-t">새 매뉴얼</span>
-                  </span>
-                </button>
-              )}
-              {!readOnly && (
-                <label className={`mn-book add${importing ? ' busy' : ''}`}>
-                  <span className="mn-book-cover">
-                    <span className="mn-book-ic">📥</span>
-                    <span className="mn-book-t">{importing || '노션에서 가져오기'}</span>
-                  </span>
-                  <input type="file" accept=".zip,.html,.htm,.md" multiple hidden disabled={!!importing} onChange={(e) => {
-                    const fs = [...(e.target.files ?? [])];
-                    e.target.value = '';
-                    void importFiles(fs);
-                  }} />
-                </label>
-              )}
-            </>
-          )}
-        </div>
-      ) : (
-      <div className="mn-wrap">
-        <aside className={`mn-side ${navOpen ? 'open' : ''}`}>
-          <button className="mn-side-toggle" onClick={() => setNavOpen((v) => !v)}>
-            📚 페이지 목록 {navOpen ? '▴' : '▾'}
+      <div className="seg ord-tabs">
+        <button className={view === 'library' ? 'on' : ''} onClick={() => openRead(null)}>
+          📚 라이브러리
+        </button>
+        {!readOnly && (
+          <button className={view === 'write' ? 'on' : ''} onClick={() => openEdit(null)}>
+            ✏️ 쓰기
           </button>
-          <div className="mn-side-body">
-            {list === null ? <p className="muted small">불러오는 중…</p> : <div className="mn-tree">{tree('', 0)}</div>}
-            {!readOnly && (
-              <button className="mn-new" onClick={() => void create(null)}>
-                ＋ 새 페이지
-              </button>
-            )}
-            {!readOnly && (
-              <label className={`mn-import${importing ? ' busy' : ''}`} title="노션 페이지 ··· › 내보내기 (HTML 또는 Markdown, 하위 페이지 포함) 로 받은 zip 을 그대로 올리면 모양 그대로 들어와요">
-                {importing || '📥 노션에서 가져오기'}
-                <input
-                  type="file"
-                  accept=".zip,.html,.htm,.md"
-                  multiple
-                  hidden
-                  disabled={!!importing}
-                  onChange={(e) => {
-                    const fs = [...(e.target.files ?? [])];
-                    e.target.value = '';
-                    void importFiles(fs);
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        </aside>
-        <section className="mn-main">
-          {list === null ? null : !page ? (
-            <div className="mn-empty">
-              <p>아직 매뉴얼이 없어요.</p>
-              {!readOnly && (
-                <button className="primary" onClick={() => void create(null)}>
-                  ＋ 첫 페이지 만들기
-                </button>
-              )}
+        )}
+      </div>
+
+      {view === 'library' && !readPage && (
+        <>
+          <input className="mn-gsearch" placeholder="🔍 모든 매뉴얼에서 찾기 — 제목 · 내용" value={q} onChange={(e) => setQ(e.target.value)} />
+          {results ? (
+            <div className="mn-results">
+              <p className="muted small">
+                ‘{q.trim()}’ — {results.length ? `${results.length}권 · 페이지 ${results.reduce((a, g) => a + g.pages.length, 0)}곳에서 찾았어요` : '찾는 내용이 없어요'}
+              </p>
+              {results.map((g) => (
+                <section key={g.book.id} className="mn-res-book">
+                  <h3>
+                    <span className="mn-res-cover" style={{ background: bookColor(g.book.id) }}>
+                      {g.book.icon || '📘'}
+                    </span>
+                    {g.book.title || '제목 없음'}
+                  </h3>
+                  {g.pages.map(({ p, path, snips, n }) => (
+                    <button key={p.id} className="mn-res" onClick={() => openRead(p.id, q.trim())}>
+                      <span className="mn-res-t">
+                        {p.icon || '📄'} {path || p.title || '제목 없음'}
+                        {n > 0 && <span className="mn-res-n">{n}곳</span>}
+                      </span>
+                      {snips.map(([a, m, b], i) => (
+                        <span key={i} className="mn-res-s">
+                          {a}
+                          <mark>{m}</mark>
+                          {b}
+                        </span>
+                      ))}
+                    </button>
+                  ))}
+                </section>
+              ))}
             </div>
           ) : (
-            <PageEditor key={page.id} page={page} trail={trail} readOnly={readOnly} me={me} myName={myName} subPages={kids.get(page.id) ?? []} onOpen={(id) => openPage(id)} onAddSub={() => void create(page.id)} find={find} />
+            <div className="mn-lib">
+              {list === null ? <p className="muted small">불러오는 중…</p> : books.length ? books.map((b) => bookCard(b, () => openRead(b.id))) : <p className="muted">아직 매뉴얼이 없어요. ✏️ 쓰기에서 새로 쓰거나 노션에서 가져와 주세요.</p>}
+            </div>
           )}
-        </section>
-      </div>
+        </>
+      )}
+
+      {view === 'library' && readPage && (
+        <div className={`mn-wrap ${side(false) ? '' : 'solo'}`}>
+          {side(false)}
+          <section className="mn-main">
+            <PageReader
+              page={readPage}
+              trail={trail}
+              subPages={kids.get(readPage.id) ?? []}
+              find={find}
+              onOpen={(id) => openRead(id)}
+              onBack={() => openRead(null)}
+              onEdit={readOnly ? undefined : () => openEdit(readPage.id)}
+            />
+          </section>
+        </div>
+      )}
+
+      {view === 'write' && !editPage && (
+        <div className="mn-start">
+          <div className="mn-start-btns">
+            <button className="mn-start-btn" onClick={() => void create(null)}>
+              <span className="ic">＋</span>
+              <b>새로 쓰기</b>
+              <span className="muted small">빈 페이지에서 시작</span>
+            </button>
+            <label className={`mn-start-btn ${importing ? 'busy' : ''}`}>
+              <span className="ic">📥</span>
+              <b>{importing || '노션에서 가져오기'}</b>
+              <span className="muted small">노션 ··· › 내보내기(HTML · 하위 페이지 포함) zip 을 그대로</span>
+              <input type="file" accept=".zip,.html,.htm,.md" multiple hidden disabled={!!importing} onChange={(e) => {
+                const fs = [...(e.target.files ?? [])];
+                e.target.value = '';
+                void importFiles(fs);
+              }} />
+            </label>
+            <label className={`mn-start-btn ${fileUp ? 'busy' : ''}`}>
+              <span className="ic">📎</span>
+              <b>{fileUp || '파일만 올리기'}</b>
+              <span className="muted small">PDF · 엑셀 · 한글 · 사진 … (50MB 까지)</span>
+              <input type="file" multiple hidden disabled={!!fileUp} onChange={(e) => {
+                const fs = [...(e.target.files ?? [])];
+                e.target.value = '';
+                void uploadFilesOnly(fs);
+              }} />
+            </label>
+            <button className={`mn-start-btn ${pickEdit ? 'on' : ''}`} onClick={() => setPickEdit((v) => !v)}>
+              <span className="ic">✏️</span>
+              <b>수정하기</b>
+              <span className="muted small">이미 올린 것 중에 골라서</span>
+            </button>
+          </div>
+          {pickEdit && (
+            <div className="mn-lib">
+              {books.length ? books.map((b) => bookCard(b, () => openEdit(b.id))) : <p className="muted">아직 올린 매뉴얼이 없어요.</p>}
+            </div>
+          )}
+          <p className="muted small mn-help">
+            쓸 때: 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요. 쓰는 대로 저절로 저장돼요.
+          </p>
+        </div>
+      )}
+
+      {view === 'write' && editPage && (
+        <div className="mn-wrap">
+          {side(true)}
+          <section className="mn-main">
+            <div className="mn-edit-bar">
+              <button className="ghost small" onClick={() => openEdit(null)}>
+                ← 쓰기 처음으로
+              </button>
+              <button className="primary small" onClick={() => openRead(editPage.id)}>
+                ✓ 다 썼어요 · 보기
+              </button>
+            </div>
+            <PageEditor key={editPage.id} page={editPage} trail={trail} readOnly={readOnly} me={me} myName={myName} subPages={kids.get(editPage.id) ?? []} onOpen={(id) => openEdit(id)} onAddSub={() => void create(editPage.id)} />
+          </section>
+        </div>
       )}
     </div>
+  );
+}
+
+/** 완성된 페이지 보기 (라이브러리) — 고치려면 ✏️ 수정 */
+function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { page: ManualPage; trail: ManualPage[]; subPages: ManualPage[]; find?: string; onOpen: (id: string) => void; onBack: () => void; onEdit?: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const html = useMemo(() => sanitizeHtml(page.html), [page.html]);
+  useFindHighlight(box, find, page.id + html.length);
+  return (
+    <article className="mn-doc mn-reading">
+      <div className="mn-crumbs">
+        <button onClick={onBack}>📚 라이브러리</button>
+        {trail.map((p) => (
+          <span key={p.id}>
+            <span className="mn-sep">/</span>
+            <button onClick={() => onOpen(p.id)}>
+              {p.icon || '📄'} {p.title || '제목 없음'}
+            </button>
+          </span>
+        ))}
+        <span className="mn-crumb-right">
+          <span className="muted small">
+            {page.updatedName ? `${page.updatedName} · ` : ''}
+            {fmtTime(page.updatedAt)}
+          </span>
+          {onEdit && (
+            <button className="mn-edit-btn" onClick={onEdit}>
+              ✏️ 수정
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="mn-head">
+        <div className="mn-icon static">{page.icon || '📄'}</div>
+        <h2 className="mn-title mn-title-read">{page.title || '제목 없음'}</h2>
+      </div>
+      <div
+        ref={box}
+        className="mn-body"
+        onClick={(e) => {
+          const th = (e.target as HTMLElement).closest('.mn-toggle-h') as HTMLElement | null;
+          if (th?.parentElement?.classList.contains('mn-toggle')) {
+            const t = th.parentElement;
+            t.setAttribute('data-open', t.getAttribute('data-open') === 'true' ? 'false' : 'true');
+          }
+          const img = (e.target as HTMLElement).closest('img');
+          if (img) window.open(img.src, '_blank', 'noopener');
+        }}
+        dangerouslySetInnerHTML={{ __html: html || '<p class="muted">비어 있어요</p>' }}
+      />
+      {subPages.length > 0 && (
+        <div className="mn-subs">
+          {subPages.map((p) => (
+            <button key={p.id} className="mn-sub" onClick={() => onOpen(p.id)}>
+              {p.icon || '📄'} {p.title || '제목 없음'}
+            </button>
+          ))}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -464,39 +615,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     markEmpty();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.html]);
-  // 검색에서 열었으면: 찾은 글자를 표시하고 첫 곳으로 (접힌 토글은 펼침)
-  useEffect(() => {
-    const el = ed.current;
-    const hl = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
-    hl?.delete('mn-find');
-    if (!el || !find) return;
-    const t = window.setTimeout(() => {
-      const ranges: Range[] = [];
-      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const f = find.toLowerCase();
-      for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
-        const low = n.data.toLowerCase();
-        for (let i = low.indexOf(f); i >= 0; i = low.indexOf(f, i + f.length)) {
-          const r = document.createRange();
-          r.setStart(n, i);
-          r.setEnd(n, i + f.length);
-          ranges.push(r);
-        }
-      }
-      if (!ranges.length) return;
-      for (const r of ranges) {
-        let x: HTMLElement | null = (r.startContainer as Text).parentElement;
-        while (x && x !== el) {
-          if (x.classList.contains('mn-toggle')) x.setAttribute('data-open', 'true');
-          x = x.parentElement;
-        }
-      }
-      const H = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
-      if (hl && H) hl.set('mn-find', new H(...ranges));
-      (ranges[0].startContainer as Text).parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    }, 150);
-    return () => window.clearTimeout(t);
-  }, [find, page.id]);
+  useFindHighlight(ed, find, page.id);
   useEffect(() => {
     if (document.activeElement?.classList.contains('mn-title')) return;
     setTitle(page.title);
@@ -691,19 +810,21 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     else document.execCommand('createLink', false, u);
     later();
   };
+  /** 사진은 사진으로 · 그 밖의 파일은 📎 첨부 칸으로 */
   const insertImages = async (files: File[]) => {
-    const imgs = files.filter((f) => f.type.startsWith('image/'));
+    const imgs = files;
     if (!imgs.length) return;
     setUploading((n) => n + imgs.length);
     for (const f of imgs) {
       try {
-        if (f.size > 20 * 1024 * 1024) throw new Error('20MB 넘는 사진은 못 올려요');
+        if (f.size > 50 * 1024 * 1024) throw new Error('50MB 넘는 파일은 못 올려요');
         const url = await uploadManualImage(page.id, f);
         focusEd();
-        document.execCommand('insertHTML', false, `<p><img src="${url.replace(/"/g, '%22')}" alt="${f.name.replace(/["<>]/g, '')}" class="mn-img-l"></p><p><br></p>`);
+        const isImg = /^image\/(png|jpe?g|gif|webp)$/.test(f.type);
+        document.execCommand('insertHTML', false, isImg ? `<p><img src="${url.replace(/"/g, '%22')}" alt="${f.name.replace(/["<>]/g, '')}" class="mn-img-l"></p><p><br></p>` : `${fileBlockHtml(url, f.name, f.size)}<p><br></p>`);
         later();
       } catch (e) {
-        window.alert(`사진을 못 올렸어요: ${(e as Error).message}`);
+        window.alert(`파일을 못 올렸어요: ${(e as Error).message}`);
       } finally {
         setUploading((n) => n - 1);
       }
@@ -1002,7 +1123,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           </span>
         ))}
         <span className="mn-status">
-          {uploading > 0 ? `🖼 사진 올리는 중 (${uploading})…` : status === 'saving' ? '저장 중…' : status === 'saved' ? '✓ 저장됨' : status === 'error' ? '⚠ 저장 못 함 — 인터넷 확인' : ''}
+          {uploading > 0 ? `📤 올리는 중 (${uploading})…` : status === 'saving' ? '저장 중…' : status === 'saved' ? '✓ 저장됨' : status === 'error' ? '⚠ 저장 못 함 — 인터넷 확인' : ''}
           {page.updatedAt && <span className="muted"> · 마지막 수정 {page.updatedName ? `${page.updatedName} ` : ''}{fmtTime(page.updatedAt)}</span>}
         </span>
       </div>
@@ -1150,6 +1271,9 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           <Btn on={() => block('image')} title="사진 넣기 (붙여넣기 · 끌어다 놓기도 돼요)" wide>
             🖼 사진
           </Btn>
+          <Btn on={() => block('image')} title="파일 첨부 (PDF · 엑셀 · 한글 등 · 끌어다 놓기도 돼요)" wide>
+            📎 파일
+          </Btn>
           <Btn
             on={() => {
               cmd('removeFormat');
@@ -1164,7 +1288,6 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
       <input
         ref={fileIn}
         type="file"
-        accept="image/*"
         multiple
         hidden
         onChange={(e) => {
@@ -1198,7 +1321,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         onPaste={(e) => {
           if (readOnly) return;
           const files = [...e.clipboardData.files];
-          if (files.some((f) => f.type.startsWith('image/'))) {
+          if (files.length) {
             e.preventDefault();
             void insertImages(files);
             return;
@@ -1213,7 +1336,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         onDrop={(e) => {
           if (readOnly) return;
           const files = [...e.dataTransfer.files];
-          if (files.some((f) => f.type.startsWith('image/'))) {
+          if (files.length) {
             e.preventDefault();
             const pos = (document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null }).caretRangeFromPoint?.(e.clientX, e.clientY);
             if (pos) {

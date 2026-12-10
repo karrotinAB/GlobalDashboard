@@ -3,7 +3,7 @@
 //   하위 페이지(폴더) → 하위 페이지 · 사진(zip 안) → 매뉴얼 사진으로 올림 · 체크리스트 · 콜아웃 · 글자색/배경색 · 토글 · 표 · 코드
 //   fflate · marked 는 가져오기를 누를 때만 불러옴
 import { uid } from './date';
-import { sanitizeHtml, saveManual, uploadManualImage, type ManualPage } from './manuals';
+import { fileBlockHtml, sanitizeHtml, saveManual, uploadManualImage, type ManualPage } from './manuals';
 
 // 노션 색 이름 → 매뉴얼 색
 const NOTION: Record<string, { fg: string; bg: string }> = {
@@ -154,7 +154,9 @@ function fromNotionHtml(text: string) {
     const box = doc.createElement('div');
     box.className = 'mn-toggle';
     box.setAttribute('data-open', 'false');
-    const hTag = s?.querySelector('h1,h2,h3')?.tagName.toLowerCase() ?? (s?.closest('h1,h2,h3')?.tagName.toLowerCase());
+    // 제목 토글: 노션은 <summary style="font-size:1.5em"> 처럼 크기로 표시
+    const fs = Number((s?.getAttribute('style') ?? '').match(/font-size:\s*([\d.]+)em/)?.[1] ?? 0);
+    const hTag = s?.querySelector('h1,h2,h3')?.tagName.toLowerCase() ?? (fs >= 1.8 ? 'h1' : fs >= 1.4 ? 'h2' : fs >= 1.15 ? 'h3' : undefined);
     const h = doc.createElement(hTag ?? 'p');
     h.className = 'mn-toggle-h';
     h.innerHTML = (s?.querySelector('h1,h2,h3') ?? s)?.innerHTML ?? '';
@@ -216,7 +218,7 @@ async function fromNotionMd(text: string) {
 }
 
 /** 본문 안 사진: zip 안 경로면 올리고 주소 바꿈 · 인터넷 주소면 그대로 · 못 찾으면 뺌 */
-type Stat = { images: number; missing: string[]; failed: string };
+type Stat = { images: number; files: number; missing: string[]; failed: string };
 async function fixImages(html: string, pageId: string, pagePath: string, entries: Entries, st: Stat) {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   const dir = dirOf(pagePath);
@@ -244,10 +246,30 @@ async function fixImages(html: string, pageId: string, pagePath: string, entries
       img.remove();
     }
   }
+  // 첨부 파일 (zip 안 PDF · 엑셀 등 링크) → 올리고 📎 받기 칸으로
+  for (const a of [...doc.querySelectorAll('a[href]')]) {
+    const href = a.getAttribute('href') ?? '';
+    if (/^(https?:|mailto:|#)/i.test(href) || /\.(html?|md)$/i.test(href.split('#')[0])) continue;
+    const path = join(dir, safeDecode(href.split('#')[0].split('?')[0]).normalize('NFC'));
+    const name = path.split('/').pop() || 'file';
+    const key = entries.has(path) ? path : [...entries.keys()].find((k) => k.split('/').pop()!.toLowerCase() === name.toLowerCase());
+    const bytes = key ? entries.get(key) : undefined;
+    if (!bytes) continue;
+    try {
+      const url = await uploadManualImage(pageId, new File([new Uint8Array(bytes)], name, { type: 'application/octet-stream' }));
+      const tmp = doc.createElement('div');
+      tmp.innerHTML = fileBlockHtml(url, name, bytes.length);
+      const fig = a.closest('figure');
+      (fig ?? a).replaceWith(...tmp.childNodes);
+      st.files++;
+    } catch (e) {
+      st.failed = e instanceof Error ? e.message : String(e);
+    }
+  }
   return doc.body.innerHTML;
 }
 
-export type ImportResult = { pages: number; images: number; missing: string[]; failed: string; rootIds: string[] };
+export type ImportResult = { pages: number; images: number; files: number; missing: string[]; failed: string; rootIds: string[] };
 
 /** 노션 내보내기 파일들 → 매뉴얼 페이지 (parentId 아래로) */
 export async function importNotion(files: File[], o: { me: string; myName: string; parentId: string | null; startOrder: number; onProgress?: (msg: string) => void }): Promise<ImportResult> {
@@ -259,7 +281,7 @@ export async function importNotion(files: File[], o: { me: string; myName: strin
   // 페이지 id 먼저 (하위 페이지 = '부모 페이지 이름' 폴더 안)
   const idOf = new Map(pagePaths.map((p) => [p.replace(/\.(html?|md)$/i, ''), uid()]));
   const roots: string[] = [];
-  const st: Stat = { images: 0, missing: [], failed: '' };
+  const st: Stat = { images: 0, files: 0, missing: [], failed: '' };
   let order = o.startOrder;
   const childOrder = new Map<string, number>();
   for (const [i, path] of pagePaths.entries()) {

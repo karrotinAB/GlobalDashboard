@@ -43,11 +43,11 @@ service firebase.storage {
       allow delete: if isAny() && notAuditor();
       allow create: if isAny() && request.resource.size < 20 * 1024 * 1024;
     }
-    // 📘 매뉴얼 사진 (모두 보고 올림)
+    // 📘 매뉴얼 사진 · 첨부 파일 (모두 보고 올림 · 50MB 까지)
     match /manuals/{pageId}/{file} {
       allow read: if isAny();
       allow delete: if isAny() && notAuditor();
-      allow create: if isAny() && request.resource.size < 20 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+      allow create: if isAny() && notAuditor() && request.resource.size < 50 * 1024 * 1024;
     }
     // 계약서 원본 (관리자만)
     match /contracts/{id}/{file} {
