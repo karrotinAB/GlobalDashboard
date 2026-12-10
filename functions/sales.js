@@ -127,16 +127,41 @@ const tooLarge = (e) => e?.status === 422 || /RESULT_TOO_LARGE|exceeds the maxim
  * @param days 정렬된 날짜들 ['2026-10-01', …]
  * @returns [{ fallbackDate, rows }]
  */
-export async function fetchSplit(cfg, apiKey, days, fetchImpl, extra) {
+/** 응답이 잘린 것 같은지: 줄 수가 딱 떨어지는 큰 수 (1000 · 5000 …) 이거나, 응답의 전체 건수가 받은 줄보다 많음 */
+export function looksCut(rows, body) {
+  const n = rows.length;
+  if (n >= 1000 && n % 500 === 0) return true;
+  if (body && typeof body === 'object' && !Array.isArray(body)) {
+    for (const k of ['TOTAL_COUNT', 'totalCount', 'total_count', 'TotalCount', 'total', 'TOTAL', 'count', 'COUNT', 'totalRows']) {
+      const t = Number(body[k]);
+      if (Number.isFinite(t) && t > n) return true;
+    }
+  }
+  return false;
+}
+
+export async function fetchSplit(cfg, apiKey, days, fetchImpl, extra, warn) {
+  const half = async () => {
+    const mid = Math.ceil(days.length / 2);
+    return [...(await fetchSplit(cfg, apiKey, days.slice(0, mid), fetchImpl, extra, warn)), ...(await fetchSplit(cfg, apiKey, days.slice(mid), fetchImpl, extra, warn))];
+  };
+  let r;
   try {
-    const r = await fetchSales(cfg, apiKey, days[0], days[days.length - 1], fetchImpl, extra);
-    return [{ fallbackDate: days.length === 1 ? days[0] : undefined, rows: r.rows }];
+    r = await fetchSales(cfg, apiKey, days[0], days[days.length - 1], fetchImpl, extra);
   } catch (e) {
     if (!tooLarge(e) || days.length <= 1) throw e;
-    const mid = Math.ceil(days.length / 2);
-    return [...(await fetchSplit(cfg, apiKey, days.slice(0, mid), fetchImpl, extra)), ...(await fetchSplit(cfg, apiKey, days.slice(mid), fetchImpl, extra))];
+    return half();
   }
+  // 말없이 잘려서 온 것 같으면 기간을 반씩 나눠서 다시 (큰 매장의 한 달치가 덜 들어오던 문제)
+  if (looksCut(r.rows, r.body)) {
+    if (days.length > 1) return half();
+    warn?.(`${days[0]} 하루치도 ${r.rows.length}줄에서 잘린 것 같아요`);
+  }
+  return [{ fallbackDate: days.length === 1 ? days[0] : undefined, rows: r.rows }];
 }
+
+/** 날짜들을 n일씩 묶음 (한 번에 너무 긴 기간을 부르지 않게) */
+export const chunkDays = (days, n = 7) => Array.from({ length: Math.ceil(days.length / n) }, (_, i) => days.slice(i * n, i * n + n));
 
 /** 서울 날짜로 오늘부터 n일 전까지 ['2026-11-12', '2026-11-11', …] */
 export function lastDays(n, now = new Date()) {
@@ -201,7 +226,10 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
     if (cfg.endParam) {
       // 기간 API: 날짜 구간 한 번에
       try {
-        for (const part of await fetchSplit(cfg, apiKey, sorted, fetchImpl, u.extra)) groups.push({ ...part, code: u.code, store: u.store });
+        // 한 달을 통째로 부르면 큰 매장은 응답이 잘릴 수 있어서 7일씩 나눠서
+        const got = []; // 다 받은 뒤에만 넣음 (중간에 실패해서 지점별로 다시 부를 때 두 번 더해지지 않게)
+        for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, u.extra, (w) => errors.push(`${label}: ${w}`))) got.push({ ...part, code: u.code, store: u.store });
+        groups.push(...got);
       } catch (e) {
         if (u.store) {
           errors.push(`${label}: ${e.message}`);
@@ -216,7 +244,9 @@ export async function syncSalesDates(db, cfg, apiKey, dates, codes, { fetchImpl 
         const failed = [];
         for (const [abbr, sid] of abbrs) {
           try {
-            for (const part of await fetchSplit(cfg, apiKey, sorted, fetchImpl, { ...u.extra, [bp]: abbr })) groups.push({ ...part, code: u.code, store: sid });
+            const got = [];
+            for (const ch of chunkDays(sorted)) for (const part of await fetchSplit(cfg, apiKey, ch, fetchImpl, { ...u.extra, [bp]: abbr }, (w) => errors.push(`${abbr}: ${w}`))) got.push({ ...part, code: u.code, store: sid });
+            groups.push(...got);
           } catch (e2) {
             failed.push(`${abbr}: ${e2.message}`);
           }
