@@ -188,8 +188,8 @@ export async function fetchSplit(cfg, apiKey, days, fetchImpl, extra, warn) {
   return [{ fallbackDate: days.length === 1 ? days[0] : undefined, rows: r.rows }];
 }
 
-/** 날짜들을 n일씩 묶음 — 기간으로 부르면 API 가 날짜를 빠뜨릴 때가 있어서 (3/8~3/14 → 3/8 만 옴) 하루씩 */
-export const chunkDays = (days, n = 1) => Array.from({ length: Math.ceil(days.length / n) }, (_, i) => days.slice(i * n, i * n + n));
+/** 날짜들을 n일씩 묶음 (한 번에 너무 긴 기간을 부르지 않게 · 7일이면 큰 매장도 1만 줄 안 넘음) */
+export const chunkDays = (days, n = 7) => Array.from({ length: Math.ceil(days.length / n) }, (_, i) => days.slice(i * n, i * n + n));
 
 /** 하루씩 부르되 동시에 몇 개씩 (순서는 그대로) */
 async function eachDay(chunks, fn, n = 4) {
