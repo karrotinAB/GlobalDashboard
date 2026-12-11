@@ -80,9 +80,9 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     const co = coOf(u.companyId);
     // ── 주문 단계
     push('erp', u, live.filter((o) => o.realOrder && !o.erp), orderHref(live.find((o) => o.realOrder && !o.erp) ?? live[0] ?? u.orders[0]));
-    // '패킹 업무협조전 쓰기' 는 일단 뺌 (다시 쓰려면 아래 줄 · ACTS · TRACK 에 coop)
-    void packAll; // '패킹 중' = 관리부 패킹에 올라 있는 주문 (모두 같은 기준)
-    push('packing', u, live.filter((o) => o.erp && !o.packListDone && !o.erpArchive && !!(o.acceptDate || o.orderDate)), orderHref(live[0] ?? u.orders[0]));
+    // PM: 'ERP 등록 → 패킹 업무협조전 쓰기(✓) → 패킹 중' · 무역사무 · 팀장님 · 이사님: 관리부 패킹에 올라 있으면 바로 '패킹 중'
+    if (!packAll) push('coop', u, live.filter((o) => o.erp && !o.packCoopDone && !o.packListDone), '#/coop');
+    push('packing', u, live.filter((o) => o.erp && !o.packListDone && (packAll ? !o.erpArchive && !!(o.acceptDate || o.orderDate) : o.packCoopDone)), orderHref(live[0] ?? u.orders[0]));
     const inv = u.orders.filter((o) => !o.closed && o.erp && o.packListDone && !o.invoice);
     push('invoice', u, inv, orderHref(inv[0] ?? u.orders[0]));
     if (!inShip) continue;
@@ -329,8 +329,8 @@ function TeamTrack({ orders, coOf, cols, invoice }: { orders: O[]; coOf: (id: st
 }
 
 /** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
-const TRACK: ActKey[] = ['erp', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
-const TRACK_LEAD: ActKey[] = TRACK.filter((k) => k !== 'erp'); // 팀장님 · 이사님: 패킹 중부터
+const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
+const TRACK_LEAD: ActKey[] = TRACK.filter((k) => k !== 'erp' && k !== 'coop'); // 팀장님 · 이사님: 패킹 중부터
 const TRACK_TRADE: ActKey[] = TRACK.filter((k) => ACTS.find((a) => a.key === k)!.who.includes('trade')); // 무역사무: 무역사무 할 일만 (입금 받기 빼고)
 type Row = { key: string; label: string; color?: string; acts: Map<ActKey, Chip[]> };
 function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: Row[]; detail: (acts: Map<ActKey, Chip[]>, k: ActKey) => ReactNode; empty?: string }) {
