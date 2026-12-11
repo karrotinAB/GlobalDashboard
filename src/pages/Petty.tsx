@@ -544,8 +544,8 @@ export function EntryTable({ kind, rows, purposes, canDelete = true, purposeLabe
                     </small>
                   </>
                 ) : (
-                  <span title="눌러서 금액 고치기">
-                    ₩
+                  <span className="pc-krw" title="눌러서 금액 고치기">
+                    <span className="pc-krw-sign">₩</span>
                     <EditableText
                       value={e.amount !== undefined ? Math.round(e.amount).toLocaleString('ko-KR') : ''}
                       oneLine

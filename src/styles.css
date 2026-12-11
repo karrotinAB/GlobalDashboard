@@ -10936,3 +10936,7 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .inv-alert-test { display: inline-block; font-size: 11px; padding: 0 6px; margin-right: 6px; border-radius: 999px; background: #e8e3f7; color: #5b4bb0; }
 .inv-alert-lab { padding-left: 2px; }
 .inv-alert-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+/* 전도금 원화 금액: ₩ 와 숫자를 한 줄 · 같은 높이로 */
+.pc-amt-cell .pc-krw { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; vertical-align: middle; }
+.pc-amt-cell .pc-krw-sign { line-height: 1; }
+.pc-amt-cell .pc-krw .cell-view, .pc-amt-cell .pc-krw .editable { min-width: 0; padding: 0 2px; margin: 0; line-height: inherit; }
