@@ -259,6 +259,8 @@ service cloud.firestore {
     }
     match /memAttendance/{id} {
       allow read, write: if isAny();
+      // 글사부 출근 페이지 전용 계정: 근태만 읽기 (실시간)
+      allow read: if signedIn() && role() == 'office';
     }
 
     // 판매 데이터 (서버 함수가 매일 아침 씀): 모두 읽기만

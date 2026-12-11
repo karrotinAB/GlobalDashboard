@@ -3,7 +3,8 @@
 // 데이터: 서버 officeBoard (이름 · 캐릭터 · 색 · 오늘 근태만) — 출근 페이지 전용 계정도 볼 수 있게
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { httpsCallable } from 'firebase/functions';
-import { functions } from '../firebase';
+import { db, functions } from '../firebase';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { DATA_MODE } from '../data/store';
 import { adjustLeave } from '../lib/mem';
 import { characterSrc, charOf } from '../components/ui';
@@ -106,13 +107,26 @@ export default function Office() {
       }
     };
     void load();
-    // 1분마다 시계, 3분마다 근태 다시 (mem 연동이 자주 바뀌지 않아서)
+    // 근태는 대시보드 홈처럼 실시간 (mem 연동으로 바뀌면 바로) · 사람 목록(이름 · 캐릭터)은 처음 한 번
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+    const un =
+      DATA_MODE === 'local'
+        ? () => {}
+        : onSnapshot(
+            query(collection(db, 'memAttendance'), where('date', '==', today)),
+            (snap) => {
+              const attendance = snap.docs.map((d) => d.data() as Rec);
+              setBoard((b) => (b ? { ...b, attendance } : b));
+              setAt(new Date());
+            },
+            () => {}, // 못 읽으면 서버에서 받은 것 그대로
+          );
+    // '퇴근까지 N분' 같은 남은 시간 계산용 시계
     const t1 = setInterval(() => setNowMin(nowMinutes()), 60000);
-    const t2 = setInterval(() => document.visibilityState === 'visible' && void load(), 180000);
     return () => {
       alive = false;
+      un();
       clearInterval(t1);
-      clearInterval(t2);
     };
   }, []);
 
