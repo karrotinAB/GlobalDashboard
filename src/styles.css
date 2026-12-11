@@ -10978,3 +10978,5 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .dup-list { margin: 4px 0 6px; padding-left: 18px; max-height: 220px; overflow: auto; }
 .api-tag.manual { background: #f1efee; color: #8a7f7b; }
 .settings-subtabs { margin: -4px 0 14px; flex-wrap: wrap; font-size: 13px; }
+.seg.settings-subtabs { display: flex; width: fit-content; max-width: 100%; margin: 0 0 14px; }
+.seg.settings-tabs:has(+ .settings-subtabs) { margin-bottom: 8px; }
