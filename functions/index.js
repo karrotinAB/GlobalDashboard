@@ -790,6 +790,11 @@ export const mergeDupOrders = onCall({ region: REGION, timeoutSeconds: 300, memo
         const up = {};
         if (!m.get('expNo')) up.expNo = exp;
         for (const k of ['outRows', 'outStatus', 'outDate', 'planKRW', 'planForeign']) if (m.get(k) === undefined && a.get(k) !== undefined) up[k] = a.get(k);
+        // 금액이 비었거나 ERP 금액과 같으면 → ERP 금액으로 (그 뒤로도 자동 갱신) · 사람이 다른 금액을 쓴 건 그대로
+        const sameAmt = m.get('amountKRW') === undefined || Math.round(m.get('amountKRW')) === Math.round(a.get('amountKRW') ?? NaN);
+        if (sameAmt && String(a.get('amountSource') ?? '').startsWith('api')) {
+          for (const k of ['amountKRW', 'amountForeign', 'amountSource', 'outRows', 'outStatus', 'outDate', 'planKRW', 'planForeign', 'apiSyncedAt']) if (a.get(k) !== undefined) up[k] = a.get(k);
+        }
         if (Object.keys(up).length) await m.ref.update(up);
         await a.ref.delete();
       }

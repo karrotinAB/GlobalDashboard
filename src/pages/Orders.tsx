@@ -1087,7 +1087,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                   <dd>{txt('shipFrom', '출고 장소')}</dd>
                   <dt>원화 금액</dt>
                   <dd className="m-amt-cell">
-                    {o.amountSource?.startsWith('api') && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
+                    {(o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
                     <AmountCell value={o.amountKRW} kind="krw" onSave={(v) => patch({ amountKRW: v, amountSource: v === undefined && o.amountForeign === undefined ? undefined : 'manual' })} />
                   </dd>
                   <dt>외화 금액</dt>
@@ -1230,7 +1230,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         <td className="c-from">{txt('shipFrom', '출고 장소')}</td>
         <td className="c-amt c-krw">
           <div className="amt-wrap">
-            {o.amountSource?.startsWith('api') && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
+            {(o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
             <AmountCell
               value={o.amountKRW}
               kind="krw"
@@ -1339,20 +1339,22 @@ function SyncButton({ companyId, last }: { companyId: string; last?: ConfigDoc }
 function ApiTag({ o, onInspect }: { o: Order; onInspect?: () => void }) {
   const [open, setOpen] = useState(false);
   const approved = !!o.outStatus && o.outStatus !== 'pending';
-  const label = o.outStatus === 'partial' ? '일부' : approved ? '승인' : '예정';
+  const manual = !o.amountSource?.startsWith('api'); // 주문번호는 있는데 금액은 사람이 쓴 것
+  const label = manual ? '번호' : o.outStatus === 'partial' ? '일부' : approved ? '승인' : '예정';
   const rows = o.outRows ?? [];
   const okRows = rows.filter((r) => r.status === '출고승인');
   const sumK = okRows.reduce((a, r) => a + (r.k ?? 0), 0);
   const sumF = okRows.reduce((a, r) => a + (r.f ?? 0), 0);
   return (
     <span className="api-tag-box" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOpen(false)}>
-      <button className={`api-tag ${o.outStatus === 'partial' ? 'partial' : approved ? 'approved' : 'pending'}`} onClick={() => setOpen((v) => !v)} title="눌러서 ERP 내역 보기">
+      <button className={`api-tag ${manual ? 'manual' : o.outStatus === 'partial' ? 'partial' : approved ? 'approved' : 'pending'}`} onClick={() => setOpen((v) => !v)} title={manual ? `ERP 주문번호 ${o.expNo} · 금액은 직접 쓴 값이라 ERP 금액으로 안 바뀌어요` : '눌러서 ERP 내역 보기'}>
         {label}
       </button>
       {open && (
         <div className="api-pop" tabIndex={-1}>
           <div className="api-pop-head">
             <b>EXP_NO {o.expNo ?? '-'}</b>
+            {manual && <div className="muted small">금액을 직접 써서 ERP 금액으로 자동으로 안 바뀌어요. 금액 칸을 비우면 다시 ERP 금액을 받아요.</div>}
             {o.apiSyncedAt && <span className="muted small"> · {new Date(o.apiSyncedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 확인</span>}
           </div>
           {(o.planKRW !== undefined || o.planForeign !== undefined) && (

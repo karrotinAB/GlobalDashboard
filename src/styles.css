@@ -10976,3 +10976,4 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .undo-imp { margin: 8px 0 4px; }
 .undo-imp summary { cursor: pointer; }
 .dup-list { margin: 4px 0 6px; padding-left: 18px; max-height: 220px; overflow: auto; }
+.api-tag.manual { background: #f1efee; color: #8a7f7b; }
