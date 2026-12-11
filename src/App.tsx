@@ -1,5 +1,5 @@
 import RoyaltyTaskSync from './components/RoyaltyTaskSync';
-import { InvoiceAlertPopup } from './components/InvoiceAlerts';
+import InvoiceAlertBell from './components/InvoiceAlerts';
 import MiniCal from './components/MiniCal';
 import { TabWithSub } from './components/TabSubMenu';
 import { Suspense, useEffect, useState, useTransition } from 'react';
@@ -394,7 +394,6 @@ export default function App() {
           </div>
         )}
         {navPending && <div className="nav-progress" aria-hidden="true" />}
-        <InvoiceAlertPopup />
         <main>
           <PageErrorBoundary resetKey={page}>
           <Suspense fallback={<Splash text="화면 여는 중…" fromPageLoad={false} />}>
@@ -454,6 +453,7 @@ export default function App() {
         </main>
         <footer className="site-footer">© 2026 Karrot in AB</footer>
         <MiniCal />
+        <InvoiceAlertBell />
       </div>
     </div>
   );

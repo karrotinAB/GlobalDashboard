@@ -156,8 +156,8 @@ export default function MiniCal() {
   const b = new Date(a.getFullYear(), a.getMonth() + 1, 1);
   return (
     <>
-      <button className={`mcal-btn ${open ? 'on' : ''}`} onClick={() => (setOpen(!open), setShift(0))} title="이번 달 · 다음 달 달력" aria-label="작은 달력">
-        📅
+      <button className={`mcal-btn ${open ? 'on' : ''}`} onClick={() => (setOpen(!open), setShift(0))} title={tab === 'fx' ? '환율 · 최근 1주일' : '이번 달 · 다음 달 달력'} aria-label={tab === 'fx' ? '환율' : '작은 달력'}>
+        {tab === 'fx' ? '💱' : '📅'}
       </button>
       {open && (
         <>

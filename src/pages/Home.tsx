@@ -20,7 +20,6 @@ import { CHARACTERS, characterSrc, Modal, Ring, charOf } from '../components/ui'
 const HOME_TZ = 'Asia/Seoul';
 // 휴대폰에서만 쓰는 시계 지도 (지도 데이터는 그때만 불러옴)
 import NowTodo from '../components/NowTodo';
-import { InvoiceAlertBar } from '../components/InvoiceAlerts';
 const ClockMap = lazyPage(() => import('../components/ClockMap'));
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -225,7 +224,6 @@ export default function Home(_props: { go: (page: string) => void }) {
 
   return (
     <div className="page">
-      <InvoiceAlertBar />
       <Hero title={`${access.viewLabel} Dashboard`} />
 
       {/* 우리 팀 오늘 */}

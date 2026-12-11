@@ -1,107 +1,88 @@
-/** 🧾 인보이스 완료 알림: 홈 맨 위 줄 + 어디서든 팝업 (실험 · 관리자만) */
+/** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (지금은 🧾 인보이스 완료 · 실험 · 관리자만) */
 import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
-import { Modal } from './ui';
 import { isPersonal } from '../lib/team';
-import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isPopped, isSeen, markPopped, markSeen, sendInvoiceAlert, useInvoiceAlerts, type InvoiceAlert } from '../lib/invoiceAlerts';
+import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
 
-const line = (a: InvoiceAlert) => (
-  <>
-    {a.test && <span className="inv-alert-test">시험</span>}
-    <b>{a.name}</b> 인보이스 완료{a.invoiceNo ? <> · <span className="mono">{a.invoiceNo}</span></> : null}
-    {a.orders.length > 1 && <span className="muted"> · 주문 {a.orders.length}개</span>}
-  </>
-);
-
-function useMine() {
+export default function InvoiceAlertBell() {
   const access = useAccess();
   const on = canSeeInvoiceAlerts(access) && !isPersonal(access.viewTeam);
-  return { access, on, rows: useInvoiceAlerts(access.viewTeam, on) };
-}
-
-/** 홈 'N조 Dashboard' 위 */
-export function InvoiceAlertBar() {
-  const { access, on, rows } = useMine();
+  const rows = useInvoiceAlerts(access.viewTeam, on);
+  const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   if (!on) return null;
-  const open = rows.filter((a) => !isSeen(a.id));
+  const unread = rows.filter((a) => !isSeen(a.id));
   const test = async () => {
     setSending(true);
-    const ok = await sendInvoiceAlert({ team: access.viewTeam, name: '시험 묶음', invoiceNo: 'TEST.001', orders: [{ id: 'test', name: '시험 주문' }], by: access.accountName || access.email || '관리자', test: true });
+    const ok = await sendInvoiceAlert({ team: access.viewTeam, name: '시험 묶음', invoiceNo: 'TEST.001', orders: [{ id: 'test', name: '시험 주문' }], by: access.accountName || access.email.split('@')[0] || '관리자', test: true });
     setSending(false);
     setMsg(ok ? '' : '못 보냈어요 — deploy.bat 를 돌린 뒤 다시 해 주세요');
   };
   return (
-    <div className="inv-alert-wrap">
-      {open.map((a) => (
-        <div key={a.id} className="inv-alert">
-          <span className="inv-alert-ic">🧾</span>
-          <span className="inv-alert-t">
-            {line(a)}
-            <span className="muted small"> · {a.by} · {alertTime(a.at)}</span>
-          </span>
-          <button className="small" onClick={() => markSeen([a.id])}>확인</button>
-        </div>
-      ))}
-      {open.length > 1 && (
-        <button className="link small" onClick={() => markSeen(open.map((a) => a.id))}>
-          모두 확인
-        </button>
-      )}
-      {!INVOICE_ALERT_ALL && (
-        <div className="inv-alert-lab muted small">
-          🧪 인보이스 완료 알림 실험 중 — 지금은 관리자만 보여요.{' '}
-          <button className="link small" disabled={sending} onClick={test}>
-            {sending ? '보내는 중…' : `${access.viewLabel}로 시험 알림 보내기`}
-          </button>
-          {msg && <span className="danger-text"> {msg}</span>}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 어느 화면에서든: 새 알림 팝업 (한 번만) */
-export function InvoiceAlertPopup() {
-  const { on, rows } = useMine();
-  const [show, setShow] = useState<InvoiceAlert[]>([]);
-  useEffect(() => {
-    if (!on) return;
-    const fresh = rows.filter((a) => !isPopped(a.id) && !isSeen(a.id) && Date.now() - a.at < 86400000);
-    if (fresh.length) {
-      markPopped(fresh.map((a) => a.id));
-      setShow((s) => [...fresh.filter((f) => !s.some((x) => x.id === f.id)), ...s]);
-    }
-  }, [rows, on]);
-  if (!show.length) return null;
-  const close = () => setShow([]);
-  return (
-    <Modal title="🧾 인보이스 완료 알림" onClose={close}>
-      <p className="muted small" style={{ marginTop: 0 }}>무역사무에서 인보이스를 완료했어요.</p>
-      <ul className="inv-alert-list">
-        {show.map((a) => (
-          <li key={a.id}>
-            {line(a)}
-            <div className="muted small">
-              {a.by} · {alertTime(a.at)}
-              {a.orders.length > 1 && ` · ${a.orders.map((o) => o.name).join(', ')}`}
+    <>
+      <button className={`nbell-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} title="알림" aria-label={`알림 ${unread.length}개`}>
+        🔔
+        {unread.length > 0 && <span className="nbell-n">{unread.length > 9 ? '9+' : unread.length}</span>}
+      </button>
+      {open && (
+        <>
+          <div className="mcal-bg" onClick={() => setOpen(false)} />
+          <div className="nbell-pop" role="dialog" aria-label="알림">
+            <div className="nbell-head">
+              <b>🔔 알림</b>
+              {unread.length > 1 && (
+                <button className="link small" onClick={() => markSeen(unread.map((a) => a.id))}>
+                  모두 확인
+                </button>
+              )}
             </div>
-          </li>
-        ))}
-      </ul>
-      <div className="row" style={{ justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-        <button onClick={close}>나중에 (홈에 남겨 두기)</button>
-        <button
-          className="primary"
-          onClick={() => {
-            markSeen(show.map((a) => a.id));
-            close();
-          }}
-        >
-          확인했어요
-        </button>
-      </div>
-    </Modal>
+            {unread.length === 0 ? (
+              <p className="muted small nbell-empty">확인 안 한 알림이 없어요</p>
+            ) : (
+              <ul className="nbell-list">
+                {unread.map((a) => (
+                  <li key={a.id}>
+                    <span className="nbell-ic">🧾</span>
+                    <span className="nbell-t">
+                      {a.test && <span className="inv-alert-test">시험</span>}
+                      <b>{a.name}</b> 인보이스 완료
+                      {a.invoiceNo && (
+                        <>
+                          {' '}
+                          · <span className="mono">{a.invoiceNo}</span>
+                        </>
+                      )}
+                      <span className="muted small nbell-sub">
+                        {a.by} · {alertTime(a.at)}
+                        {a.orders.length > 1 && ` · 주문 ${a.orders.length}개`}
+                      </span>
+                    </span>
+                    <button className="small" onClick={() => markSeen([a.id])}>
+                      확인
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!INVOICE_ALERT_ALL && (
+              <div className="muted small nbell-lab">
+                🧪 실험 중 · 지금은 관리자만 보여요.{' '}
+                <button className="link small" disabled={sending} onClick={test}>
+                  {sending ? '보내는 중…' : `${access.viewLabel}로 시험 알림`}
+                </button>
+                {msg && <div className="danger-text">{msg}</div>}
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </>
   );
 }

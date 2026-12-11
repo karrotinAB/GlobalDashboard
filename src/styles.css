@@ -10928,14 +10928,22 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .coop-hit-sub .coop-hit b { font-weight: 500; font-size: 13px; }
 .coop-hit-open { white-space: nowrap; }
 .pc-amt-cell .cell-view, .pc-amt-cell .editable { display: inline-block; min-width: 48px; text-align: right; }
-/* 🧾 인보이스 완료 알림 */
-.inv-alert-wrap { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
-.inv-alert { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: #fff7e0; border: 1px solid #f0d58a; }
-.inv-alert-ic { font-size: 18px; }
-.inv-alert-t { flex: 1; min-width: 0; line-height: 1.5; }
+/* 🔔 왼쪽 아래 알림 (달력 버튼과 같은 모양) */
+.nbell-btn { position: fixed; left: 16px; bottom: 16px; z-index: 150; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow-h, 0 4px 14px rgba(0,0,0,.15)); font-size: 18px; line-height: 1; cursor: pointer; padding: 0; opacity: 0.85; }
+.nbell-btn:hover, .nbell-btn.on { opacity: 1; }
+.nbell-n { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; box-sizing: border-box; }
+.nbell-pop { position: fixed; left: 16px; bottom: 64px; z-index: 151; width: min(360px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 10px 30px rgba(40, 20, 20, 0.2); padding: 10px 12px 12px; }
+.nbell-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.nbell-empty { margin: 10px 0; text-align: center; }
+.nbell-list { list-style: none; margin: 0; padding: 0; }
+.nbell-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--line); }
+.nbell-ic { font-size: 16px; line-height: 1.4; }
+.nbell-t { flex: 1; min-width: 0; line-height: 1.45; font-size: 13.5px; word-break: break-word; }
+.nbell-sub { display: block; }
+.nbell-lab { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
 .inv-alert-test { display: inline-block; font-size: 11px; padding: 0 6px; margin-right: 6px; border-radius: 999px; background: #e8e3f7; color: #5b4bb0; }
-.inv-alert-lab { padding-left: 2px; }
-.inv-alert-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+@media print { .nbell-btn, .nbell-pop { display: none !important; } }
+html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 /* 전도금 원화 금액: ₩ 와 숫자를 한 줄 · 같은 높이로 */
 .pc-amt-cell .pc-krw { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; vertical-align: middle; }
 .pc-amt-cell .pc-krw-sign { line-height: 1; }
