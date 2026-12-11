@@ -524,12 +524,39 @@ export function EntryTable({ kind, rows, purposes, canDelete = true, purposeLabe
                   </td>
                 </>
               )}
-              <td className="r nowrap">
-                {e.amount !== undefined ? won(e.amount) : <span className="muted small">환율 대기</span>}
-                {e.cur && e.cur !== 'KRW' && e.curAmount !== undefined && (
-                  <small className="fx-orig" title={e.rate ? `${e.rateDate} 환율 ${e.rate}` : ''}>
-                    {fmtCur(e.cur, e.curAmount)}
-                  </small>
+              <td className="r nowrap pc-amt-cell">
+                {e.cur && e.cur !== 'KRW' ? (
+                  <>
+                    {e.amount !== undefined ? won(e.amount) : <span className="muted small">환율 대기</span>}
+                    {/* 외화: 외화 금액을 고치면 같은 환율로 원화도 다시 */}
+                    <small className="fx-orig" title={e.rate ? `${e.rateDate} 환율 ${e.rate} · 눌러서 외화 금액 고치기` : '눌러서 외화 금액 고치기'}>
+                      {e.cur}{' '}
+                      <EditableText
+                        value={e.curAmount !== undefined ? e.curAmount.toLocaleString('en-US') : ''}
+                        oneLine
+                        placeholder="금액"
+                        onSave={(v) => {
+                          const n = toNum(v);
+                          if (n === undefined) return;
+                          patch(e, { curAmount: n, amount: e.rate ? Math.round(n * e.rate) : undefined });
+                        }}
+                      />
+                    </small>
+                  </>
+                ) : (
+                  <span title="눌러서 금액 고치기">
+                    ₩
+                    <EditableText
+                      value={e.amount !== undefined ? Math.round(e.amount).toLocaleString('ko-KR') : ''}
+                      oneLine
+                      placeholder="금액"
+                      onSave={(v) => {
+                        const n = toNum(v);
+                        if (n === undefined) return;
+                        patch(e, { amount: Math.round(n) });
+                      }}
+                    />
+                  </span>
                 )}
               </td>
               <td className="pc-rc-col">

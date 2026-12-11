@@ -10927,3 +10927,4 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .coop-hit-sub .coop-hit { padding: 6px 12px 6px 32px; }
 .coop-hit-sub .coop-hit b { font-weight: 500; font-size: 13px; }
 .coop-hit-open { white-space: nowrap; }
+.pc-amt-cell .cell-view, .pc-amt-cell .editable { display: inline-block; min-width: 48px; text-align: right; }
