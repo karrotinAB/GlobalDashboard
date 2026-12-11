@@ -288,13 +288,6 @@ export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetM
     m.rescan = true;
   }
   m.mode = mode;
-  // ⬇ 없는거 불러오기 (사람이 누름): 다 훑은 뒤에도 매번 처음부터 다시 훑어서, 목록에 있는 제품의 이름(닉네임) · 분류 · 영문명을
-  //   ERP 지금 값으로 새로 (ERP 에서 나중에 바꾼 이름 반영 · 채워진 건 빠짐) — 시간이 모자라면 다음에 누를 때 이어서
-  if (refresh && m.phase === 'inc') {
-    m.phase = 'full';
-    m.page = 1;
-    m.refreshing = true;
-  }
   const isFull = m.phase !== 'inc';
   const known = new Set(Object.keys(await readList(db))); // 이미 목록에 있는 코드 (새로 더한 수만 셈)
   // 확인용: 이번에 본 제품들의 칸 (회사 API 가 어떤 이름 · 값으로 주는지) · 빈 칸 수 · 대분류 값 분포
@@ -377,7 +370,6 @@ export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetM
           m.fullAt = new Date().toISOString();
           m.filterVer = FILTER_VER;
           m.rescan = false;
-          m.refreshing = false;
           break;
         }
         m.page = page + 1;
@@ -437,6 +429,43 @@ export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetM
         }
       }
       if (!stopped) m.lastReg = maxReg;
+      // ⬇ 사람이 누를 때: 목록에 이미 있는 제품만 다시 받기 (36만 개 전체가 아니라)
+      //   목록 코드를 앞 5자리로 묶어 bulk ?SKU_CODE=앞5자리 한 번씩 → 이름(닉네임) · 분류 · 영문명을 ERP 지금 값으로 · 채워진 건 빠짐
+      //   시간이 모자라면 m.refreshFrom 에 어디까지 했는지 남기고, 다음에 누를 때 이어서
+      if (refresh && !stopped) {
+        const listed = Object.keys(await readList(db));
+        const prefixes = [...new Set(listed.map((c) => c.slice(0, 5)))].sort();
+        const from = m.refreshFrom ?? '';
+        const todo = prefixes.filter((x) => x > from || !from);
+        let done = '';
+        for (const pre of todo) {
+          if (Date.now() - t0 > budgetMs) {
+            stopped = '시간이 다 돼서 (다시 누르면 목록 제품 다시 받기를 이어서)';
+            break;
+          }
+          for (let page = 1; page <= 5; page++) {
+            const rows = see(listOf(await call(cfg.bulk, cfg, { SKU_CODE: pre, page, page_size: SIZE }, fetchImpl, wait, last))).map(rowOf).filter((r) => r.code && r.code.startsWith(pre));
+            scanned += rows.length;
+            for (const r of rows) {
+              if (!known.has(r.code)) continue; // 새 제품은 위(등록일)에서
+              if (wanted(r, mode)) changes[r.code] = packRow(r);
+              else if (changes[r.code] !== null) {
+                changes[r.code] = null;
+                dropped++;
+              }
+            }
+            if (rows.length < SIZE) break;
+          }
+          done = pre;
+        }
+        if (stopped) m.refreshFrom = done || from;
+        else {
+          m.refreshFrom = '';
+          m.refreshAt = new Date().toISOString();
+        }
+        m.refreshTotal = prefixes.length;
+        m.refreshLeft = stopped ? todo.length - todo.indexOf(done) - 1 : 0;
+      }
     }
   } catch (e) {
     stopped = e instanceof RateLimited ? e.message : `오류: ${e.message}`;

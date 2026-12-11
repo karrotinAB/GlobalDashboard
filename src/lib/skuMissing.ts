@@ -41,7 +41,9 @@ export interface MissingMeta {
   filterVer?: number; // 지금 목록을 거른 기준 번호 (다 훑으면 올라감)
   rescanVer?: number;
   rescan?: boolean; // 거르는 기준이 바뀌어서 처음부터 다시 훑는 중
-  refreshing?: boolean; // ⬇ 누를 때 목록 전체를 ERP 지금 값으로 다시 받는 중
+  refreshAt?: string; // ⬇ 누를 때 목록 제품을 ERP 지금 값으로 다시 받기 — 마지막으로 다 끝난 때
+  refreshLeft?: number; // 아직 다시 못 받은 묶음(코드 앞 5자리) 수 (다시 누르면 이어서)
+  refreshTotal?: number;
   lastDropped?: number; // 지난번에 목록에서 뺀 수
   lastScanned?: number;
   // 확인용 (관리자): 지난번 본 제품들의 빈 칸 수 · 대분류 값 분포 · 칸 이름 예시
