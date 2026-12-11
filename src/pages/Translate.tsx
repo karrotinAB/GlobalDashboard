@@ -615,11 +615,15 @@ function TranslateTab() {
             {catCols.length > 0 && !cats?.length && <span className="warn small">분류 탭에서 분류표 엑셀을 먼저 올려 주세요</span>}
           </div>
           <div className="tr-table-wrap">
-            <table className="tr-table" onCopy={copyCodesOnly}>
+            <table className="tr-table" onCopy={copyCodesOnly} onMouseDown={codeSelectMode}>
               <thead>
                 <tr>
                   <th>줄</th>
-                  {sheet.col.code !== undefined && <th>코드</th>}
+                  {sheet.col.code !== undefined && (
+                    <th>
+                      코드 <CopyCodesBtn />
+                    </th>
+                  )}
                   <th>제품명</th>
                   <th>영문 제품명</th>
                   {catCols.length > 0 && <th>수출 분류 고르기</th>}
@@ -1106,7 +1110,7 @@ function CatsTab() {
         <p className="muted small">아직 분류표가 없어요. [카테고리 엑셀 올리기]로 넣어 주세요.</p>
       ) : (
         <div className="tr-table-wrap">
-          <table className="tr-table" onCopy={copyCodesOnly}>
+          <table className="tr-table" onCopy={copyCodesOnly} onMouseDown={codeSelectMode}>
             <thead>
               <tr>
                 <th>대분류</th>
@@ -1842,4 +1846,35 @@ function copyCodesOnly(e: React.ClipboardEvent<HTMLTableElement>) {
   if (codes.length < 1) return;
   e.preventDefault();
   e.clipboardData.setData('text/plain', codes.join('\n'));
+}
+
+/** 코드 칸에서 끌기 시작하면 다른 칸은 안 잡히게 (그 열의 코드만 파랗게) · 다른 칸을 누르면 원래대로 */
+function codeSelectMode(e: React.MouseEvent<HTMLTableElement>) {
+  const t = e.currentTarget;
+  t.querySelectorAll('.tr-nosel').forEach((x) => x.classList.remove('tr-nosel'));
+  const td = (e.target as Element).closest('td.tr-code') as HTMLTableCellElement | null;
+  t.classList.toggle('tr-code-sel', !!td);
+  if (td) t.querySelectorAll<HTMLTableCellElement>('td.tr-code').forEach((x) => x.cellIndex !== td.cellIndex && x.classList.add('tr-nosel'));
+}
+/** 머리줄 '코드 📋': 지금 이 쪽에 보이는 제품코드를 한 줄에 하나씩 복사 */
+function CopyCodesBtn() {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      className="link small tr-copy-codes"
+      title="이 쪽에 보이는 제품코드를 한 줄에 하나씩 복사"
+      onClick={(e) => {
+        const th = (e.currentTarget as HTMLElement).closest('th') as HTMLTableCellElement;
+        const table = th.closest('table')!;
+        const codes = [...table.querySelectorAll<HTMLTableCellElement>('tbody td.tr-code')].filter((td) => td.cellIndex === th.cellIndex).map((td) => (td.textContent ?? '').trim()).filter(Boolean);
+        void navigator.clipboard.writeText(codes.join('\n')).then(() => {
+          setDone(true);
+          setTimeout(() => setDone(false), 1500);
+        });
+      }}
+    >
+      {done ? '복사됨 ✓' : '📋'}
+    </button>
+  );
 }

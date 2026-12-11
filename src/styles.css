@@ -10965,3 +10965,8 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .nbell-list li { align-items: stretch; }
 .nbell-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; flex-shrink: 0; }
 .nbell-side .nbell-sub { display: block; white-space: nowrap; }
+/* 제품번역: 코드 칸에서 끌면 코드 열만 잡힘 */
+.tr-table.tr-code-sel th, .tr-table.tr-code-sel td:not(.tr-code), .tr-table.tr-code-sel td.tr-nosel { user-select: none; -webkit-user-select: none; }
+.tr-copy-codes { margin-left: 4px; font-weight: 400; }
+.tr-table.tr-code-sel td:not(.tr-code) *, .tr-table.tr-code-sel td.tr-nosel * { user-select: none !important; -webkit-user-select: none !important; }
+.tr-table.tr-code-sel td:not(.tr-code) ::selection, .tr-table.tr-code-sel td:not(.tr-code)::selection, .tr-table.tr-code-sel td.tr-nosel ::selection { background: transparent; color: inherit; }
