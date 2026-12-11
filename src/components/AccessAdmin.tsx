@@ -19,8 +19,8 @@ interface Row {
 }
 
 const ROLE_LABEL = ROLE_NAME;
-const ROLE_ORDER: Record<Role, number> = { admin: 0, director: 1, lead: 2, member: 3, trade: 4, auditor: 5 };
-const ROLE_OPTIONS: Role[] = ['member', 'trade', 'lead', 'director', 'admin', 'auditor'];
+const ROLE_ORDER: Record<Role, number> = { admin: 0, director: 1, lead: 2, member: 3, trade: 4, auditor: 5, office: 6 };
+const ROLE_OPTIONS: Role[] = ['member', 'trade', 'lead', 'director', 'admin', 'auditor', 'office'];
 
 /** 새 로그인 계정 만들기. 보조 앱으로 만들어서 관리자 본인의 로그인은 그대로 유지됨 */
 async function createAccount(email: string, password: string): Promise<'created' | 'exists'> {

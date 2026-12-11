@@ -7,8 +7,8 @@ import { setFsGuard } from '../lib/fsGuard';
 import { Cover } from './ui';
 import { DEFAULT_TEAM, isPersonal, IT_SPACE, savedViewLabel, savedViewTeam, spaceLabel, TEAMS } from '../lib/team';
 
-export type Role = 'admin' | 'member' | 'trade' | 'lead' | 'director' | 'auditor'; // trade = 무역사무, lead = 팀장님, director = 이사님, auditor = IT 검토용 (가짜 관리자)
-export const ROLE_NAME: Record<Role, string> = { admin: '관리자', member: '조원', trade: '무역사무', lead: '팀장님', director: '이사님', auditor: 'IT 검토용' };
+export type Role = 'admin' | 'member' | 'trade' | 'lead' | 'director' | 'auditor' | 'office'; // office = 글사부 출근 페이지만 // trade = 무역사무, lead = 팀장님, director = 이사님, auditor = IT 검토용 (가짜 관리자)
+export const ROLE_NAME: Record<Role, string> = { admin: '관리자', member: '조원', trade: '무역사무', lead: '팀장님', director: '이사님', auditor: 'IT 검토용', office: '출근 페이지 전용' };
 /** 팀장님·이사님: 자기만의 대시보드 + 모든 조 현황 보기 */
 export const isLeader = (r: Role | null) => r === 'lead' || r === 'director';
 
@@ -68,7 +68,7 @@ export function logout() {
 }
 
 /** 로그인 → 관리자가 준 권한 확인 → 대시보드 */
-export default function AuthGate({ children }: { children: ReactNode }) {
+export default function AuthGate({ children, officePage }: { children: ReactNode; officePage?: boolean }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [role, setRole] = useState<Role | 'none' | undefined>(undefined);
   const [team, setTeam] = useState<string>(DEFAULT_TEAM);
@@ -99,7 +99,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         // IT 검토용(auditor): 화면은 관리자처럼, 쓰기는 가짜 데이터로만 (fsGuard + 서버 규칙)
         setAuditor(r === 'auditor');
         setFsGuard(email, r === 'auditor');
-        setRole(r === 'auditor' ? 'admin' : r === 'admin' || r === 'member' || r === 'trade' || r === 'lead' || r === 'director' ? r : 'none');
+        setRole(r === 'auditor' ? 'admin' : r === 'admin' || r === 'member' || r === 'trade' || r === 'lead' || r === 'director' || r === 'office' ? r : 'none');
       },
       () => setRole('none'),
     );
@@ -109,6 +109,9 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   if (!user) return <LoginForm />;
   if (role === undefined) return <Splash text="권한 확인 중…" />;
   if (role === 'none') return <NoAccess email={user.email ?? ''} />;
+  // 글사부 출근 페이지: 대시보드 계정 누구나 + 출근 페이지 전용 계정 (데이터는 서버가 모아 줌)
+  if (officePage) return <>{children}</>;
+  if (role === 'office') return <OfficeOnly email={user.email ?? ''} />;
   const leader = isLeader(role);
   if (leader && !space.id) return <NoAccess email={user.email ?? ''} />; // 개인 공간이 아직 없음 (관리자가 권한을 다시 저장하면 생김)
   // 관리자 '일반 유저로 보기': 자기 조의 조원처럼 (다른 조·무역사무·관리자 메뉴 안 보임)
@@ -203,6 +206,24 @@ function LoginForm() {
           비밀번호를 잊어버렸어요
         </button>
       </form>
+    </Shell>
+  );
+}
+
+function OfficeOnly({ email }: { email: string }) {
+  return (
+    <Shell>
+      <p>
+        <b>{email}</b>
+        <br />
+        이 계정은 <b>글사부 출근</b> 페이지만 볼 수 있어요.
+      </p>
+      <button className="primary" onClick={() => (window.location.hash = '/office')}>
+        🏢 글사부 출근 보기
+      </button>
+      <button className="link" onClick={logout}>
+        로그아웃
+      </button>
     </Shell>
   );
 }

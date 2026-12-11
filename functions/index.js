@@ -1103,3 +1103,48 @@ export const pettyPdf = onCall({ region: REGION, timeoutSeconds: 60, memory: '51
   const [buf] = await f.download();
   return { b64: buf.toString('base64') };
 });
+
+// ------------------------------------------------------------------
+// 글사부 출근 (#/office): 부서원 전부의 오늘 근태 · 캐릭터 — 대시보드 계정 누구나 + 이 페이지 전용 계정(level: office)
+//   전용 계정은 다른 데이터를 못 읽으니 서버가 모아서 줌 (이름 · 캐릭터 · 색 · 오늘 근태만)
+// ------------------------------------------------------------------
+const OFFICE_ROLES = ['admin', 'member', 'trade', 'lead', 'director', 'auditor', 'office'];
+export const officeBoard = onCall({ region: REGION }, async (req) => {
+  if (!OFFICE_ROLES.includes(await roleOf(req))) throw new HttpsError('permission-denied', '볼 수 있는 계정이 아니에요');
+  const today = lastDays(1)[0];
+  const [rolesSnap, profSnap, attSnap, t1, t2, t3, tm] = await Promise.all([
+    db.collection('roles').get(),
+    db.collection('profiles').get(),
+    db.collection('memAttendance').where('date', '==', today).get(),
+    db.collection('t1_members').get(),
+    db.collection('members').get(),
+    db.collection('t3_members').get(),
+    db.collection('tradeMembers').get(),
+  ]);
+  const profiles = Object.fromEntries(profSnap.docs.map((d) => [d.id.toLowerCase(), d.data()]));
+  const pick = (m, group, order) => {
+    const p = m.email ? profiles[String(m.email).toLowerCase()] : undefined;
+    const v = (k) => (p && p[k] !== undefined && p[k] !== null && p[k] !== '' ? p[k] : m[k]);
+    return { id: String(m.id), group, order: order ?? m.order ?? 0, name: String(v('name') ?? ''), character: v('character') ?? null, color: v('color') ?? null, memName: v('memName') ?? null, email: m.email ? String(m.email).toLowerCase() : null };
+  };
+  const people = [];
+  // 이사님 · 팀장님: 개인 대시보드의 내 카드 (없으면 사용자 목록 이름)
+  const leaders = rolesSnap.docs.filter((d) => ['director', 'lead'].includes(d.get('level'))).sort((a, b) => (a.get('level') === b.get('level') ? 0 : a.get('level') === 'director' ? -1 : 1));
+  for (const d of leaders) {
+    const email = d.id.toLowerCase();
+    const space = d.get('space');
+    let card;
+    if (space) {
+      const ms = (await db.collection(`${space}_members`).get()).docs.map((x) => ({ ...x.data(), id: x.id }));
+      card = ms.find((x) => String(x.email ?? '').toLowerCase() === email) ?? ms[0];
+    }
+    const base = { id: email, name: d.get('name') || email.split('@')[0], email, order: 0, ...(card ? { character: card.character, color: card.color, memName: card.memName || card.name } : {}) };
+    const p = pick(base, 'leader');
+    p.title = d.get('level') === 'director' ? '이사님' : '팀장님';
+    p.altNames = [d.get('name'), card?.name].filter(Boolean);
+    people.push(p);
+  }
+  for (const [g, snap] of [['1', t1], ['2', t2], ['3', t3], ['trade', tm]]) for (const x of snap.docs) people.push(pick({ ...x.data(), id: x.id }, g));
+  const att = attSnap.docs.map((d) => d.data());
+  return { today, people, attendance: att.map((a) => ({ name: a.name, date: a.date, status: a.status, start: a.start ?? null, end: a.end ?? null, period: a.period ?? null })) };
+});

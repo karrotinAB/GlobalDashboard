@@ -215,7 +215,7 @@ service cloud.firestore {
       // 관리자만 추가·변경·삭제. 내 권한은 내가 못 바꿈 (실수로 관리자가 0명 되는 것 방지)
       allow create, update: if isAdmin() && email != myEmail()
         && email == email.lower()
-        && request.resource.data.level in ['admin', 'member', 'trade', 'lead', 'director', 'auditor']
+        && request.resource.data.level in ['admin', 'member', 'trade', 'lead', 'director', 'auditor', 'office']
         && request.resource.data.get('team', '2') in ['1', '2', '3']
         && (request.resource.data.get('space', '') == '' || request.resource.data.get('space', '').matches('p[a-z0-9]+'))
         && request.resource.data.keys().hasOnly(['level', 'name', 'team', 'space', 'addedBy', 'addedAt']);
