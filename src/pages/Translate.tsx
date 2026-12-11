@@ -464,6 +464,21 @@ function TranslateTab() {
       setBusy('');
     }
   };
+  // 🔄 이 쪽 다시 받기: 지금 보이는 쪽 제품을 ERP 에서 다시 받아 이름(닉네임) · 분류 · 영문명을 새로 (ERP 에서 나중에 바꾼 이름도 반영)
+  const refreshPage = async (codes: string[]) => {
+    const cs = [...new Set(codes.filter(Boolean))];
+    if (!cs.length) return;
+    setBusy('recheck');
+    setMsg(`이 쪽 ${cs.length}개를 ERP 에서 다시 받는 중… (1개에 2초쯤 · 최대 4분)`);
+    try {
+      const r = await recheckMissingNow(cs);
+      setMsg(`${r.checked}개 다시 받았어요 (ERP 에서 바뀐 제품명 반영)${r.removed ? ` · ${r.removed}개는 ERP 에 다 채워져서 목록에서 뺐어요` : ''}${r.left ? ` · 남은 ${r.left}개는 다시 누르면 이어서` : ''}${r.stopped ? ` · ${r.stopped}` : ''}`);
+    } catch (e) {
+      setMsg(`다시 받지 못했어요: ${(e as Error).message}`);
+    } finally {
+      setBusy('');
+    }
+  };
   const fmtAt = (iso?: string) => (iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
   return (
@@ -599,6 +614,14 @@ function TranslateTab() {
               <option value="N">비시즌품만 ({view.filter((v) => v.season === 'N').length})</option>
             </select>
             <span className="muted small">{shown.length}줄</span>
+            <button
+              className="small tr-refresh-page"
+              disabled={!!busy}
+              onClick={() => void refreshPage(shown.slice(page * PAGE, page * PAGE + PAGE).map((v) => cell(v.row, 'code')))}
+              title="지금 보이는 쪽(최대 100줄) 제품을 ERP 에서 다시 받아요 — ERP 에서 나중에 바꾼 제품명(닉네임)도 반영돼요. 1개에 2초쯤 걸려요."
+            >
+              {busy === 'recheck' ? '받는 중…' : '🔄 이 쪽 다시 받기'}
+            </button>
             {catCols.length > 0 && (
               // 오른쪽: 추천 넣기 · 그 아래 초기화
               <span className="tr-auto-col">
