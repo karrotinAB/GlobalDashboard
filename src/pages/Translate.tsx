@@ -615,7 +615,7 @@ function TranslateTab() {
             {catCols.length > 0 && !cats?.length && <span className="warn small">분류 탭에서 분류표 엑셀을 먼저 올려 주세요</span>}
           </div>
           <div className="tr-table-wrap">
-            <table className="tr-table">
+            <table className="tr-table" onCopy={copyCodesOnly}>
               <thead>
                 <tr>
                   <th>줄</th>
@@ -1106,7 +1106,7 @@ function CatsTab() {
         <p className="muted small">아직 분류표가 없어요. [카테고리 엑셀 올리기]로 넣어 주세요.</p>
       ) : (
         <div className="tr-table-wrap">
-          <table className="tr-table">
+          <table className="tr-table" onCopy={copyCodesOnly}>
             <thead>
               <tr>
                 <th>대분류</th>
@@ -1825,4 +1825,21 @@ function ApiCheck({ meta }: { meta: MissingMeta }) {
       )}
     </details>
   );
+}
+
+/** 표에서 제품코드 칸부터 끌어서 복사하면: 그 칸(같은 열)의 코드만 한 줄에 하나씩 — 옆 칸 제품명 · 태그는 빼고 */
+function copyCodesOnly(e: React.ClipboardEvent<HTMLTableElement>) {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+  const el = (n: Node | null) => (n instanceof Element ? n : n?.parentElement ?? null);
+  const start = el(sel.anchorNode)?.closest('td.tr-code') as HTMLTableCellElement | null;
+  if (!start || !e.currentTarget.contains(start)) return;
+  const range = sel.getRangeAt(0);
+  const codes = [...e.currentTarget.querySelectorAll<HTMLTableCellElement>('td.tr-code')]
+    .filter((td) => td.cellIndex === start.cellIndex && range.intersectsNode(td))
+    .map((td) => (td.textContent ?? '').trim())
+    .filter(Boolean);
+  if (codes.length < 1) return;
+  e.preventDefault();
+  e.clipboardData.setData('text/plain', codes.join('\n'));
 }
