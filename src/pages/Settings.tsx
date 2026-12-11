@@ -660,7 +660,6 @@ function CompanyRow({
           <option key={x}>{x}</option>
         ))}
       </select>
-      {c.erpCurrency && <span className="muted small"> ERP</span>}
     </span>
   );
   // 구분: 업체 / 그외 (그외면 나라 · 타임존 · 수출 통화는 안 씀)
