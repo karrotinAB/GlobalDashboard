@@ -639,6 +639,7 @@ export function SalesApiAdmin() {
           </button>
           <ExpNoFinder />
           <UndoImport />
+          <MergeDup />
           {/* 누른 뒤 진행 · 결과를 버튼 바로 아래에 (한 번에 최대 8분쯤) */}
           {running?.label === '지난 수출 데이터 채우기' && busyBox}
           {!running && msg && /지난 수출 데이터 채우기|날짜 .*일 확인|이미 다 채웠어요/.test(msg) && <pre className="sync-result">{msg}</pre>}
@@ -1055,6 +1056,59 @@ function UndoImport() {
                 onClick={() => window.confirm(`${pv.count}건을 지울까요? 되돌릴 수 없어요.`) && void go(true)}
               >
                 🗑 {pv.count}건 지우기
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </details>
+  );
+}
+
+/** 🔗 겹친 주문 합치기: ERP 에서 끌고 온 'ERP 번호' 주문 + 사람이 쓴 주문이 같은 매장코드 · 같은 주문일이면 하나로 */
+type DupPair = { team: string; keep: string; keepName: string; drop: string; expNo: string; storeCode: string; orderDate: string };
+function MergeDup() {
+  const [busy, setBusy] = useState(false);
+  const [pv, setPv] = useState<{ count: number; pairs: DupPair[]; done: boolean } | null>(null);
+  const [err, setErr] = useState('');
+  const go = async (really: boolean) => {
+    setBusy(true);
+    setErr('');
+    try {
+      setPv((await httpsCallable(functions, 'mergeDupOrders', { timeout: 300000 })({ go: really })).data as { count: number; pairs: DupPair[]; done: boolean });
+    } catch (e) {
+      setErr(`못 했어요: ${(e as Error).message} (deploy.bat 를 돌렸는지 확인해 주세요)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="small undo-imp">
+      <summary>🔗 겹친 주문 합치기</summary>
+      <p className="muted">
+        ERP 에서 끌고 온 <b>'ERP 주문번호'</b> 주문과 직접 쓴 주문이 <b>같은 매장코드 · 같은 주문일</b>이면 같은 주문이에요. 직접 쓴 주문에 주문번호를 옮기고 'ERP …' 쪽을 지워요. 직접 쓴 주문에 다른 주문번호가 있으면 다른 주문이라 안 건드려요.
+      </p>
+      <button className="small" disabled={busy} onClick={() => void go(false)}>
+        {busy ? '찾는 중…' : '겹친 주문 찾기'}
+      </button>
+      {err && <div className="danger-text">{err}</div>}
+      {pv && (
+        <div style={{ marginTop: 6 }}>
+          {pv.done ? (
+            <b>✓ {pv.count}건 합쳤어요</b>
+          ) : pv.count === 0 ? (
+            <span className="muted">겹친 주문이 없어요</span>
+          ) : (
+            <>
+              <ul className="dup-list">
+                {pv.pairs.map((p) => (
+                  <li key={p.team + p.drop}>
+                    {p.team}조 · {p.storeCode} · {p.orderDate.replaceAll('-', '.')} : <b>{p.keepName || '(이름 없음)'}</b> ← ERP {p.expNo}
+                  </li>
+                ))}
+              </ul>
+              <button className="danger small" disabled={busy} onClick={() => window.confirm(`${pv.count}건을 합칠까요? 'ERP …' 주문은 지워져요.`) && void go(true)}>
+                🔗 {pv.count}건 합치기
               </button>
             </>
           )}

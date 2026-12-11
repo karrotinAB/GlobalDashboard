@@ -702,13 +702,16 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
     for (const d of cos) for (const c of d.get('storeCodes') ?? []) byCode.set(String(c).trim(), d.id);
     if (!byCode.size) continue;
     const ordersCol = db.collection(colOf(team, 'orders'));
-    const have = new Set((await ordersCol.get()).docs.map((d) => String(d.get('expNo') ?? '')).filter(Boolean));
+    const existing = (await ordersCol.get()).docs.map((d) => d.data());
+    const have = new Set(existing.map((d) => String(d.expNo ?? '')).filter(Boolean));
+    // 같은 매장코드 + 같은 주문일 = 같은 주문 (주문번호 없이 사람이 만든 주문도 같은 걸로 봄)
+    const sameDay = new Set(existing.filter((d) => d.storeCode && d.orderDate).map((d) => `${String(d.storeCode).trim()}|${iso(d.orderDate)}`));
     let batch = db.batch();
     let n = 0;
     for (const o of all) {
       const companyId = byCode.get(o.code);
       if (!companyId) continue;
-      if (have.has(o.expNo)) {
+      if (have.has(o.expNo) || sameDay.has(`${String(o.storeId ?? '').trim()}|${iso(o.orderDate)}`)) {
         skipped++;
         continue;
       }
@@ -745,6 +748,7 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
       for (const k of Object.keys(order)) if (order[k] === undefined) delete order[k];
       batch.set(ordersCol.doc(id), order);
       have.add(o.expNo);
+      sameDay.add(`${String(o.storeId ?? '').trim()}|${iso(o.orderDate)}`);
       n++;
       created++;
       perTeam[team] = (perTeam[team] ?? 0) + 1;
@@ -758,6 +762,40 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
   }
   await db.doc('exportSync/state').set({ lastImport: { at: batchAt, created, perTeam, team: onlyTeam || null, companyId: onlyCo || null } }, { merge: true });
   return { created, skipped, perTeam, total: all.length };
+});
+
+// 🔗 겹친 주문 합치기 (관리자): ERP 에서 끌고 온 주문(이름 'ERP 번호' 그대로)과 사람이 쓴 주문이
+//   같은 매장코드 + 같은 주문일이면 같은 주문 → 사람이 쓴 주문에 주문번호를 옮기고, 끌고 온 쪽은 지움
+//   사람이 쓴 주문에 다른 주문번호가 이미 있으면 다른 주문이라 안 건드림 · { go?: true } 없으면 미리보기
+export const mergeDupOrders = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  const go = req.data?.go === true;
+  const iso = (v) => (v ? String(v).replaceAll('.', '-').slice(0, 10) : '');
+  const pairs = [];
+  for (const team of TEAMS) {
+    const col = db.collection(colOf(team, 'orders'));
+    const docs = (await col.get()).docs;
+    const keyOf = (d) => (d.get('storeCode') && d.get('orderDate') ? `${String(d.get('storeCode')).trim()}|${iso(d.get('orderDate'))}` : '');
+    const isAuto = (d) => d.get('autoImported') === true && /^ERP \d+$/.test(String(d.get('name') ?? '')) && !!d.get('expNo');
+    const manual = new Map();
+    for (const d of docs) if (!isAuto(d) && keyOf(d)) (manual.get(keyOf(d)) ?? manual.set(keyOf(d), []).get(keyOf(d))).push(d);
+    for (const a of docs) {
+      if (!isAuto(a) || !keyOf(a)) continue;
+      const exp = String(a.get('expNo'));
+      const cands = (manual.get(keyOf(a)) ?? []).filter((m) => !m.get('expNo') || String(m.get('expNo')) === exp);
+      if (cands.length !== 1) continue; // 짝이 없거나 여러 개면 헷갈려서 안 건드림
+      const m = cands[0];
+      pairs.push({ team, keep: m.id, keepName: m.get('name') ?? '', drop: a.id, expNo: exp, storeCode: String(a.get('storeCode')), orderDate: iso(a.get('orderDate')) });
+      if (go) {
+        const up = {};
+        if (!m.get('expNo')) up.expNo = exp;
+        for (const k of ['outRows', 'outStatus', 'outDate', 'planKRW', 'planForeign']) if (m.get(k) === undefined && a.get(k) !== undefined) up[k] = a.get(k);
+        if (Object.keys(up).length) await m.ref.update(up);
+        await a.ref.delete();
+      }
+    }
+  }
+  return { count: pairs.length, pairs: pairs.slice(0, 200), done: go };
 });
 
 // ↩ 지난 주문 넣기 되돌리기 (관리자): '주문 관리에 넣기' 로 만들어진 주문(아이디 erp + 주문번호)만, 그날(서울) 만든 것
