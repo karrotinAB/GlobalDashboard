@@ -217,6 +217,32 @@ function Board({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]
               {lines.map(({ act, c }) => {
                 const part = bundle && c.orders.length < unit.orders.length; // 묶음 안 일부 주문만
                 const check = act.key === 'coop' && onCoopDone;
+                // 업무협조전: 묶음 안 주문마다 따로 체크
+                if (check && bundle && c.orders.length > 1)
+                  return (
+                    <li key={act.key} className="nt-coop-multi">
+                      <div className="nt-coop-head">
+                        <span className="nt-ic">{act.icon}</span>
+                        <a href={c.href} title={act.hint}>
+                          <b>{act.label}</b>
+                        </a>
+                        <span className="muted small">주문 {c.orders.length}개</span>
+                        <button className="link small nt-coop-all" onClick={() => window.confirm(`${c.orders.length}개 모두 업무협조전 완료로 할까요?`) && onCoopDone(c.orders)}>
+                          모두 체크
+                        </button>
+                      </div>
+                      <ul className="nt-coop-sub">
+                        {c.orders.map((o) => (
+                          <li key={o.id}>
+                            <label>
+                              <input type="checkbox" checked={false} title="이 주문 업무협조전 다 썼으면 체크 → 패킹 중으로" onChange={() => onCoopDone([o])} />
+                              <span>{o.name}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    </li>
+                  );
                 return (
                   <li key={act.key} className={act.wait ? 'wait' : ''}>
                     {check ? (
