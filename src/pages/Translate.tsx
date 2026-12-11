@@ -464,21 +464,6 @@ function TranslateTab() {
       setBusy('');
     }
   };
-  // 🔄 이 쪽 다시 받기: 지금 보이는 쪽 제품을 ERP 에서 다시 받아 이름(닉네임) · 분류 · 영문명을 새로 (ERP 에서 나중에 바꾼 이름도 반영)
-  const refreshPage = async (codes: string[]) => {
-    const cs = [...new Set(codes.filter(Boolean))];
-    if (!cs.length) return;
-    setBusy('recheck');
-    setMsg(`이 쪽 ${cs.length}개를 ERP 에서 다시 받는 중… (1개에 2초쯤 · 최대 4분)`);
-    try {
-      const r = await recheckMissingNow(cs);
-      setMsg(`${r.checked}개 다시 받았어요 (ERP 에서 바뀐 제품명 반영)${r.removed ? ` · ${r.removed}개는 ERP 에 다 채워져서 목록에서 뺐어요` : ''}${r.left ? ` · 남은 ${r.left}개는 다시 누르면 이어서` : ''}${r.stopped ? ` · ${r.stopped}` : ''}`);
-    } catch (e) {
-      setMsg(`다시 받지 못했어요: ${(e as Error).message}`);
-    } finally {
-      setBusy('');
-    }
-  };
   const fmtAt = (iso?: string) => (iso ? new Date(iso).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
   return (
@@ -486,7 +471,7 @@ function TranslateTab() {
       <div className="card tr-upload">
         {/* 1줄: 하는 일 버튼 · 오른쪽에 받기 · 관리자 */}
         <div className="tr-up-row">
-          <button className="primary" disabled={!!busy} onClick={() => void loadNow()} title="회사 API 에서 수출 대분류 · 중분류 · 영문 제품명이 빈 제품을 찾아와요 (처음엔 전부, 그 뒤엔 지난번 등록일 이후 새 제품만) · 매일 아침 7시에도 자동으로 불러와요">
+          <button className="primary" disabled={!!busy} onClick={() => void loadNow()} title="회사 API 에서 수출 대분류 · 중분류 · 영문 제품명이 빈 제품을 찾아와요 · 누를 때마다 전부 다시 훑어서 이미 목록에 있는 제품의 이름(닉네임) · 분류 · 영문명도 ERP 지금 값으로 새로 받아요 (한 번에 다 못 보면 다시 누르면 이어서)">
             {busy === 'load' ? '불러오는 중…' : '⬇ 없는거 불러오기'}
           </button>
           <button disabled={!!busy || !filling.length} onClick={() => void recheck()} title="사이트에서 채운 제품을 ERP(회사 API)에서 다시 확인해서, ERP 에 수출 분류 · 영문명이 다 들어가 있으면 목록에서 빼요. 사이트에서만 채운 건 안 빠져요. (ERP 에 채워진 제품은 없는거 불러오기 · 아침 자동에서도 알아서 빠져요)">
@@ -614,14 +599,6 @@ function TranslateTab() {
               <option value="N">비시즌품만 ({view.filter((v) => v.season === 'N').length})</option>
             </select>
             <span className="muted small">{shown.length}줄</span>
-            <button
-              className="small tr-refresh-page"
-              disabled={!!busy}
-              onClick={() => void refreshPage(shown.slice(page * PAGE, page * PAGE + PAGE).map((v) => cell(v.row, 'code')))}
-              title="지금 보이는 쪽(최대 100줄) 제품을 ERP 에서 다시 받아요 — ERP 에서 나중에 바꾼 제품명(닉네임)도 반영돼요. 1개에 2초쯤 걸려요."
-            >
-              {busy === 'recheck' ? '받는 중…' : '🔄 이 쪽 다시 받기'}
-            </button>
             {catCols.length > 0 && (
               // 오른쪽: 추천 넣기 · 그 아래 초기화
               <span className="tr-auto-col">
@@ -1816,12 +1793,12 @@ function ScanProgress({ meta, total, busy }: { meta: MissingMeta; total: number;
             <span style={{ width: `${pct}%` }} />
           </span>
           <span className="small">
-            {meta.rescan ? '새 기준(재고 100 이하 · 수출제한 빼기)으로 ' : ''}전체 {total ? `${pct}% (${seen.toLocaleString()} / ${total.toLocaleString()}개)` : `${seen.toLocaleString()}개`} 봤어요
+            {meta.rescan ? '새 기준(재고 100 이하 · 수출제한 빼기)으로 ' : meta.refreshing ? '목록 제품 이름 · 분류를 ERP 지금 값으로 새로 받는 중 · ' : ''}전체 {total ? `${pct}% (${seen.toLocaleString()} / ${total.toLocaleString()}개)` : `${seen.toLocaleString()}개`} 봤어요
           </span>
-          {!running && <span className="muted small">— ⬇ 없는거 불러오기를 누르면 이어서 해요 · 매일 아침 7시에 자동으로도 이어서 해요</span>}
+          {!running && <span className="muted small">— ⬇ 없는거 불러오기를 누르면 이어서 해요</span>}
         </>
       ) : (
-        <span className="muted small">이제는 새로 등록된 제품만 봐요{meta.lastDropped ? ` · 지난번에 ${meta.lastDropped.toLocaleString()}개 뺐어요` : ''}</span>
+        <span className="muted small">다시 누르면 처음부터 다시 훑으며 이름(닉네임) · 분류 · 영문명을 ERP 지금 값으로 새로 받아요{meta.lastDropped ? ` · 지난번에 ${meta.lastDropped.toLocaleString()}개 뺐어요` : ''}</span>
       )}
     </div>
   );

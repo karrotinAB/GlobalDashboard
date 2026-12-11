@@ -253,7 +253,7 @@ const packRow = (r) => [r.nick || r.kor, r.type, r.lrg, r.midd, r.eng, r.reg, r.
  * ⬇ 없는거 불러오기. 한 번에 최대 budgetMs (함수 시간 안에서) — 다 못 하면 다음에 이어서 (page 기억)
  */
 // mode: 'default' (재고 100 초과 · 수출 가능만) / 'all' (빈 제품 전체받기 — 재고 · 수출 상관없이). 안 주면 지난번 그대로
-export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetMs = 470000, cfgUrl, mode: mode0 } = {}) {
+export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetMs = 470000, cfgUrl, mode: mode0, refresh = false } = {}) {
   const sec = (await db.doc('secrets/sku').get()).data() ?? {};
   const cfg0 = await exCfg(db, sec);
   const cfg = { ...cfg0, bulk: String(sec.bulkUrl ?? cfgUrl ?? BULK).trim() || BULK };
@@ -288,6 +288,13 @@ export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetM
     m.rescan = true;
   }
   m.mode = mode;
+  // ⬇ 없는거 불러오기 (사람이 누름): 다 훑은 뒤에도 매번 처음부터 다시 훑어서, 목록에 있는 제품의 이름(닉네임) · 분류 · 영문명을
+  //   ERP 지금 값으로 새로 (ERP 에서 나중에 바꾼 이름 반영 · 채워진 건 빠짐) — 시간이 모자라면 다음에 누를 때 이어서
+  if (refresh && m.phase === 'inc') {
+    m.phase = 'full';
+    m.page = 1;
+    m.refreshing = true;
+  }
   const isFull = m.phase !== 'inc';
   const known = new Set(Object.keys(await readList(db))); // 이미 목록에 있는 코드 (새로 더한 수만 셈)
   // 확인용: 이번에 본 제품들의 칸 (회사 API 가 어떤 이름 · 값으로 주는지) · 빈 칸 수 · 대분류 값 분포
@@ -370,6 +377,7 @@ export async function loadMissing(db, { fetchImpl = fetch, wait = sleep, budgetM
           m.fullAt = new Date().toISOString();
           m.filterVer = FILTER_VER;
           m.rescan = false;
+          m.refreshing = false;
           break;
         }
         m.page = page + 1;

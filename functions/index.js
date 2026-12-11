@@ -778,7 +778,7 @@ export const skuMissingLoad = onCall({ ...skuOpts }, async (req) => {
   try {
     // mode: 'all' = 빈 제품 전체받기 (재고 · 수출 상관없이) · 'default' = 기본으로 · 없으면 지난번 그대로
     const mode = req.data?.mode === 'all' || req.data?.mode === 'default' ? req.data.mode : undefined;
-    return await loadMissing(db, { mode });
+    return await loadMissing(db, { mode, refresh: true }); // 누를 때마다 목록 전체를 ERP 지금 값으로 새로
   } catch (e) {
     throw new HttpsError('failed-precondition', e.message);
   }
