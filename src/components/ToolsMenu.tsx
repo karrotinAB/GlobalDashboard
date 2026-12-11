@@ -4,8 +4,7 @@ import { useAccess } from './AuthGate';
 
 /** 도구 목록 (준비 중인 건 ready: false) — 휴대폰 메뉴에서도 씀 */
 export const TOOLS: { key: string; label: string; icon: string; href?: string; ready: boolean; adminOnly?: boolean; hidden?: boolean }[] = [
-  // 제품번역: 지금은 관리자만 (다른 사람에게는 메뉴에서 아예 안 보임)
-  { key: 'translate', label: '제품번역', icon: '🌐', href: '#/translate', ready: false, adminOnly: true, hidden: true },
+  { key: 'translate', label: '제품번역', icon: '🌐', href: '#/translate', ready: true },
   { key: 'trip', label: '출장신청서', icon: '✈️', href: '#/trip', ready: true },
   { key: 'contract', label: '계약서', icon: '📄', href: '#/contract', ready: true },
   { key: 'coop', label: '업무협조전', icon: '🤝', href: '#/coop', ready: true },

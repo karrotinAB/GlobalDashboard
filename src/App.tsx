@@ -430,7 +430,7 @@ export default function App() {
             <TradeExport />
           ) : page === 'reports' && !tradeOnly ? (
             <Reports />
-          ) : page === 'translate' && isToolAdmin({ role, realRole, auditor }) ? (
+          ) : page === 'translate' ? (
             <Translate />
           ) : page === 'petty' ? (
             <Petty />
