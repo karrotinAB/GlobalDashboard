@@ -186,12 +186,16 @@ async function runMemSync() {
 }
 
 // 평일: 9시 · 10시 · 12시 · 2시 · 4시 · 5시 · 6시 · 7시 (서울, 정각)
-// + 출근 시간대 9:10 ~ 9:50 은 10분마다 (9:00 · 10:00 은 위에서) → 9~10시는 10분 간격
+// + 출근 시간대 9:10 ~ 9:50 은 10분마다 (9:00 · 10:00 은 위에서) → 9~10시는 10분 간격 · 10:10 한 번 더
 const memOpts = { region: REGION, timeZone: 'Asia/Seoul', secrets: [MEM_ID, MEM_PASSWORD] };
 export const syncMemAttendance = onScheduleM('syncMemAttendance', { ...memOpts, schedule: '0 9,10,12,14,16,17,18,19 * * 1-5' }, async () => {
   await runMemSync();
 });
 export const syncMemAttendanceMorning = onScheduleM('syncMemAttendanceMorning', { ...memOpts, schedule: '10-50/10 9 * * 1-5' }, async () => {
+  await runMemSync();
+});
+// 10시 출근(시차 등) 한 번 더: 10:10
+export const syncMemAttendanceTen = onScheduleM('syncMemAttendanceTen', { ...memOpts, schedule: '10 10 * * 1-5' }, async () => {
   await runMemSync();
 });
 

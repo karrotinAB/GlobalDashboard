@@ -10902,3 +10902,18 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
   .office-row { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
 .dude-ext { margin-top: 4px; padding: 1px 8px; font-size: 11px; color: #6b5a56; background: #f6eeeb; border-radius: 999px; }
+/* 구석 달력 › 💱 환율 */
+.mcal-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+.mcal-tabs button { flex: 1; border: 0; background: transparent; padding: 5px 10px; border-radius: 999px; font-size: 12px; color: var(--muted, #8a7a76); cursor: pointer; }
+.mcal-tabs button.on { background: #8b2c3a; color: #fff; }
+.mcal-fx { min-width: 260px; max-width: min(92vw, 460px); }
+.mcal-fx table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.mcal-fx th { font-size: 11.5px; color: var(--muted, #8a7a76); font-weight: 600; text-align: right; padding: 3px 6px; }
+.mcal-fx td { padding: 4px 6px; border-top: 1px solid var(--line); white-space: nowrap; }
+.mcal-fx td.r { text-align: right; }
+.mcal-fx-d small { color: var(--muted, #8a7a76); }
+.mcal-fx tr.wk td { color: var(--muted, #8a7a76); background: rgba(0, 0, 0, 0.015); }
+.mcal-fx i { font-style: normal; font-size: 9px; margin-left: 3px; }
+.mcal-fx i.up { color: #c0392b; }
+.mcal-fx i.down { color: #2f6db5; }
+.mcal-fx p { margin: 6px 0 0; }
