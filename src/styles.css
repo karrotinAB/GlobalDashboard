@@ -10928,3 +10928,11 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .coop-hit-sub .coop-hit b { font-weight: 500; font-size: 13px; }
 .coop-hit-open { white-space: nowrap; }
 .pc-amt-cell .cell-view, .pc-amt-cell .editable { display: inline-block; min-width: 48px; text-align: right; }
+/* 🧾 인보이스 완료 알림 */
+.inv-alert-wrap { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.inv-alert { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: #fff7e0; border: 1px solid #f0d58a; }
+.inv-alert-ic { font-size: 18px; }
+.inv-alert-t { flex: 1; min-width: 0; line-height: 1.5; }
+.inv-alert-test { display: inline-block; font-size: 11px; padding: 0 6px; margin-right: 6px; border-radius: 999px; background: #e8e3f7; color: #5b4bb0; }
+.inv-alert-lab { padding-left: 2px; }
+.inv-alert-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }

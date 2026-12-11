@@ -273,6 +273,12 @@ service cloud.firestore {
     match /fxRates/{id} {
       allow read: if isAny();
     }
+    // 🧾 인보이스 완료 알림: 무역사무(·관리자)가 남기고 각 조가 읽음 · 7일치만 화면에
+    match /invoiceAlerts/{id} {
+      allow read: if isAny();
+      allow create: if (isTrade() || isAdmin()) && request.resource.data.keys().hasOnly(['team', 'name', 'invoiceNo', 'orders', 'by', 'at', 'test']);
+      allow delete: if isAdmin();
+    }
     // 제품 정보 (이미지 · 팀 · 분류): 서버 함수만 씀
     match /skuInfo/{id} {
       allow read: if isAny();

@@ -6,10 +6,11 @@
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { deleteField, doc, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { auth, db } from '../firebase';
 import { DATA_MODE, useSpaceData, useStore, useLookups } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { useStoreBranches } from '../lib/sales';
+import { sendInvoiceAlert } from '../lib/invoiceAlerts';
 import { autoInvoiceOf, invoiceOf, isOrderDone, type Company, type Order, type ShipInfo } from '../types';
 
 /** 무역사무 홈 › 인보이스 제작 완료: 그 조 주문 관리 '인보이스' ✓ + 인보이스 번호 (묶음이면 묶음 안 주문 모두 · 묶음 번호) */
@@ -22,12 +23,23 @@ async function saveInvoiceDone(unit: Unit, no: string) {
     const all = JSON.parse(localStorage.getItem(key) ?? '{}');
     all.orders = (all.orders ?? []).map((x: Order) => (os.some((o) => o.id === x.id) ? (x.bundle ? { ...x, invoice: true, bundle: { ...x.bundle, invoiceNo: v } } : { ...x, invoice: true, invoiceNo: v }) : x));
     localStorage.setItem(key, JSON.stringify(all));
+    await sendInvoiceAlert({ team: team || '2', name: unit.name, invoiceNo: v, orders: os.map((o) => ({ id: o.id, name: o.name })), by: '무역사무' });
     window.location.reload();
     return;
   }
   const b = writeBatch(db);
   for (const o of os) b.update(doc(db, physName('orders', team), o.id), o.bundle ? { invoice: true, 'bundle.invoiceNo': v ?? deleteField() } : { invoice: true, invoiceNo: v ?? deleteField() });
   await b.commit();
+  // 🧾 그 조로 알림 (실험 · 지금은 관리자만 봄) — 못 보내도 인보이스 저장은 그대로
+  void sendInvoiceAlert({ team: team || '2', name: unit.name, invoiceNo: v, orders: os.map((o) => ({ id: o.id, name: o.name })), by: alertBy() });
+}
+/** 알림에 적을 '누가' — 로그인한 이메일 앞부분 */
+function alertBy() {
+  try {
+    return (auth.currentUser?.email ?? '무역사무').split('@')[0];
+  } catch {
+    return '무역사무';
+  }
 }
 
 type Who = 'pm' | 'trade';
