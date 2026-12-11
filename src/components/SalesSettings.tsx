@@ -8,6 +8,7 @@ import { DATA_MODE, useLookups, useStore } from '../data/store';
 import { companyExportForm, companyNick, guessCurrency, SALES_CURRENCIES, useSales, useSalesStatus, useStoreBranches, useStoreCurrencies, useStoreForms, useStoreNicks, useStorePolicies, isFranchisePolicy } from '../lib/sales';
 import type { Company } from '../types';
 import { Modal } from './ui';
+import { useAccess } from './AuthGate';
 
 /** 판매 API 지점 약자처럼 생겼는지 (서버 규칙과 같게) */
 const looksAbbr = (a?: string) => /^[A-Za-z0-9][A-Za-z0-9 ._\-&]{0,15}$/.test((a ?? '').trim());
@@ -629,19 +630,7 @@ export function SalesApiAdmin() {
             {backfill?.last?.at && <span className="muted"> · 마지막 실행 {new Date(backfill.last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>}
             {backfill?.pending?.length ? <span className="muted"> · 새로 찾는 매장코드 {backfill.pending.join(', ')}</span> : null}
           </div>
-          <button
-            disabled={busy || !backfill?.backfillDone}
-            title="ERP 에서 채운 지난 주문을 각 조 주문 관리에 넣어요 (이미 있는 주문번호는 건너뜀, 다 출고된 건은 완료로)"
-            onClick={() =>
-              run('주문 관리에 넣기', async () => {
-                const r = await call<{ created: number; skipped: number; perTeam: Record<string, number> }>('importExportOrders');
-                const per = Object.entries(r.perTeam ?? {}).map(([t, n]) => `${t}조 ${n}건`).join(', ');
-                return `주문 관리에 넣었어요 ✓ ${r.created}건${per ? ` (${per})` : ''} · 이미 있어서 건너뜀 ${r.skipped}건`;
-              })
-            }
-          >
-            📦 주문 관리에 넣기
-          </button>
+          <ImportOne disabled={busy || !backfill?.backfillDone} run={run} call={call} />
           <button disabled={busy} title="새로 추가한 업체가 있으면 그 매장코드의 지난 주문만 다시 찾아요" onClick={() => run('지난 수출 데이터 채우기', async () => {
             const r = await call<{ skipped?: string; scanned?: number; found?: number; checked?: number; backfillDone?: boolean }>('exportBackfillNow');
             return r.skipped ?? `이번에 날짜 ${r.scanned}일 확인 · 주문 ${r.found}건 · 출고 ${r.checked}건 확인${r.backfillDone ? ' · 다 채웠어요 ✓' : ' · 아직 남았어요 (한 번 더 누르거나 새벽 4시 자동)'}`;
@@ -649,6 +638,7 @@ export function SalesApiAdmin() {
             지금 채우기
           </button>
           <ExpNoFinder />
+          <UndoImport />
           {/* 누른 뒤 진행 · 결과를 버튼 바로 아래에 (한 번에 최대 8분쯤) */}
           {running?.label === '지난 수출 데이터 채우기' && busyBox}
           {!running && msg && /지난 수출 데이터 채우기|날짜 .*일 확인|이미 다 채웠어요/.test(msg) && <pre className="sync-result">{msg}</pre>}
@@ -948,5 +938,128 @@ function ExpNoFinder() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** 📦 지난 주문 넣기: 고른 업체 하나만 (기본) · 모든 업체는 따로 확인 후 */
+function ImportOne({ disabled, run, call }: { disabled: boolean; run: (label: string, fn: () => Promise<string>) => Promise<void>; call: <T>(name: string, data?: unknown) => Promise<T> }) {
+  const { companies } = useLookups();
+  const access = useAccess();
+  const list = companies.filter((c) => (c.storeCodes ?? []).length > 0);
+  const [co, setCo] = useState('');
+  const team = access.viewTeam;
+  const okTeam = ['1', '2', '3'].includes(team);
+  const fmt = (r: { created: number; skipped: number; perTeam: Record<string, number> }) => {
+    const per = Object.entries(r.perTeam ?? {}).map(([t, n]) => `${t}조 ${n}건`).join(', ');
+    return `주문 관리에 넣었어요 ✓ ${r.created}건${per ? ` (${per})` : ''} · 이미 있어서 건너뜀 ${r.skipped}건`;
+  };
+  return (
+    <div className="imp-one">
+      {okTeam ? (
+        <>
+          <select value={co} onChange={(e) => setCo(e.target.value)}>
+            <option value="">업체 고르기 ({access.viewLabel})</option>
+            {list.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {(c.storeCodes ?? []).join(', ')}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={disabled || !co}
+            title="고른 업체 매장코드의 지난 주문만 주문 관리에 넣어요 (이미 있는 주문번호는 건너뜀, 다 출고된 건은 완료로)"
+            onClick={() => {
+              const name = list.find((c) => c.id === co)?.name ?? '';
+              if (!window.confirm(`${name} 의 지난 주문만 ${access.viewLabel} 주문 관리에 넣을까요?`)) return;
+              void run('주문 관리에 넣기', async () => fmt(await call('importExportOrders', { team, companyId: co })));
+            }}
+          >
+            📦 이 업체만 주문 관리에 넣기
+          </button>
+        </>
+      ) : (
+        <span className="muted small">업체 하나만 넣으려면 위에서 1~3조 중 하나를 골라 주세요 · </span>
+      )}
+      <button
+        className="link small"
+        disabled={disabled}
+        title="모든 조 · 모든 업체의 지난 주문을 넣어요 (이미 있는 주문번호는 건너뜀)"
+        onClick={() => {
+          if (!window.confirm('모든 조 · 모든 업체의 지난 주문을 주문 관리에 넣어요. 이미 정리해 둔 업체에도 예전 주문이 새로 생길 수 있어요. 계속할까요?')) return;
+          void run('주문 관리에 넣기', async () => fmt(await call('importExportOrders')));
+        }}
+      >
+        모든 업체 넣기
+      </button>
+    </div>
+  );
+}
+
+/** ↩ '주문 관리에 넣기' 로 그날 들어온 주문 지우기 (미리보기 → 지우기) */
+function UndoImport() {
+  const { companies } = useLookups();
+  const access = useAccess();
+  const todayIso = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  const [date, setDate] = useState(todayIso);
+  const [co, setCo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [pv, setPv] = useState<{ count: number; groups: Record<string, number>; deleted: boolean } | null>(null);
+  const [err, setErr] = useState('');
+  const team = ['1', '2', '3'].includes(access.viewTeam) ? access.viewTeam : '';
+  const go = async (really: boolean) => {
+    setBusy(true);
+    setErr('');
+    try {
+      const r = (await httpsCallable(functions, 'undoExportImport', { timeout: 300000 })({ date, ...(co && team ? { team, companyId: co } : {}), go: really })).data as { count: number; groups: Record<string, number>; deleted: boolean };
+      setPv(r);
+    } catch (e) {
+      setErr(`못 했어요: ${(e as Error).message} (deploy.bat 를 돌렸는지 확인해 주세요)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <details className="small undo-imp">
+      <summary>↩ 주문 관리에 넣기 되돌리기</summary>
+      <p className="muted">'주문 관리에 넣기' 로 그날 새로 생긴 주문만 지워요 (직접 만든 주문 · 매일 자동으로 들어온 새 주문은 그대로). 먼저 미리보기로 몇 건인지 보고 지워요.</p>
+      <input type="date" value={date} onChange={(e) => (setDate(e.target.value), setPv(null))} />{' '}
+      <select value={co} onChange={(e) => (setCo(e.target.value), setPv(null))}>
+        <option value="">모든 업체</option>
+        {team &&
+          companies
+            .filter((c) => (c.storeCodes ?? []).length > 0)
+            .map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({access.viewLabel})
+              </option>
+            ))}
+      </select>{' '}
+      <button className="small" disabled={busy} onClick={() => void go(false)}>
+        {busy ? '보는 중…' : '미리보기'}
+      </button>
+      {err && <div className="danger-text">{err}</div>}
+      {pv && (
+        <div style={{ marginTop: 6 }}>
+          {pv.deleted ? (
+            <b>✓ {pv.count}건 지웠어요</b>
+          ) : pv.count === 0 ? (
+            <span className="muted">그날 넣기로 들어온 주문이 없어요</span>
+          ) : (
+            <>
+              <div>
+                지울 주문 <b>{pv.count}건</b>: {Object.entries(pv.groups).map(([k, n]) => `${k} ${n}건`).join(' · ')}
+              </div>
+              <button
+                className="danger small"
+                disabled={busy}
+                onClick={() => window.confirm(`${pv.count}건을 지울까요? 되돌릴 수 없어요.`) && void go(true)}
+              >
+                🗑 {pv.count}건 지우기
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </details>
   );
 }

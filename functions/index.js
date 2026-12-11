@@ -684,6 +684,11 @@ export const salesBackfillNow = onCall({ region: REGION, timeoutSeconds: 540, me
 // ------------------------------------------------------------------
 export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  // 특정 업체만: { team, companyId } → 그 업체 매장코드의 주문만 · 없으면 모든 업체
+  const onlyTeam = req.data?.team ? String(req.data.team) : '';
+  const onlyCo = req.data?.companyId ? String(req.data.companyId) : '';
+  if (onlyCo && !TEAMS.includes(onlyTeam)) throw new HttpsError('invalid-argument', '조를 같이 보내 주세요');
+  const batchAt = new Date().toISOString(); // 이번에 넣은 것 표시 (되돌리기용)
   const all = (await db.collection('exportOrders').get()).docs.map((d) => d.data());
   const iso = (v) => (v ? String(v).replaceAll('.', '-').slice(0, 10) : undefined);
   const r2 = (n) => Math.round(n * 100) / 100;
@@ -691,7 +696,8 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
   let skipped = 0;
   const perTeam = {};
   for (const team of TEAMS) {
-    const cos = (await db.collection(colOf(team, 'companies')).get()).docs;
+    if (onlyCo && team !== onlyTeam) continue;
+    const cos = (await db.collection(colOf(team, 'companies')).get()).docs.filter((d) => !onlyCo || d.id === onlyCo);
     const byCode = new Map();
     for (const d of cos) for (const c of d.get('storeCodes') ?? []) byCode.set(String(c).trim(), d.id);
     if (!byCode.size) continue;
@@ -731,6 +737,7 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
         outDate: ok.map((x) => iso(x.date)).filter(Boolean).sort().pop(),
         outRows: rows.map((x) => ({ date: x.date ?? null, status: x.status ?? '', k: x.k ?? null, f: x.f ?? null })),
         autoImported: true,
+        importBatch: batchAt,
         erpArchive: done || undefined,
         apiSyncedAt: new Date().toISOString(),
         createdAt: new Date().toISOString(),
@@ -749,7 +756,39 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
     }
     if (n) await batch.commit();
   }
+  await db.doc('exportSync/state').set({ lastImport: { at: batchAt, created, perTeam, team: onlyTeam || null, companyId: onlyCo || null } }, { merge: true });
   return { created, skipped, perTeam, total: all.length };
+});
+
+// ↩ 지난 주문 넣기 되돌리기 (관리자): '주문 관리에 넣기' 로 만들어진 주문(아이디 erp + 주문번호)만, 그날(서울) 만든 것
+//   { date: 'YYYY-MM-DD', team?, companyId?, go?: true } — go 없으면 미리보기(몇 건 · 업체별)만
+export const undoExportImport = onCall({ region: REGION, timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  const date = String(req.data?.date ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpsError('invalid-argument', '날짜를 넣어 주세요');
+  const onlyTeam = req.data?.team ? String(req.data.team) : '';
+  const onlyCo = req.data?.companyId ? String(req.data.companyId) : '';
+  const go = req.data?.go === true;
+  const seoulDay = (iso) => new Date(Date.parse(iso) + 9 * 3600000).toISOString().slice(0, 10);
+  const groups = {};
+  let n = 0;
+  for (const team of TEAMS) {
+    if (onlyTeam && team !== onlyTeam) continue;
+    const names = Object.fromEntries((await db.collection(colOf(team, 'companies')).get()).docs.map((d) => [d.id, d.get('name') ?? d.id]));
+    const snap = await db.collection(colOf(team, 'orders')).where('autoImported', '==', true).get();
+    const hit = snap.docs.filter((d) => /^erp\d+$/.test(d.id) && (!onlyCo || d.get('companyId') === onlyCo) && seoulDay(String(d.get('importBatch') ?? d.get('createdAt') ?? '1970-01-01T00:00:00Z')) === date);
+    for (const d of hit) {
+      const k = `${team}조 ${names[d.get('companyId')] ?? '(업체 없음)'}`;
+      groups[k] = (groups[k] ?? 0) + 1;
+    }
+    n += hit.length;
+    if (go) for (let i = 0; i < hit.length; i += 400) {
+      const b = db.batch();
+      hit.slice(i, i + 400).forEach((d) => b.delete(d.ref));
+      await b.commit();
+    }
+  }
+  return { count: n, groups, deleted: go };
 });
 
 // 관리자 확인용: 주문번호(EXP_NO) 하나가 어디 있는지 — ERP 채우기 결과(exportOrders)에 있는지 · 각 조 주문 관리 어디에 있는지

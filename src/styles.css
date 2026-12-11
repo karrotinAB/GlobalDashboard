@@ -10972,3 +10972,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .tr-table.tr-code-sel td:not(.tr-code) ::selection, .tr-table.tr-code-sel td:not(.tr-code)::selection, .tr-table.tr-code-sel td.tr-nosel ::selection { background: transparent; color: inherit; }
 .expno-find { margin: 8px 0 4px; }
 .expno-res { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+.imp-one { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.undo-imp { margin: 8px 0 4px; }
+.undo-imp summary { cursor: pointer; }
