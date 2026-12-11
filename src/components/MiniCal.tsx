@@ -33,10 +33,10 @@ function Month({ y, m, todayKey }: { y: number; m: number; todayKey: string }) {
   );
 }
 
-/** 최근 7일 (서울 날짜, 오늘부터 거꾸로) */
-function lastWeek() {
+/** 최근 n일 (서울 날짜, 오늘부터 거꾸로) */
+function lastDaysKo(n: number) {
   const out: string[] = [];
-  for (let i = 0; i < 7; i++) out.push(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - i * 86400000)));
+  for (let i = 0; i < n; i++) out.push(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - i * 86400000)));
   return out;
 }
 const DOW_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -54,11 +54,28 @@ function FxWeek() {
     }
     return [...set];
   }, [data.companies]);
-  const days = lastWeek();
-  const months = [...new Set(days.map((d) => d.slice(0, 7)))];
+  // 고시된 날만 7일 (주말 · 공휴일 · 아직 고시 전인 오늘은 빼고 더 앞으로) — 3주 치에서 고름
+  const span = lastDaysKo(21);
+  const months = [...new Set(span.map((d) => d.slice(0, 7)))];
   const fx = useFxRates(curs, months);
   const rateOf = (cur: string, iso: string) => fx[cur]?.[iso.slice(0, 7)]?.[iso.slice(8, 10)];
-  const loaded = curs.some((c) => months.some((m) => fx[c]?.[m]));
+  const days = span.filter((d) => curs.some((c) => rateOf(c, d) != null)).slice(0, 7);
+  const loaded = days.length > 0;
+  const [copied, setCopied] = useState('');
+  const copy = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const t = document.createElement('textarea');
+      t.value = text;
+      document.body.appendChild(t);
+      t.select();
+      document.execCommand('copy');
+      t.remove();
+    }
+    setCopied(key);
+    window.setTimeout(() => setCopied((c) => (c === key ? '' : c)), 1200);
+  };
   return (
     <div className="mcal-fx">
       <div className="mcal-title">💱 환율 · 최근 1주일</div>
@@ -78,31 +95,24 @@ function FxWeek() {
           </tr>
         </thead>
         <tbody>
-          {days.map((d, i) => {
+          {days.map((d) => {
             const dow = new Date(`${d}T00:00:00`).getDay();
-            const weekend = dow === 0 || dow === 6;
             return (
-              <tr key={d} className={weekend ? 'wk' : ''}>
+              <tr key={d}>
                 <td className="mcal-fx-d">
                   {Number(d.slice(5, 7))}/{Number(d.slice(8, 10))} <small>{DOW_KO[dow]}</small>
                 </td>
                 {curs.map((c) => {
-                  const all = days.map((x) => rateOf(c, x)).filter((v): v is number => v != null);
-                  const u = unitOf(all);
+                  const u = unitOf(days.map((x) => rateOf(c, x)).filter((v): v is number => v != null));
                   const v = rateOf(c, d);
-                  // 전날(영업일) 대비 오르내림
-                  const prev = days.slice(i + 1).map((x) => rateOf(c, x)).find((x) => x != null);
-                  const diff = v != null && prev != null ? v - prev : 0;
+                  if (v == null) return <td key={c} className="r muted">—</td>;
+                  const shown = (v * u).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                  const key = `${c}|${d}`;
                   return (
                     <td key={c} className="r">
-                      {v == null ? (
-                        <span className="muted">{weekend ? '휴장' : '—'}</span>
-                      ) : (
-                        <>
-                          {(v * u).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                          {diff !== 0 && <i className={diff > 0 ? 'up' : 'down'}>{diff > 0 ? '▲' : '▼'}</i>}
-                        </>
-                      )}
+                      <button type="button" className={`mcal-fx-v ${copied === key ? 'done' : ''}`} title="눌러서 복사" onClick={() => void copy(key, (v * u).toFixed(2))}>
+                        {copied === key ? '복사됨 ✓' : shown}
+                      </button>
                     </td>
                   );
                 })}
@@ -111,7 +121,7 @@ function FxWeek() {
           })}
         </tbody>
       </table>
-      <p className="muted small">{loaded ? '원 기준 · 한국은행 ECOS 매매기준율 · 주말 · 공휴일은 고시 없음' : '환율 불러오는 중… (없으면 설정 › 판매 데이터 API › 환율 가져오기)'}</p>
+      <p className="muted small">{loaded ? '원 기준 · 한국은행 ECOS 매매기준율 · 숫자를 누르면 복사돼요' : '환율 불러오는 중… (없으면 설정 › 판매 데이터 API › 환율 가져오기)'}</p>
     </div>
   );
 }
