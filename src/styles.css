@@ -10901,3 +10901,4 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
   .office-floor { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .office-row { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
 }
+.dude-ext { margin-top: 4px; padding: 1px 8px; font-size: 11px; color: #6b5a56; background: #f6eeeb; border-radius: 999px; }

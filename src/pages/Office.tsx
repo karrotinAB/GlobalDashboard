@@ -11,7 +11,7 @@ import { characterSrc, charOf } from '../components/ui';
 import { logout } from '../components/AuthGate';
 import type { Attendance } from '../types';
 
-type Person = { id: string; group: string; order: number; name: string; character?: string | null; color?: string | null; memName?: string | null; title?: string; altNames?: string[] };
+type Person = { id: string; group: string; order: number; name: string; character?: string | null; color?: string | null; memName?: string | null; title?: string; altNames?: string[]; ext?: string | null };
 type Rec = { name: string; date: string; status: string; start?: string | null; end?: string | null; period?: string | null };
 type Board = { today: string; people: Person[]; attendance: Rec[] };
 
@@ -60,9 +60,9 @@ function place(p: Person, recs: Rec[], nowMin: number): Placed {
 function demoBoard(): Board {
   const today = new Date().toISOString().slice(0, 10);
   const ppl: Person[] = [
-    { id: 'l1', group: 'leader', order: 0, name: '김이사', title: '이사님' },
+    { id: 'l1', group: 'leader', order: 0, name: '김이사', title: '이사님', ext: '001' },
     { id: 'l2', group: 'leader', order: 0, name: '이팀장', title: '팀장님' },
-    ...['유정', '민지', '가영', '하늘', '서준', '도윤', '지우', '수아', '예준'].map((n, i) => ({ id: `m${i}`, group: String((i % 3) + 1), order: i, name: n })),
+    ...['유정', '민지', '가영', '하늘', '서준', '도윤', '지우', '수아', '예준'].map((n, i) => ({ id: `m${i}`, group: String((i % 3) + 1), order: i, name: n, ext: String(40 + i).padStart(3, '0') })),
     { id: 't1', group: 'trade', order: 0, name: '은비' },
     { id: 't2', group: 'trade', order: 1, name: '태오' },
   ];
@@ -212,6 +212,7 @@ function Dude({ x }: { x: Placed }) {
       {tag && <span className="dude-tag">{tag}</span>}
       <span className="dude-note">{x.note}</span>
       {x.sub && <span className="dude-sub">{x.sub}</span>}
+      {p.ext && <span className="dude-ext">사내번호 {p.ext}</span>}
     </div>
   );
 }

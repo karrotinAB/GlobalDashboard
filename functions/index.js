@@ -1112,7 +1112,7 @@ const OFFICE_ROLES = ['admin', 'member', 'trade', 'lead', 'director', 'auditor',
 export const officeBoard = onCall({ region: REGION }, async (req) => {
   if (!OFFICE_ROLES.includes(await roleOf(req))) throw new HttpsError('permission-denied', '볼 수 있는 계정이 아니에요');
   const today = lastDays(1)[0];
-  const [rolesSnap, profSnap, attSnap, t1, t2, t3, tm] = await Promise.all([
+  const [rolesSnap, profSnap, attSnap, t1, t2, t3, tm, ctSnap] = await Promise.all([
     db.collection('roles').get(),
     db.collection('profiles').get(),
     db.collection('memAttendance').where('date', '==', today).get(),
@@ -1120,12 +1120,15 @@ export const officeBoard = onCall({ region: REGION }, async (req) => {
     db.collection('members').get(),
     db.collection('t3_members').get(),
     db.collection('tradeMembers').get(),
+    db.collection('contacts').get(),
   ]);
+  // 사내번호: 주소록 회사번호의 마지막 세 자리 (02-520-6044 → 044)
+  const extOf = Object.fromEntries(ctSnap.docs.map((d) => [d.id.toLowerCase(), String(d.get('office') ?? '').replace(/\D/g, '').slice(-3)]));
   const profiles = Object.fromEntries(profSnap.docs.map((d) => [d.id.toLowerCase(), d.data()]));
   const pick = (m, group, order) => {
     const p = m.email ? profiles[String(m.email).toLowerCase()] : undefined;
     const v = (k) => (p && p[k] !== undefined && p[k] !== null && p[k] !== '' ? p[k] : m[k]);
-    return { id: String(m.id), group, order: order ?? m.order ?? 0, name: String(v('name') ?? ''), character: v('character') ?? null, color: v('color') ?? null, memName: v('memName') ?? null, email: m.email ? String(m.email).toLowerCase() : null };
+    return { id: String(m.id), group, order: order ?? m.order ?? 0, name: String(v('name') ?? ''), character: v('character') ?? null, color: v('color') ?? null, memName: v('memName') ?? null, email: m.email ? String(m.email).toLowerCase() : null, ext: (m.email && extOf[String(m.email).toLowerCase()]) || null };
   };
   const people = [];
   // 이사님 · 팀장님: 개인 대시보드의 내 카드 (없으면 사용자 목록 이름)
