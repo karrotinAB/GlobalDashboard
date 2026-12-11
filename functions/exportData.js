@@ -35,14 +35,23 @@ async function pool(items, n, fn, until) {
 export async function runExportSync(db, apiKey, codes, { from = '2026-01-01', budgetMs = 480000, fetchImpl = fetch } = {}) {
   const until = Date.now() + budgetMs;
   const stateRef = db.doc('exportSync/state');
-  const state = (await stateRef.get()).data() ?? {};
+  let state = (await stateRef.get()).data() ?? {};
   const today = seoulToday();
   const errors = [];
   let scanned = 0;
   let found = 0;
   let checked = 0;
 
-  if (state.from === from && state.backfillDone) return { skipped: '이미 다 채웠어요', ...(state.last ?? {}) };
+  if (state.from === from && state.backfillDone) {
+    // 다 채운 뒤에 새로 추가한 업체(매장코드)가 있으면 그 매장만 처음부터 다시 훑음
+    const known = Array.isArray(state.codes) ? state.codes : null;
+    const add = [...codes].filter((c) => !known || !known.includes(c));
+    if (!add.length) return { skipped: '이미 다 채웠어요', ...(state.last ?? {}) };
+    await stateRef.set({ backfillDone: false, cursor: from, end: today, pending: add }, { merge: true });
+    state = (await stateRef.get()).data() ?? {};
+  }
+  // 이번에 훑을 매장: 새로 추가한 매장만 (없으면 전부)
+  const scanCodes = Array.isArray(state.pending) && state.pending.length ? new Set(state.pending) : codes;
 
   // ① 날짜 훑기: from 부터 오늘까지 (cursor 에 이어서)
   const orders = db.collection('exportOrders');
@@ -58,7 +67,7 @@ export async function runExportSync(db, apiKey, codes, { from = '2026-01-01', bu
         const storeId = String(info.STORE_ID ?? '').trim();
         const code = String(info.STORE_CODE ?? storeId.slice(0, 4)).trim();
         const expNo = info.EXP_NO ? String(info.EXP_NO) : '';
-        if (!expNo || !codes.has(code)) continue;
+        if (!expNo || !scanCodes.has(code)) continue;
         batch.set(
           orders.doc(expNo),
           { expNo, code, storeId, orderDate: iso(info.ORDER_DATE ?? cursor), planK: num(info.TOTAL_OUT_AMT_K) ?? 0, planF: num(info.TOTAL_OUT_AMT_F) ?? 0, curr: info.CURR_CODE ?? null },
@@ -121,6 +130,6 @@ export async function runExportSync(db, apiKey, codes, { from = '2026-01-01', bu
   const at = new Date().toISOString();
   for (const [id, m] of monthly) await db.doc(`exportMonthly/${id}`).set({ ...m, shipK: Math.round(m.shipK), shipF: r2(m.shipF), at });
   const result = { scanned, found, checked, orders: all.length, waiting: todo.length - checked, backfillDone, cursor, end, errors: errors.slice(0, 10), at };
-  await stateRef.set({ last: result, backfillDone }, { merge: true });
+  await stateRef.set({ last: result, backfillDone, ...(backfillDone ? { codes: [...codes], pending: null } : {}) }, { merge: true });
   return result;
 }

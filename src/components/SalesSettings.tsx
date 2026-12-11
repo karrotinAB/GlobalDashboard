@@ -617,7 +617,7 @@ export function SalesApiAdmin() {
           </summary>
           <span className="muted small">
             {' '}
-            ERP 에서 매장코드별 지난 출고를 한 번 가져와요 (주문 관리에 없는 것). 새벽 4시부터 (4:00~5:50) 10분마다 자동으로 이어서 하고, 다 채우면 멈춰요.
+            ERP 에서 매장코드별 지난 출고를 한 번 가져와요 (주문 관리에 없는 것). 새벽 4시부터 (4:00~5:50) 10분마다 자동으로 이어서 하고, 다 채우면 멈춰요. 나중에 업체를 새로 추가하면 그 매장코드만 다시 찾아요.
           </span>
           <div className="small">
             {!backfill
@@ -640,7 +640,7 @@ export function SalesApiAdmin() {
           >
             📦 주문 관리에 넣기
           </button>
-          <button disabled={busy || !!backfill?.backfillDone} onClick={() => run('지난 수출 데이터 채우기', async () => {
+          <button disabled={busy} title="새로 추가한 업체가 있으면 그 매장코드의 지난 주문만 다시 찾아요" onClick={() => run('지난 수출 데이터 채우기', async () => {
             const r = await call<{ skipped?: string; scanned?: number; found?: number; checked?: number; backfillDone?: boolean }>('exportBackfillNow');
             return r.skipped ?? `이번에 날짜 ${r.scanned}일 확인 · 주문 ${r.found}건 · 출고 ${r.checked}건 확인${r.backfillDone ? ' · 다 채웠어요 ✓' : ' · 아직 남았어요 (한 번 더 누르거나 새벽 4시 자동)'}`;
           })}>
