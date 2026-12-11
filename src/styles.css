@@ -10920,3 +10920,10 @@ body.drag-selecting .order-table input.sel { opacity: 1; }
 .mcal-fx-v { border: 0; background: transparent; padding: 1px 4px; margin: -1px -4px; border-radius: 6px; font: inherit; color: inherit; cursor: copy; font-variant-numeric: tabular-nums; }
 .mcal-fx-v:hover { background: #f6eeeb; }
 .mcal-fx-v.done { color: #2e7d4f; }
+.coop-hit-group { border-bottom: 1px solid var(--line); }
+.coop-hit-group:last-child { border-bottom: 0; }
+.coop-hit-group > .coop-hit-row { border-bottom: 0; }
+.coop-hit-sub { background: #faf6f4; border-top: 1px dashed var(--line); }
+.coop-hit-sub .coop-hit { padding: 6px 12px 6px 32px; }
+.coop-hit-sub .coop-hit b { font-weight: 500; font-size: 13px; }
+.coop-hit-open { white-space: nowrap; }

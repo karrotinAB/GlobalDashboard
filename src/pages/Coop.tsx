@@ -151,6 +151,8 @@ export default function Coop() {
   // 📥 주문 불러오기: 주문 · 묶음 (진행중 먼저)
   const [q, setQ] = useState('');
   const [finding, setFinding] = useState(false);
+  // 묶음 펼치기: 묶음 안 주문을 하나씩 골라 불러오기
+  const [openB, setOpenB] = useState<Set<string>>(new Set());
   const hits = useMemo(() => {
     const nq = q.trim().toLowerCase();
     const groups = new Map<string, Order[]>();
@@ -401,22 +403,63 @@ export default function Coop() {
             <>
               <div className="coop-load-bg" onClick={() => setFinding(false)} />
               <div className="coop-hits">
-                {hits.map((h) => (
-                  <div key={h.k} className="coop-hit-row">
-                    <button className="coop-hit" onClick={() => loadFrom(h.os)} title="이 주문으로 새로 채우기">
-                      <b>{h.name}</b>
-                      <span className="muted small">
-                        {coShort(h.co)} · {[...new Set(h.os.map((o) => o.storeCode).filter(Boolean))].join(', ')} · {dot(h.last)}
-                        {h.done ? ' · 완료' : ''}
-                      </span>
-                    </button>
-                    {linked.length > 0 && (
-                      <button className="link small" onClick={() => loadFrom(h.os, true)} title="지금 불러온 주문에 더하기">
-                        + 더하기
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {hits.map((h) => {
+                  const isB = h.k.startsWith('b:') && h.os.length > 1;
+                  // 찾는 말이 묶음 안 주문 이름에 맞으면 저절로 펼침
+                  const nq = q.trim().toLowerCase();
+                  const open = isB && (openB.has(h.k) || (!!nq && h.os.some((o) => `${o.name} ${o.storeCode ?? ''}`.toLowerCase().includes(nq))));
+                  return (
+                    <div key={h.k} className="coop-hit-group">
+                      <div className="coop-hit-row">
+                        <button className="coop-hit" onClick={() => loadFrom(h.os)} title={isB ? '묶음 전체로 새로 채우기' : '이 주문으로 새로 채우기'}>
+                          <b>{h.name}</b>
+                          <span className="muted small">
+                            {coShort(h.co)} · {[...new Set(h.os.map((o) => o.storeCode).filter(Boolean))].join(', ')} · {dot(h.last)}
+                            {h.done ? ' · 완료' : ''}
+                          </span>
+                        </button>
+                        {isB && (
+                          <button
+                            className="link small coop-hit-open"
+                            onClick={() =>
+                              setOpenB((s0) => {
+                                const n = new Set(s0);
+                                if (n.has(h.k)) n.delete(h.k);
+                                else n.add(h.k);
+                                return n;
+                              })
+                            }
+                            title="묶음 안 주문을 하나씩 보기"
+                          >
+                            {open ? '▴ 접기' : '▾ 주문 하나씩'}
+                          </button>
+                        )}
+                        {linked.length > 0 && (
+                          <button className="link small" onClick={() => loadFrom(h.os, true)} title="지금 불러온 주문에 더하기">
+                            + 더하기
+                          </button>
+                        )}
+                      </div>
+                      {open &&
+                        h.os.map((o) => (
+                          <div key={o.id} className="coop-hit-row coop-hit-sub">
+                            <button className="coop-hit" onClick={() => loadFrom([o])} title="이 주문 하나로 새로 채우기">
+                              <b>{o.name}</b>
+                              <span className="muted small">
+                                {[o.storeCode, dot(o.orderDate)].filter(Boolean).join(' · ')}
+                                {o.closed || o.shipped ? ' · 완료' : ''}
+                              </span>
+                            </button>
+                            {linked.length > 0 && !linked.some((x) => x.id === o.id) && (
+                              <button className="link small" onClick={() => loadFrom([o], true)} title="지금 불러온 주문에 더하기">
+                                + 더하기
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  );
+                })}
                 {!hits.length && <span className="muted small coop-nohit">맞는 주문이 없어요</span>}
               </div>
             </>
