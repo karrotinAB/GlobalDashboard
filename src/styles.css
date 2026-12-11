@@ -10948,3 +10948,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .pc-amt-cell .pc-krw { display: inline-flex; align-items: center; justify-content: flex-end; gap: 1px; vertical-align: middle; }
 .pc-amt-cell .pc-krw-sign { line-height: 1; }
 .pc-amt-cell .pc-krw .cell-view, .pc-amt-cell .pc-krw .editable { min-width: 0; padding: 0 2px; margin: 0; line-height: inherit; }
+.pc-amt-cell .pc-won { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; cursor: text; text-align: right; }
+.pc-amt-cell .pc-won:hover { text-decoration: underline dotted; }
+.pc-amt-cell .pc-won-in { width: 96px; text-align: right; font: inherit; padding: 2px 4px; }

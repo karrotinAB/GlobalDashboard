@@ -544,19 +544,7 @@ export function EntryTable({ kind, rows, purposes, canDelete = true, purposeLabe
                     </small>
                   </>
                 ) : (
-                  <span className="pc-krw" title="눌러서 금액 고치기">
-                    <span className="pc-krw-sign">₩</span>
-                    <EditableText
-                      value={e.amount !== undefined ? Math.round(e.amount).toLocaleString('ko-KR') : ''}
-                      oneLine
-                      placeholder="금액"
-                      onSave={(v) => {
-                        const n = toNum(v);
-                        if (n === undefined) return;
-                        patch(e, { amount: Math.round(n) });
-                      }}
-                    />
-                  </span>
+                  <WonEdit value={e.amount} onSave={(n) => patch(e, { amount: n })} />
                 )}
               </td>
               <td className="pc-rc-col">
@@ -1298,6 +1286,37 @@ function WrapText(props: Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>,
           x.currentTarget.blur();
         }
         props.onKeyDown?.(x);
+      }}
+    />
+  );
+}
+
+/** 원화 금액: 평소엔 '₩1,003' 그냥 글자 (외화 줄과 같은 모양) · 누르면 숫자 칸 → Enter · 바깥 누르면 저장 · Esc 취소 */
+function WonEdit({ value, onSave }: { value?: number; onSave: (n: number) => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  if (edit === null)
+    return (
+      <button type="button" className="pc-won" title="눌러서 금액 고치기" onClick={() => setEdit(value !== undefined ? String(Math.round(value)) : '')}>
+        {value !== undefined ? won(value) : <span className="muted small">금액</span>}
+      </button>
+    );
+  const done = () => {
+    const n = Number(edit.replace(/[^0-9.-]/g, ''));
+    if (edit.trim() && !Number.isNaN(n) && Math.round(n) !== value) onSave(Math.round(n));
+    setEdit(null);
+  };
+  return (
+    <input
+      className="pc-won-in"
+      autoFocus
+      inputMode="numeric"
+      value={edit}
+      onChange={(ev) => setEdit(ev.target.value)}
+      onFocus={(ev) => ev.target.select()}
+      onBlur={done}
+      onKeyDown={(ev) => {
+        if (ev.key === 'Enter') ev.currentTarget.blur();
+        if (ev.key === 'Escape') setEdit(null);
       }}
     />
   );
