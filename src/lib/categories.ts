@@ -6,6 +6,7 @@ import { collection, doc, getDocs, onSnapshot, setDoc, writeBatch } from 'fireba
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 import { dictId } from './dict';
+import { markColReset, useCachedCol } from './cachedCol';
 
 export interface Cat {
   mainCode: string;
@@ -83,13 +84,9 @@ export function useCatPicks() {
       window.addEventListener('gd-catpicks', load);
       return () => window.removeEventListener('gd-catpicks', load);
     }
-    return onSnapshot(
-      collection(db, 'catPicks'),
-      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<CatPick, 'id'>), id: d.id }))),
-      () => setList([]),
-    );
   }, []);
-  return list;
+  const cached = useCachedCol<CatPick>(DATA_MODE === 'local' ? '' : 'catPicks');
+  return DATA_MODE === 'local' ? list : cached ?? [];
 }
 
 /** 고른 분류 기록 (같은 제품명은 마지막에 고른 걸로) */
@@ -244,6 +241,7 @@ export async function clearPicks() {
     snap.docs.slice(i, i + 400).forEach((d) => b.delete(d.ref));
     await b.commit();
   }
+  await markColReset('catPicks');
 }
 
 /** 이 제품명들의 고른 기록만 지우기 (페이지 단위 초기화) */
@@ -256,4 +254,5 @@ export async function deletePicks(kos: string[]) {
     ids.slice(i, i + 400).forEach((id) => b.delete(doc(db, 'catPicks', id)));
     await b.commit();
   }
+  await markColReset('catPicks');
 }

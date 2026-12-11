@@ -1,8 +1,9 @@
 // 번역 사전 (한글 → 영어): 모두가 같이 쓰고 계속 늘려감. dict/{id}: { ko, en, by, at }
 import { useEffect, useState } from 'react';
-import { collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
+import { markColReset, useCachedCol } from './cachedCol';
 
 export interface DictEntry {
   id: string;
@@ -42,13 +43,9 @@ export function useDict() {
       window.addEventListener('gd-dict', load);
       return () => window.removeEventListener('gd-dict', load);
     }
-    return onSnapshot(
-      collection(db, 'dict'),
-      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<DictEntry, 'id'>), id: d.id }))),
-      () => setList([]),
-    );
   }, []);
-  return list;
+  const cached = useCachedCol<DictEntry>(DATA_MODE === 'local' ? '' : 'dict');
+  return DATA_MODE === 'local' ? list : cached;
 }
 
 export async function saveDict(entries: { ko: string; en: string; type?: string; tags?: string[] }[], by?: string) {
@@ -66,7 +63,7 @@ export async function saveDict(entries: { ko: string; en: string; type?: string;
 /** 태그 켜고 끄기 (예: '캐릭터') */
 export async function setDictTags(e: DictEntry, tags: string[]) {
   if (DATA_MODE === 'local') return writeLocal(readLocal().map((x) => (x.id === e.id ? { ...x, tags } : x)));
-  await setDoc(doc(db, 'dict', e.id), { tags }, { merge: true });
+  await setDoc(doc(db, 'dict', e.id), { tags, at: new Date().toISOString() }, { merge: true });
 }
 
 /** 이상한 구분 정리: 실제 구분(상품 · 제품 …)이 아닌 단어를 '구분 없음' 으로. 같은 한글이 여러 개면 하나로 합침
@@ -126,19 +123,21 @@ export async function fixJunkTypes(all: DictEntry[], real: Set<string>, by?: str
     for (const o of order.slice(k, k + 400)) {
       if ('set' in o) {
         const { id, ...rest } = o.set;
-        b.set(doc(db, 'dict', id), JSON.parse(JSON.stringify(rest)));
+        b.set(doc(db, 'dict', id), JSON.parse(JSON.stringify({ ...rest, at: new Date().toISOString() })));
       } else b.delete(doc(db, 'dict', o.del));
     }
     await b.commit();
     done = Math.min(order.length, k + 400);
     onProgress?.(done, order.length);
   }
+  if (order.some((o) => 'del' in o)) await markColReset('dict');
   return { fixed, removed, kept };
 }
 
 export async function deleteDict(id: string) {
   if (DATA_MODE === 'local') return writeLocal(readLocal().filter((e) => e.id !== id));
   await deleteDoc(doc(db, 'dict', id));
+  await markColReset('dict');
 }
 
 const HANGUL = /[가-힣]/;
