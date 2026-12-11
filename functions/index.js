@@ -752,6 +752,34 @@ export const importExportOrders = onCall({ region: REGION, timeoutSeconds: 300, 
   return { created, skipped, perTeam, total: all.length };
 });
 
+// 관리자 확인용: 주문번호(EXP_NO) 하나가 어디 있는지 — ERP 채우기 결과(exportOrders)에 있는지 · 각 조 주문 관리 어디에 있는지
+//   없으면 그날 ERP 주문 목록을 바로 물어봐서 매장코드가 뭐로 오는지도 보여줌
+export const findExpNo = onCall({ region: REGION, timeoutSeconds: 60 }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
+  const nos = String(req.data?.expNo ?? '').split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^\d{6,14}$/.test(x)).slice(0, 10);
+  if (!nos.length) throw new HttpsError('invalid-argument', '주문번호를 넣어 주세요');
+  const st = (await db.doc('exportSync/state').get()).data() ?? {};
+  const out = [];
+  for (const no of nos) {
+    const ex = (await db.doc(`exportOrders/${no}`).get()).data() ?? null;
+    const where = [];
+    for (const team of TEAMS) {
+      const snap = await db.collection(colOf(team, 'orders')).where('expNo', '==', no).get();
+      for (const d of snap.docs) {
+        const cid = d.get('companyId');
+        const co = cid ? (await db.doc(`${colOf(team, 'companies')}/${cid}`).get()).get('name') : '';
+        where.push({ team, id: d.id, name: d.get('name') ?? '', company: co || '(업체 없음)', shipped: !!d.get('shipped') });
+      }
+    }
+    out.push({
+      expNo: no,
+      exportOrder: ex ? { code: ex.code, storeId: ex.storeId, orderDate: ex.orderDate, outRows: (ex.outRows ?? []).length, checked: !!ex.checkedAt } : null,
+      where,
+    });
+  }
+  return { results: out, scanCodes: st.codes ?? null, pending: st.pending ?? null, cursor: st.cursor ?? null, end: st.end ?? null };
+});
+
 // ---------- 제품 정보 (팀 · 대/중분류): getproductinfo_bulk 하나로 (getSkuList · getproductinfo 개별은 안 씀 — IT실 안내) ----------
 //   매일 아침 7시 skuMissingNightly 가 bulk 를 훑으며 번역 빈 목록 + skuInfo 를 같이 채움
 const skuOpts = { region: REGION, timeoutSeconds: 540, memory: '512MiB' };

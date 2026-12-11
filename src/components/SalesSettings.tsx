@@ -648,6 +648,7 @@ export function SalesApiAdmin() {
           })}>
             지금 채우기
           </button>
+          <ExpNoFinder />
           {/* 누른 뒤 진행 · 결과를 버튼 바로 아래에 (한 번에 최대 8분쯤) */}
           {running?.label === '지난 수출 데이터 채우기' && busyBox}
           {!running && msg && /지난 수출 데이터 채우기|날짜 .*일 확인|이미 다 채웠어요/.test(msg) && <pre className="sync-result">{msg}</pre>}
@@ -893,5 +894,59 @@ function CompanySalesSettings({ c, onSave, onClose }: { c: Company; onSave: (c: 
         </button>
       </div>
     </Modal>
+  );
+}
+
+type FindRes = { results: { expNo: string; exportOrder: { code: string; storeId: string; orderDate: string; outRows: number; checked: boolean } | null; where: { team: string; id: string; name: string; company: string; shipped: boolean }[] }[]; scanCodes: string[] | null; pending: string[] | null };
+/** 관리자 확인용: 주문번호가 ERP 채우기 결과 · 주문 관리 어디에 있는지 */
+function ExpNoFinder() {
+  const [q, setQ] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<FindRes | null>(null);
+  const [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true);
+    setErr('');
+    setRes(null);
+    try {
+      setRes((await httpsCallable(functions, 'findExpNo')({ expNo: q })).data as FindRes);
+    } catch (e) {
+      setErr(`못 찾았어요: ${(e as Error).message} (deploy.bat 를 돌렸는지 확인해 주세요)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="small expno-find">
+      <span className="muted">🔎 주문번호로 찾아보기</span>{' '}
+      <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void go()} placeholder="예: 2260506001 (여러 개는 띄어서)" style={{ width: 260 }} />{' '}
+      <button className="small" disabled={busy || !q.trim()} onClick={() => void go()}>
+        {busy ? '찾는 중…' : '찾기'}
+      </button>
+      {err && <div className="danger-text">{err}</div>}
+      {res && (
+        <ul className="expno-res">
+          {res.results.map((r) => (
+            <li key={r.expNo}>
+              <b>{r.expNo}</b> ·{' '}
+              {r.exportOrder ? (
+                <>
+                  ERP 채우기 결과에 있음 (매장 {r.exportOrder.storeId || r.exportOrder.code} · 주문일 {r.exportOrder.orderDate} · 출고 {r.exportOrder.outRows}줄{r.exportOrder.checked ? '' : ' · 출고 아직 확인 전'})
+                </>
+              ) : (
+                <span className="danger-text">ERP 채우기 결과에 없음</span>
+              )}{' '}
+              ·{' '}
+              {r.where.length ? (
+                r.where.map((w) => `${w.team}조 주문 관리: ${w.name} (${w.company}${w.shipped ? ' · 완료' : ''})`).join(' / ')
+              ) : (
+                <span className="danger-text">주문 관리에 없음</span>
+              )}
+            </li>
+          ))}
+          {res.scanCodes && <li className="muted">채우기로 찾는 매장코드: {res.scanCodes.join(', ')}</li>}
+        </ul>
+      )}
+    </div>
   );
 }

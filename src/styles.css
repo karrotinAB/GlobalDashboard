@@ -10970,3 +10970,5 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .tr-copy-codes { margin-left: 4px; font-weight: 400; }
 .tr-table.tr-code-sel td:not(.tr-code) *, .tr-table.tr-code-sel td.tr-nosel * { user-select: none !important; -webkit-user-select: none !important; }
 .tr-table.tr-code-sel td:not(.tr-code) ::selection, .tr-table.tr-code-sel td:not(.tr-code)::selection, .tr-table.tr-code-sel td.tr-nosel ::selection { background: transparent; color: inherit; }
+.expno-find { margin: 8px 0 4px; }
+.expno-res { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
