@@ -10962,3 +10962,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .nbell-kind .inv-alert-test { margin: 0 0 0 6px; }
 .nbell-name { display: block; font-size: 14px; }
 .nbell-no { display: block; font-size: 12.5px; }
+.nbell-list li { align-items: stretch; }
+.nbell-side { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+.nbell-side .nbell-sub { display: block; white-space: nowrap; }

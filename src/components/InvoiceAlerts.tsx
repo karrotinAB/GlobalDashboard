@@ -70,13 +70,15 @@ export default function InvoiceAlertBell() {
                           {a.orders.length > 1 && `주문 ${a.orders.length}개`}
                         </span>
                       )}
+                    </span>
+                    <span className="nbell-side">
+                      <button className="small" onClick={() => markSeen([a.id])}>
+                        확인
+                      </button>
                       <span className="muted small nbell-sub">
                         {who(a.by)} · {alertTime(a.at)}
                       </span>
                     </span>
-                    <button className="small" onClick={() => markSeen([a.id])}>
-                      확인
-                    </button>
                   </li>
                 ))}
               </ul>
