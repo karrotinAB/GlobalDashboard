@@ -9,15 +9,13 @@ import { openWishPreview } from '../components/BirthdayWish';
 import { useFxSetting, writeFx, type FxLevel, type FxMode } from '../components/WeatherFx';
 import { BLINKS, isXmas, PALETTES, XMAS_FROM, XMAS_TO, useLightsSetting, writeLights, type LightBlink, type LightPalette, type LightsCfg } from '../components/LightsFx';
 import { saveWorkTypes, useWorkTypes } from '../lib/workTypes';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ROLE_NAME, setViewAsMember, useAccess } from '../components/AuthGate';
+import { useEffect, useMemo, useState } from 'react';
+import { setViewAsMember, useAccess } from '../components/AuthGate';
 import { httpsCallable } from 'firebase/functions';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { usePeople } from '../components/AddressBook';
 import { db, functions } from '../firebase';
-import { COUNTRY_NAMES } from '../lib/worldHolidays';
-import DateInput from '../components/DateInput';
-import { DEFAULT_TEAM, TEAMS } from '../lib/team';
+import { TEAMS } from '../lib/team';
 import { isFresh, syncWeatherNow, useWeatherRaw, weatherFxOf } from '../lib/weather';
 import AccessAdmin from '../components/AccessAdmin';
 import { SalesApiAdmin, StoreAreaSection } from '../components/SalesSettings';
@@ -26,11 +24,9 @@ import { Modal } from '../components/ui';
 import { useFullName } from '../lib/fullName';
 import { useStoreNames } from '../lib/storeNames';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
-import { seedData } from '../data/seed';
-import { COLLECTIONS } from '../data/backend';
 import ReadStats from '../components/ReadStats';
-import { today, uid, pickColor } from '../lib/date';
-import type { Collections, Company, Member } from '../types';
+import { uid, pickColor } from '../lib/date';
+import type { Company, Member } from '../types';
 
 const TIMEZONES = [
   'Asia/Seoul',
@@ -68,7 +64,7 @@ const TIMEZONES = [
 
 /** side: 지금 보고 있던 쪽 (조 대시보드 / 무역사무 페이지) */
 export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' }) {
-  const { data, mode, save, saveMany, remove } = useStore();
+  const { data, save, remove } = useStore();
   const access = useAccess();
   const myFullName = useFullName(access.email ?? ''); // 팀장님 · 이사님 인사용 (성까지)
   const { members, companies, isMine, hasMirror } = useLookups();
@@ -89,39 +85,6 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       .filter((c) => !onlyMine || isMine(c))
       .filter((c) => !q || `${c.name} ${c.country ?? ''} ${(c.storeCodes ?? []).join(' ')} ${c.team ? `${c.team}조` : ''}`.toLowerCase().includes(q));
   })();
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [msg, setMsg] = useState('');
-
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `global-dashboard-backup-${today()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
-  const importJson = async (file: File) => {
-    try {
-      const parsed = JSON.parse(await file.text()) as Partial<Collections>;
-      if (!confirm('백업 파일의 데이터를 추가/덮어쓸까요? (같은 ID는 덮어쓰고, 나머지는 유지돼요)')) return;
-      for (const col of COLLECTIONS) {
-        const items = parsed[col];
-        if (Array.isArray(items) && items.length) await saveMany(col, items as never);
-      }
-      setMsg('가져오기 완료!');
-    } catch (e) {
-      setMsg(`가져오기 실패: ${(e as Error).message}`);
-    }
-  };
-
-  const loadSample = async () => {
-    if (!confirm('기본 담당자(유정·민지·가영)를 넣을까요? 같은 ID는 덮어써요.')) return;
-    const s = seedData();
-    for (const col of COLLECTIONS) await saveMany(col, s[col] as never);
-    setMsg('기본 담당자를 넣었어요.');
-  };
-
   // 일반 설정 (모두에게 보이는 것) · 관리자 설정 (관리자에게만 보이는 것) 탭
   const hasAdminTab = access.role !== 'trade' && (access.role === 'admin' || access.role === null || access.canManage);
   const [stab, setStab] = useState<'general' | 'admin' | 'header'>(() => {
@@ -143,6 +106,24 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
   };
   const showGen = !hasAdminTab || stab === 'general';
   const showAdm = hasAdminTab && stab === 'admin';
+  // 관리자 설정 안: 주제별로 묶어서 하나씩
+  const [ag, setAg] = useState<AdmGroup>(() => {
+    try {
+      const t = localStorage.getItem('gd:settingsAdmGroup') as AdmGroup | null;
+      return t && ADM_GROUPS.some((g) => g.key === t) ? t : 'users';
+    } catch {
+      return 'users';
+    }
+  });
+  const pickAg = (g: AdmGroup) => {
+    setAg(g);
+    try {
+      localStorage.setItem('gd:settingsAdmGroup', g);
+    } catch {
+      /* 무시 */
+    }
+  };
+  const admIn = (g: AdmGroup) => showAdm && ag === g;
   const showHdr = hasAdminTab && stab === 'header' && (access.realRole === 'admin' || access.role === null);
 
   return (
@@ -200,8 +181,17 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
           )}
         </div>
       )}
+      {showAdm && (
+        <div className="seg settings-subtabs">
+          {ADM_GROUPS.map((g) => (
+            <button key={g.key} className={ag === g.key ? 'on' : ''} onClick={() => pickAg(g.key)} title={g.hint}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+      )}
       {/* 🎤 IT 발표 모드 (관리자 · IT 검토용 계정은 안 보임) — 프로필 메뉴에서 옮겨 옴 */}
-      {showAdm && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
+      {admIn('show') && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
         <section className="card">
           <h2>🎤 IT 발표 모드</h2>
           <p className="muted small">실제 화면 위에 발표 메모를 크게 띄우고, 보여줄 부분만 밝게 해요. ← → 로 넘기고 Esc 로 끝내요.</p>
@@ -211,7 +201,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
         </section>
       )}
       {/* 📘 글사부 설명 모드: 모든 페이지 · 기능 설명 — 목차에서 고른 장만 */}
-      {showAdm && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
+      {admIn('show') && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
         <section className="card">
           <h2>📘 글사부 설명 모드</h2>
           <p className="muted small">글로벌사업부 사람들에게 페이지 · 기능을 하나씩 보여 주며 설명해요. 목차에서 보여줄 장을 골라 저장하면 그 장만 나와요.</p>
@@ -269,7 +259,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       </section>
       )}
       {showGen && access.email && DATA_MODE !== 'local' && <MyCalendars email={access.email} />}
-      {showAdm && access.role === 'admin' && <CalendarAdmin />}
+      {admIn('link') && access.role === 'admin' && <CalendarAdmin />}
       {showGen && (
       <section className="card">
         <h2>업체 관리</h2>
@@ -346,60 +336,11 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       )}
       {showGen && side !== 'trade' && DATA_MODE !== 'local' && (TEAMS as readonly string[]).includes(access.viewTeam) && <CompanyShareSection />}
       {showGen && side !== 'trade' && <StoreAreaSection />}
-      {showGen && (
-      <section className="card">
-        <h2>데이터</h2>
-        <div className="btn-row">
-          <button onClick={exportJson}>백업 다운로드 (JSON)</button>
-          <button onClick={() => fileRef.current?.click()}>백업 가져오기</button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) importJson(f);
-              e.target.value = '';
-            }}
-          />
-          {access.viewTeam === DEFAULT_TEAM && <button onClick={loadSample}>기본 담당자 넣기</button>}
-        </div>
-        {msg && <p className="small">{msg}</p>}
-        <p className="muted small">
-          할일 {data.tasks.length} · 주문 {data.orders.length} · 근태 기록 {data.attendance.length} · 무역사무 요청 {data.requests.length}
-        </p>
-      </section>
-      )}
-
-      {/* 아래는 관리자용 (관리자 설정 탭) */}
-      {showAdm && (
-      <section className="card">
-        <h2>저장 방식</h2>
-        {mode === 'firestore' ? (
-          <p>
-            <span className="tag green">팀 공유 (Firebase)</span> 모든 팀원이 같은 데이터를 보고, 바뀐 내용이 실시간으로 반영돼요.
-            {access.email && (
-              <span className="muted small">
-                {' '}
-                · {access.email} 로그인 중 ({access.role ? ROLE_NAME[access.role] : ''})
-              </span>
-            )}
-          </p>
-        ) : (
-          <p>
-            <span className="tag gray">로컬 모드</span> 테스트용이라 이 브라우저에만 저장돼요.
-          </p>
-        )}
-      </section>
-      )}
-
-      {showAdm && access.role === 'admin' && <AccessAdmin />}
-      {showAdm && access.role === 'admin' && <OrderNameAdmin />}
-      {showAdm && access.canManage && <HolidayAdmin />}
-      {showAdm && access.role === 'admin' && <MemAutoSection />}
-      {showAdm && access.role === 'admin' && <SalesApiAdmin />}
-      {showAdm && access.role === 'admin' && <ReadStats />}
+      {admIn('users') && access.role === 'admin' && <AccessAdmin />}
+      {admIn('erp') && access.role === 'admin' && <SalesApiAdmin />}
+      {admIn('erp') && access.role === 'admin' && <OrderNameAdmin />}
+      {admIn('link') && access.role === 'admin' && <MemAutoSection />}
+      {admIn('stat') && access.role === 'admin' && <ReadStats />}
 
 
 
@@ -409,6 +350,15 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
     </div>
   );
 }
+
+type AdmGroup = 'users' | 'erp' | 'link' | 'show' | 'stat';
+const ADM_GROUPS: { key: AdmGroup; label: string; hint: string }[] = [
+  { key: 'users', label: '👥 사용자 · 권한', hint: '대시보드 사용자 · 권한' },
+  { key: 'erp', label: '🔌 ERP · 판매 데이터', hint: '판매 데이터 API · 환율 · 지난 수출 데이터 · 주문 이름 자동' },
+  { key: 'link', label: '📅 mem · 캘린더', hint: 'mem 근태 자동 가져오기 · 구글 캘린더' },
+  { key: 'show', label: '🎤 발표 · 설명', hint: 'IT 발표 모드 · 글사부 설명 모드' },
+  { key: 'stat', label: '📊 사용량', hint: '사이트 읽기 측정' },
+];
 
 /** 관리자가 '대시보드 사용자'에 저장해 둔 계정 (담당자 로그인 이메일 고르기용) */
 function useAccounts(enabled: boolean) {
@@ -817,69 +767,6 @@ function TradeMemberRow({ m, isAdmin, onSave, onDelete }: { m: Member; isAdmin: 
   );
 }
 
-/** 나라별 추가 공휴일: 공휴일 서비스에 없는 휴일(음력 등)을 관리자가 넣음 → 홈 세계 시계에 '공휴일' */
-function HolidayAdmin() {
-  const { data, save } = useStore();
-  const cfg = data.config.find((c) => c.id === 'holidays') ?? { id: 'holidays' };
-  const list = [...(cfg.holidays ?? [])].sort((a, b) => b.date.localeCompare(a.date));
-  const [code, setCode] = useState('MN');
-  const [date, setDate] = useState<string | undefined>();
-  const [name, setName] = useState('');
-  const codes = Object.entries(COUNTRY_NAMES).sort((a, b) => a[1].localeCompare(b[1]));
-  const add = () => {
-    if (!date || !name.trim()) return;
-    const next = [...(cfg.holidays ?? []).filter((h) => !(h.code === code && h.date === date)), { code, date, name: name.trim() }];
-    save('config', { ...cfg, holidays: next });
-    setName('');
-    setDate(undefined);
-  };
-  return (
-    <section className="card">
-      <h2>
-        나라별 추가 공휴일 <span className="tag gray">관리자만 보이는 칸</span>
-      </h2>
-      <p className="muted small">
-        홈 세계 시계의 공휴일은 무료 공휴일 서비스에서 불러와요. 음력 휴일처럼 서비스에 빠진 날은 여기에 넣으면 그 나라 시계에 '공휴일'로 보여요. (시계에
-        마우스를 올리면 몇 개 불러왔는지 보여요)
-      </p>
-      <div className="btn-row holiday-add">
-        <select value={code} onChange={(e) => setCode(e.target.value)}>
-          {codes.map(([c, n]) => (
-            <option key={c} value={c}>
-              {n} ({c})
-            </option>
-          ))}
-        </select>
-        <DateInput value={date} placeholder="날짜 예: 20261111" onChange={setDate} />
-        <input placeholder="휴일 이름 (예: 칭기즈칸 탄생일)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-        <button className="primary" onClick={add} disabled={!date || !name.trim()}>
-          추가
-        </button>
-      </div>
-      {list.length > 0 && (
-        <table className="settings-table">
-          <tbody>
-            {list.map((h) => (
-              <tr key={h.code + h.date}>
-                <td>{COUNTRY_NAMES[h.code] ?? h.code}</td>
-                <td>{h.date.replace(/-/g, '.')}</td>
-                <td>{h.name}</td>
-                <td>
-                  <button
-                    className="danger small"
-                    onClick={() => save('config', { ...cfg, holidays: (cfg.holidays ?? []).filter((x) => !(x.code === h.code && x.date === h.date)) })}
-                  >
-                    삭제
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
-  );
-}
 
 /** mem 근태 서버 자동 가져오기 (관리자): 마지막 결과 + 지금 가져오기 */
 function MemAutoSection() {

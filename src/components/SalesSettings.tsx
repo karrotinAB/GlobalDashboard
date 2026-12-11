@@ -326,6 +326,7 @@ export function SalesApiAdmin() {
   const [cfg, setCfg] = useState<Cfg | null>(null);
   const [url, setUrl] = useState('');
   const [ecos, setEcos] = useState('');
+  const [keyEdit, setKeyEdit] = useState(false); // 저장된 API 주소 · ECOS 인증키 바꾸기 (평소엔 숨김)
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const [insp, setInsp] = useState<Inspect | null>(null);
@@ -516,6 +517,15 @@ export function SalesApiAdmin() {
             <summary>
               <b>연결 설정</b> <span className="muted small">처음 한 번만 · {cfg.hasUrl ? 'API 주소 저장됨 ✓' : 'API 주소를 넣어 주세요'}{cfg.hasEcos ? ' · ECOS 인증키 저장됨 ✓' : ''}</span>
             </summary>
+            {cfg.hasUrl && cfg.hasEcos && !keyEdit ? (
+              <p className="muted small">
+                ✓ 판매 API 주소와 ECOS 인증키는 Firebase 서버에만 저장돼 있어요 (사이트에서는 안 보여요).{' '}
+                <button className="link small" onClick={() => setKeyEdit(true)}>
+                  바꾸기
+                </button>
+              </p>
+            ) : (
+            <>
             <label className="row-field">
               <span>판매 API 주소</span>
               <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={cfg.hasUrl ? `저장됨: ${cfg.masked} (바꿀 때만 입력)` : 'https://ex.artbox.kr/api/getExportSalesData.asp'} />
@@ -524,6 +534,8 @@ export function SalesApiAdmin() {
               <span>ECOS 인증키 (한국은행 환율 — 로열티·원화 환산)</span>
               <input type="password" autoComplete="off" value={ecos} onChange={(e) => setEcos(e.target.value)} placeholder={cfg.hasEcos ? '저장됨 (바꿀 때만 입력)' : 'ecos.bok.or.kr 에서 받은 인증키'} />
             </label>
+            </>
+            )}
             <details>
               <summary className="small">고급 (보통은 안 건드려도 돼요)</summary>
               <div className="row-fields">
