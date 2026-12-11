@@ -22,7 +22,7 @@ const KINDS = [
 const QTY = '주문서상의 주문수량으로 등록';
 type Kind = (typeof KINDS)[number]['key'];
 
-type Line = { store: string; date: string };
+type Line = { store: string; date: string; memo?: string }; // memo: 주문 옆에 사람이 더 쓰는 말 (예: 주문 이름)
 interface Draft {
   kind: Kind;
   companyId: string;
@@ -222,7 +222,7 @@ export default function Coop() {
   const personName = d.personName || autoName;
   const personPhone = d.personPhone || autoPhone;
 
-  const lineText = (l: Line) => `- ${[l.store.trim(), l.date.trim()].filter(Boolean).join(' ')} 주문`;
+  const lineText = (l: Line) => `- ${[l.store.trim(), l.date.trim()].filter(Boolean).join(' ')} 주문${l.memo?.trim() ? ` ${l.memo.trim()}` : ''}`;
   // 3. 입고 및 패킹리스트: 주문명 · 매장코드 · 주문일자 (불러온 주문에서)
   const oneBundle = linked.length > 0 && linked.every((o) => o.bundle && o.bundle.id === linked[0].bundle?.id);
   const autoOrderName = !linked.length ? '' : oneBundle ? linked[0].bundle?.name || '' : [...new Set(linked.map((o) => o.name))].join(', ');
@@ -711,7 +711,8 @@ export default function Coop() {
           <p className="coop-gap">2. 주문일자</p>
           {d.lines.map((l, i) => (
             <p key={i} className="coop-line">
-              - <Blank value={l.store} ph="매장번호" w={8} onChange={(v) => setLine(i, { store: v })} /> <Blank value={l.date} ph="2026.11.20" w={10} onChange={(v) => setLine(i, { date: v })} /> 주문
+              - <Blank value={l.store} ph="매장번호" w={8} onChange={(v) => setLine(i, { store: v })} /> <Blank value={l.date} ph="2026.11.20" w={10} onChange={(v) => setLine(i, { date: v })} /> 주문{' '}
+              <Blank value={l.memo ?? ''} ph="내용 더 쓰기 (예: 주문 이름)" w={16} onChange={(v) => setLine(i, { memo: v })} />
               <button className="link small" onClick={() => set({ lines: d.lines.filter((_, j) => j !== i) })} title="이 줄 빼기">
                 ✕
               </button>
