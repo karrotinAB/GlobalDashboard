@@ -9,7 +9,7 @@ import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
 /** 확정되면 true → 조원 모두에게 보임 */
-export const INVOICE_ALERT_ALL = false;
+export const INVOICE_ALERT_ALL = true;
 export const canSeeInvoiceAlerts = (a: { role: string | null; realRole?: string | null; auditor?: boolean }) =>
   INVOICE_ALERT_ALL || a.role === null || ((a.realRole ?? a.role) === 'admin' && !a.auditor);
 

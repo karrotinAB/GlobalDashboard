@@ -626,6 +626,8 @@ export function SalesApiAdmin() {
                 ? `✓ 다 채웠어요 (${backfill.last?.end ?? ''}까지 · 주문 ${backfill.last?.orders ?? 0}건)`
                 : `진행 중: ${backfill.cursor ?? '2026-01-01'} 까지 날짜 확인 · 주문 ${backfill.last?.orders ?? 0}건 · 출고 확인 남음 ${backfill.last?.waiting ?? '?'}건`}
             {backfill?.last?.errors?.length ? ` · 문제: ${backfill.last.errors.slice(0, 3).join(' / ')}` : ''}
+            {backfill?.last?.at && <span className="muted"> · 마지막 실행 {new Date(backfill.last.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>}
+            {backfill?.pending?.length ? <span className="muted"> · 새로 찾는 매장코드 {backfill.pending.join(', ')}</span> : null}
           </div>
           <button
             disabled={busy || !backfill?.backfillDone}
@@ -646,6 +648,9 @@ export function SalesApiAdmin() {
           })}>
             지금 채우기
           </button>
+          {/* 누른 뒤 진행 · 결과를 버튼 바로 아래에 (한 번에 최대 8분쯤) */}
+          {running?.label === '지난 수출 데이터 채우기' && busyBox}
+          {!running && msg && /지난 수출 데이터 채우기|날짜 .*일 확인|이미 다 채웠어요/.test(msg) && <pre className="sync-result">{msg}</pre>}
         </details>
       )}
       {busyBox}
@@ -729,7 +734,7 @@ export function SalesApiAdmin() {
   );
 }
 
-type BackfillState = { backfillDone?: boolean; cursor?: string; last?: { end?: string; orders?: number; waiting?: number; errors?: string[] } };
+type BackfillState = { backfillDone?: boolean; cursor?: string; pending?: string[] | null; runningAt?: string; last?: { end?: string; orders?: number; waiting?: number; errors?: string[]; at?: string } };
 function useBackfillState() {
   const [s, setS] = useState<BackfillState | null>(null);
   useEffect(() => {

@@ -78,6 +78,8 @@ export async function runExportSync(db, apiKey, codes, { from = '2026-01-01', bu
       if (n) await batch.commit();
       found += n;
       cursor = addDays(cursor, 1);
+      // 화면에서 진행이 보이게 10일마다 어디까지 했는지 저장
+      if (scanned % 10 === 0) await stateRef.set({ from, end, cursor, runningAt: new Date().toISOString() }, { merge: true });
     } catch (e) {
       errors.push(`${cursor}: ${e.message}`);
       break; // 실패한 날부터 다음 실행에 다시
