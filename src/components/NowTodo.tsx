@@ -36,7 +36,7 @@ async function saveInvoiceDone(unit: Unit, no: string) {
 /** 알림에 적을 '누가' — 로그인한 이메일 앞부분 */
 function alertBy() {
   try {
-    return (auth.currentUser?.email ?? '무역사무').split('@')[0];
+    return (auth.currentUser?.email ?? '무역사무').toLowerCase(); // 이메일 → 알림에서 이름으로 바꿔 보여줌
   } catch {
     return '무역사무';
   }

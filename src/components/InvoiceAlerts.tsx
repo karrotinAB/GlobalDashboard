@@ -1,6 +1,7 @@
 /** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (지금은 🧾 인보이스 완료 · 실험 · 관리자만) */
 import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
+import { usePeople } from './AddressBook';
 import { isPersonal } from '../lib/team';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
 
@@ -8,6 +9,13 @@ export default function InvoiceAlertBell() {
   const access = useAccess();
   const on = canSeeInvoiceAlerts(access) && !isPersonal(access.viewTeam);
   const rows = useInvoiceAlerts(access.viewTeam, on);
+  const { roles, contacts } = usePeople(on);
+  // 누른 사람: 이메일이면 이름으로 (예전 알림은 이메일 앞부분)
+  const who = (by: string) => {
+    const e = by.toLowerCase();
+    const full = e.includes('@') ? e : roles?.find((r) => r.email.split('@')[0] === e)?.email ?? '';
+    return (full && (contacts[full]?.name || roles?.find((r) => r.email === full)?.name)) || (e === access.email ? access.accountName : '') || by.split('@')[0];
+  };
   const [open, setOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const [msg, setMsg] = useState('');
@@ -21,7 +29,7 @@ export default function InvoiceAlertBell() {
   const unread = rows.filter((a) => !isSeen(a.id));
   const test = async () => {
     setSending(true);
-    const ok = await sendInvoiceAlert({ team: access.viewTeam, name: '시험 묶음', invoiceNo: 'TEST.001', orders: [{ id: 'test', name: '시험 주문' }], by: access.accountName || access.email.split('@')[0] || '관리자', test: true });
+    const ok = await sendInvoiceAlert({ team: access.viewTeam, name: '시험 묶음', invoiceNo: 'TEST.001', orders: [{ id: 'test', name: '시험 주문' }], by: access.email || '관리자', test: true });
     setSending(false);
     setMsg(ok ? '' : '못 보냈어요 — deploy.bat 를 돌린 뒤 다시 해 주세요');
   };
@@ -51,17 +59,19 @@ export default function InvoiceAlertBell() {
                   <li key={a.id}>
                     <span className="nbell-ic">🧾</span>
                     <span className="nbell-t">
-                      {a.test && <span className="inv-alert-test">시험</span>}
-                      <b>{a.name}</b> 인보이스 완료
-                      {a.invoiceNo && (
-                        <>
-                          {' '}
-                          · <span className="mono">{a.invoiceNo}</span>
-                        </>
+                      <span className="nbell-kind">
+                        인보이스 완료{a.test && <span className="inv-alert-test">시험</span>}
+                      </span>
+                      <b className="nbell-name">{a.name}</b>
+                      {(a.invoiceNo || a.orders.length > 1) && (
+                        <span className="nbell-no">
+                          {a.invoiceNo && <span className="mono">{a.invoiceNo}</span>}
+                          {a.invoiceNo && a.orders.length > 1 && ' · '}
+                          {a.orders.length > 1 && `주문 ${a.orders.length}개`}
+                        </span>
                       )}
                       <span className="muted small nbell-sub">
-                        {a.by} · {alertTime(a.at)}
-                        {a.orders.length > 1 && ` · 주문 ${a.orders.length}개`}
+                        {who(a.by)} · {alertTime(a.at)}
                       </span>
                     </span>
                     <button className="small" onClick={() => markSeen([a.id])}>
