@@ -954,6 +954,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
             <>
             <td colSpan={colSpan - 8}>
               <div className="bundle-title">
+                {/* 묶음 전체 선택: ⠿ 왼쪽 */}
+                {bundleSel(u.orders)}
                 <span
                   className="row-handle bundle-handle"
                   draggable
@@ -969,7 +971,6 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                 >
                   ⠿
                 </span>
-                {bundleSel(u.orders)}
                 <BundleColor color={u.bundle.color} onPick={(c) => recolorBundle(u.bundle!, c)} />
                 <div className={`bundle-name-block ${u.bundle.name ? '' : 'unnamed'}`}>
                   <EditableText value={u.bundle.name ?? ''} oneLine placeholder="묶음 이름 쓰기 ✎" onSave={(v) => renameBundle(u.bundle!, v)} />
