@@ -10,7 +10,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
-import { diff, inspect, needsSync, syncOne } from './sync.js';
+import { diff, inspect, keepManual, needsSync, syncOne } from './sync.js';
 import { fetchMemRows, toRecords } from './mem.js';
 import { importNewOrders } from './importOrders.js';
 import { loadCalendars } from './calendar.js';
@@ -83,7 +83,7 @@ async function runTeam(key, team, companyId, deep = true) {
     if (!needsSync(o, now)) continue;
     checked++;
     try {
-      const next = await syncOne(o, key);
+      const next = keepManual(o, await syncOne(o, key));
       const changed = next ? diff(o, next) : {};
       const stamp = { apiSyncedAt: new Date().toISOString() };
       if (Object.keys(changed).length) {

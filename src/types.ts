@@ -117,6 +117,8 @@ export interface Order {
   outRows?: { date: string | null; status: string; k: number | null; f: number | null }[]; // API 2 줄별 내역 (확인용)
   planKRW?: number; // API 1 예정 금액 (확인용)
   planForeign?: number;
+  manualKRW?: number | null; // ERP 에 주문이 생기기 전 직접 써 둔 금액 (ERP 금액으로 바뀌면서 남김)
+  manualForeign?: number | null;
   invoiceNo?: string; // 인보이스 번호 (묶음이 아닐 때 — 묶음이면 bundle.invoiceNo)
   bundle?: OrderBundle; // 같이 출고되는 묶음
   ship?: ShipInfo; // 출고 관리 (묶음 아닌 주문)

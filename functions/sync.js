@@ -29,7 +29,7 @@ export async function call(path, params, apiKey, fetchImpl = fetch) {
 
 /** 이 주문을 API 로 갱신할 대상인지 */
 export function needsSync(o, now = Date.now()) {
-  if (o.amountSource === 'manual') return false;
+  // 금액을 직접 쓴 주문도 ERP 를 봄 (주문번호 · 출고승인 · 금액) — 금액을 덮을지는 keepManual 이 정함
   if (o.erpArchive) return false; // ERP 에서 넣은 지난 주문 (다 출고됨) — 다시 안 부름
   if (!o.storeCode || !/^\d+$/.test(String(o.storeCode).trim())) return false; // 826702~4 같은 건 건너뜀
   if (!o.orderDate || o.orderDate < '2025-01-01') return false; // API 조회 하한
@@ -78,6 +78,19 @@ export async function syncOne(o, apiKey, fetchImpl = fetch) {
     next.outDate = approved.map((r) => r.OUT_DATE).filter(Boolean).sort().pop()?.replace(/\./g, '-');
   }
   return next;
+}
+
+/**
+ * 금액을 직접 쓴 주문: ERP 에 주문번호가 이미 붙은 뒤 사람이 고친 금액이면 그 금액은 그대로 (주문번호 · 승인 상태만 받음)
+ *   주문번호가 붙기 전에 미리 써 둔 금액(예상 금액)은 ERP 에 주문이 생기면 ERP 금액으로 바뀜 (직접 쓴 값은 manualKRW · manualForeign 에 남김)
+ */
+export function keepManual(o, next) {
+  if (!next || o.amountSource !== 'manual') return next;
+  if (o.expNo) {
+    const { amountKRW, amountForeign, amountSource, ...rest } = next; // eslint-disable-line no-unused-vars
+    return rest;
+  }
+  return { ...next, manualKRW: o.amountKRW ?? null, manualForeign: o.amountForeign ?? null };
 }
 
 /** 바뀐 칸만 골라냄 */
