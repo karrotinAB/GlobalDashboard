@@ -87,9 +87,10 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
   for (const u of units) {
     const live = u.orders.filter((o) => !isOrderDone(o));
     const approved = u.orders.filter((o) => o.outStatus === 'approved');
-    const inShip = approved.length > 0 && !u.ship.papers; // 출고 관리 '진행중' 줄
-    if (!live.length && !inShip) continue;
     const co = coOf(u.companyId);
+    const coLeft = !!co?.coRequired && !u.ship.co; // C/O 필요한데 아직 → 결재서류를 눌렀어도 진행중
+    const inShip = approved.length > 0 && (!u.ship.papers || coLeft); // 출고 관리 '진행중' 줄
+    if (!live.length && !inShip) continue;
     // ── 주문 단계
     push('erp', u, live.filter((o) => o.realOrder && !o.erp), orderHref(live.find((o) => o.realOrder && !o.erp) ?? live[0] ?? u.orders[0]));
     // PM: 'ERP 등록 → 패킹 업무협조전 쓰기(✓) → 패킹 중' · 무역사무 · 팀장님 · 이사님: 관리부 패킹에 올라 있으면 바로 '패킹 중'

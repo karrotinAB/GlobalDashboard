@@ -156,7 +156,8 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const hit = (g: Group) =>
     !query || `${g.name} ${companyById.get(g.companyId ?? '')?.name ?? ''} ${g.orders.map((o) => `${o.name} ${o.storeCode ?? ''} ${o.expNo ?? ''}`).join(' ')}`.toLowerCase().includes(query);
   const base = groups.filter((g) => (!co || g.companyId === co) && (!teamF || g.team === teamF) && hit(g));
-  const isDone = (g: Group) => !!g.ship.papers; // 완료 = 결재서류 체크 → '완료' 탭으로
+  // 완료 = 결재서류 체크 → '완료' 탭으로 · C/O 필요한 업체는 C/O 도 체크해야 (결재서류만 눌러선 진행중에 남음)
+  const isDone = (g: Group) => !!g.ship.papers && (!companyById.get(g.companyId ?? '')?.coRequired || !!g.ship.co);
   const shown = base.filter((g) => (tab === 'all' ? true : tab === 'done' ? isDone(g) : !isDone(g)));
   // C/O 칸: 보이는 것 중 C/O 필요한 업체가 하나라도 있으면
   const showCo = shown.some((g) => !!companyById.get(g.companyId ?? '')?.coRequired);
