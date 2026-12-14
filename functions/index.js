@@ -56,7 +56,8 @@ async function runSync({ companyId, team, deep = true } = {}) {
   const key = await apiKey();
   const teams = team && (TEAMS.includes(team) || isPersonal(team)) ? [team] : await allSpaces();
   // ① 새 주문 자동 등록 (매장코드가 있는 업체만) → ② 금액 갱신 (새로 만든 주문도 같이)
-  const imp = await importNewOrders(db, colOf, teams, key).catch((e) => ({ created: 0, errors: [e.message] }));
+  // 30분마다는 최근 3일 · 하루 첫 번(9:00)과 버튼은 최근 7일 — 금요일 저녁(18:30 뒤) · 주말에 들어온 주문이 월요일에 빠지지 않게
+  const imp = await importNewOrders(db, colOf, teams, key, { days: deep ? 7 : 3 }).catch((e) => ({ created: 0, errors: [e.message] }));
   if (imp.created || imp.errors?.length) logger.info('order import', imp);
   let all = { checked: 0, updated: 0, errors: [...(imp.errors ?? [])].slice(0, 5) };
   for (const t of teams) {
