@@ -13,7 +13,7 @@ import { isNewReq, NewRequest, orderSpan, PriorityTag, SameDayNotice, RequestDet
 import { DateCell } from '../components/OrderCells';
 import { today } from '../lib/date';
 
-type Tab = 'open' | 'done';
+type Tab = 'open' | 'done' | 'all'; // all: 완료 · 진행중 다 (기간 없이)
 const dot = (iso?: string) => (iso ? iso.slice(2).replace(/-/g, '.') : '');
 
 /** 주소 ?who= (담당자) 읽기 */
@@ -79,11 +79,23 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
     [all, todayIso],
   );
 
+  // 위쪽 필터(처리자 · 요청자 · 작업유형 · 상태 · 구분 · 검색) — 탭 숫자도 이걸 따라감
+  const passes = (r: TradeRequest, useStatus = true) => {
+    const q = query.trim().toLowerCase();
+    if (assignee && !assigneeMatch(r, assignee)) return false;
+    if (requester && r.requesterId !== requester) return false;
+    if (workType && r.workType !== workType) return false;
+    if (useStatus && status && isOpen(r) && r.status !== status) return false;
+    if (tagF && (tagF === '-' ? !!r.tag : r.tag !== tagF)) return false;
+    if (q && ![r.title, r.body, r.storeCode, r.workType, ...(r.moreLinks ?? []).map((l) => l.storeCode)].some((v) => v?.toLowerCase().includes(q))) return false;
+    return true;
+  };
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const list = sortRequests(
       all.filter((r) => {
-        if (tab === 'open' ? !isOpen(r) : isOpen(r)) return false;
+        if (tab === 'open' && !isOpen(r)) return false;
+        if (tab === 'done' && isOpen(r)) return false;
         if (tab === 'done') {
           const d = r.doneAt ?? r.requestedAt;
           if (!d.startsWith(year)) return false;
@@ -92,7 +104,7 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
         if (assignee && !assigneeMatch(r, assignee)) return false;
         if (requester && r.requesterId !== requester) return false;
         if (workType && r.workType !== workType) return false;
-        if (status && r.status !== status) return false;
+        if (status && tab === 'open' && r.status !== status) return false;
         if (tagF && (tagF === '-' ? !!r.tag : r.tag !== tagF)) return false;
         if (q && ![r.title, r.body, r.storeCode, r.workType, ...(r.moreLinks ?? []).map((l) => l.storeCode)].some((v) => v?.toLowerCase().includes(q))) return false;
         return true;
@@ -102,7 +114,8 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
     return assignee ? [...list].sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')) : list;
   }, [all, tab, year, month, assignee, requester, workType, status, tagF, query]);
 
-  const openCount = (f: (r: TradeRequest) => boolean) => all.filter((r) => isOpen(r) && f(r)).length;
+  const openCount = (f: (r: TradeRequest) => boolean) => all.filter((r) => isOpen(r) && passes(r) && f(r)).length;
+  const allCount = all.filter((r) => passes(r, false)).length; // 전체 탭은 상태 필터 없음
   // 무역사무 진행중: 일자별로 — 처리할 날 = 처리 예상일(없으면 마감일). 지난 건 오늘로 넘어옴, 끝낸 건 오늘만 보이고 내일 사라짐
   const byDay = !isTeamSideOf(side) && tab === 'open';
   const planOf = (r: TradeRequest) => r.eta || r.dueDate || '';
@@ -155,8 +168,8 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
     );
     sheet['!cols'] = [8, 8, 11, 11, 40, 40, 12, 10, 10, 11, 10, 11, 10, 11, 24, 8].map((w) => ({ wch: w }));
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, tab === 'open' ? '진행중' : '완료');
-    const name = `무역사무_업무_${tab === 'open' ? '진행중' : `완료_${year}${month ? `-${month}` : ''}`}_${todayIso}.xlsx`;
+    XLSX.utils.book_append_sheet(book, sheet, tab === 'open' ? '진행중' : tab === 'all' ? '전체' : '완료');
+    const name = `무역사무_업무_${tab === 'open' ? '진행중' : tab === 'all' ? '전체' : `완료_${year}${month ? `-${month}` : ''}`}_${todayIso}.xlsx`;
     const buf = XLSX.write(book, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
     const url = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const a = document.createElement('a');
@@ -203,6 +216,9 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
           </button>
           <button className={tab === 'done' ? 'on' : ''} onClick={() => setTab('done')}>
             완료된 업무
+          </button>
+          <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')} title="진행중 · 완료 다 (기간 없이)">
+            전체 <b>{allCount}</b>
           </button>
         </div>
         {tab === 'done' && (
@@ -415,7 +431,7 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
                     <th className="c-who">요청자</th>
                     <th className="c-d c-req">의뢰일</th>
                     <th className="c-who">처리자</th>
-                    {tab === 'done' && <th className="c-d c-done">완료일</th>}
+                    {tab !== 'open' && <th className="c-d c-done">완료일</th>}
                     {mobileM && <th className="c-tog" />}
                   </tr>
                 </thead>
@@ -423,12 +439,12 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
               {rows.length === 0 && (
                 <tr>
                   <td colSpan={10} className="empty-box">
-                    {tab === 'open' ? (requester && isTeamSide ? '진행중인 내 요청이 없어요. 요청자 "전체"를 누르면 다른 사람 요청도 보여요.' : '진행중인 요청이 없어요.') : '이 기간에 끝난 업무가 없어요.'}
+                    {tab === 'open' ? (requester && isTeamSide ? '진행중인 내 요청이 없어요. 요청자 "전체"를 누르면 다른 사람 요청도 보여요.' : '진행중인 요청이 없어요.') : tab === 'all' ? '맞는 업무가 없어요.' : '이 기간에 끝난 업무가 없어요.'}
                   </td>
                 </tr>
               )}
               {rows.map((r) => (
-                <Row key={r.id} r={r} people={people} side={side} myTeam={access.viewTeam} team={team} trade={trade} todayIso={todayIso} done={tab === 'done'} onOpen={() => setOpenId(r.id)} onPatch={(p) => update(r, p)} />
+                <Row key={r.id} r={r} people={people} side={side} myTeam={access.viewTeam} team={team} trade={trade} todayIso={todayIso} done={tab !== 'open'} onOpen={() => setOpenId(r.id)} onPatch={(p) => update(r, p)} />
               ))}
             </tbody>
           </table>
