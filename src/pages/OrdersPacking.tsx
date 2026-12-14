@@ -95,7 +95,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       if (teamF && o.team !== teamF) continue;
       if (!hit(o)) continue;
       // 업체 + 실주문 일자(주문접수일 · 없으면 주문일자)별로 한 줄 (묶음은 안 봄)
-      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}${o.packInbound ? '|in' : ''}`; // 패킹 후 입고는 따로
+      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}|${o.bundle?.id ?? ''}${o.packInbound ? '|in' : ''}`; // 묶음 · 패킹 후 입고는 따로
       groups.set(k, [...(groups.get(k) ?? []), o]);
     }
     return [...groups.entries()].map(([key, os]) => {
@@ -159,6 +159,37 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     }
     return { palletByDay: m, carried };
   }, [bars]);
+  // 묶음 크기 (조 + 묶음마다 주문 수) — 목록에서 '묶음 N건 중 M건'
+  const bundleSize = useMemo(() => {
+    const m = new Map<string, { name: string; n: number }>();
+    for (const o of orders) {
+      if (!o.bundle) continue;
+      const k = `${o.team}|${o.bundle.id}`;
+      m.set(k, { name: o.bundle.name || '묶음', n: (m.get(k)?.n ?? 0) + 1 });
+    }
+    return m;
+  }, [orders]);
+  /** 줄들을 묶음끼리 모아서: [묶음 정보 | null, 줄들][] (묶음 아닌 건 하나씩) */
+  const byBundle = <B extends { o: T; os: T[]; key: string }>(list: B[]) => {
+    const out: { b: { name: string; n: number; has: number } | null; items: B[] }[] = [];
+    const at = new Map<string, number>();
+    for (const x of list) {
+      const id = x.os.every((o) => o.bundle?.id === x.o.bundle?.id) ? x.o.bundle?.id : undefined;
+      if (!id) {
+        out.push({ b: null, items: [x] });
+        continue;
+      }
+      const k = `${x.o.team}|${id}`;
+      if (!at.has(k)) {
+        at.set(k, out.length);
+        out.push({ b: { ...(bundleSize.get(k) ?? { name: '묶음', n: 0 }), has: 0 }, items: [] });
+      }
+      const g = out[at.get(k)!];
+      g.items.push(x);
+      g.b!.has += x.os.length;
+    }
+    return out;
+  };
   const [palPick, setPalPick] = useState<string | null>(null);
   const [loadPick, setLoadPick] = useState<string | null>(null); // 누른 날짜의 '패킹 중' 목록
   const [backTo, setBackTo] = useState<{ kind: 'load' | 'pal'; d: string } | null>(null); // 주문 상세 ← 로 돌아갈 목록
@@ -491,6 +522,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                       {b.guess ? ' (예상)' : ''}
                       {b.krw ? ` · ₩${b.krw.toLocaleString()}` : ''}
                     </div>
+                    {b.o.bundle && b.os.every((o) => o.bundle?.id === b.o.bundle?.id) && (
+                      <div className="pk-bundle-h small">
+                        📦 <b>{b.o.bundle.name || '묶음'}</b> · 묶음 {bundleSize.get(`${b.o.team}|${b.o.bundle.id}`)?.n ?? b.os.length}건 중 {b.os.length}건
+                      </div>
+                    )}
                     <div className="muted small">{b.os.map((o) => o.name).join(' · ')}</div>
                   </div>
                 </li>
@@ -512,14 +548,23 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   <b>
                     {g[0].o.team}조 · {g[0].coName}
                   </b>
-                  {g.map((b) => (
-                    <div key={b.key} className="small">
-                      <button className="link small" onClick={() => (setBackTo({ kind: 'pal', d: palPick }), setPalPick(null), setPick(b.key))}>
-                        {dot(b.start)} 주문 {b.os.length}건 → 패킹 {dot(b.end)}
-                        {b.guess ? ' (예상)' : ''}
-                        {b.approved ? ' · ✓ 팔렛트 완료' : ''}
-                      </button>
-                      {carried.has(b.key) && <span className="pk-carried" title="그 주 토요일에 팔렛트 작업을 못 해서 이번 주로 넘어왔어요 (끝낼 때까지 매주 넘어가요)"> ↪ {dot(carried.get(b.key))}에서 넘어옴</span>}
+                  {byBundle(g).map((grp, gi) => (
+                    <div key={grp.items[0].key + gi} className={grp.b ? 'pk-bundle' : ''}>
+                      {grp.b && (
+                        <div className="pk-bundle-h small" title="같이 출고로 묶인 주문 (주문 관리 묶음)">
+                          📦 <b>{grp.b.name}</b> · 묶음 {grp.b.n}건 중 {grp.b.has}건
+                        </div>
+                      )}
+                      {grp.items.map((b) => (
+                        <div key={b.key} className="small">
+                          <button className="link small" onClick={() => (setBackTo({ kind: 'pal', d: palPick }), setPalPick(null), setPick(b.key))}>
+                            {dot(b.start)} 주문 {b.os.length}건 → 패킹 {dot(b.end)}
+                            {b.guess ? ' (예상)' : ''}
+                            {b.approved ? ' · ✓ 팔렛트 완료' : ''}
+                          </button>
+                          {carried.has(b.key) && <span className="pk-carried" title="그 주 토요일에 팔렛트 작업을 못 해서 이번 주로 넘어왔어요 (끝낼 때까지 매주 넘어가요)"> ↪ {dot(carried.get(b.key))}에서 넘어옴</span>}
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>

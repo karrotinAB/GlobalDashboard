@@ -10991,3 +10991,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 /* 📥 패킹 후 입고: 주문 이름 옆 점 · 관리부 패킹 달력 '입고' */
 .pin-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3f7fbf; margin-right: 6px; flex: none; }
 .pb-in .pb-sec-h { color: #3f7fbf; }
+/* 관리부 패킹: 묶음끼리 */
+.pk-bundle { border-left: 3px solid #d9c9c3; padding-left: 8px; margin: 4px 0; }
+.pk-bundle-h { color: #6b5d58; }
