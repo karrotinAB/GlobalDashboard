@@ -891,11 +891,19 @@ function ShipFiles({ title, list, canEdit, folder, onChange, onClose }: { title:
       ) : (
         <ul className="sh-files">
           {list.map((f, i) => (
-            <li key={`${f.url}-${i}`}>
-              <a href={f.url} target="_blank" rel="noreferrer">
-                {isImg(f) ? <img src={f.url} alt="" /> : <span>{f.path ? '📄' : '🔗'}</span>}
-                <span className="sh-file-name">{f.name}</span>
-              </a>
+            <li key={`${f.url}-${i}`} className={isImg(f) ? 'sh-file-pic' : ''}>
+              {isImg(f) ? (
+                // 사진은 팝업 안에 크게 (누르면 새 창에서 원본)
+                <a href={f.url} target="_blank" rel="noreferrer" className="sh-pic" title="누르면 새 창에서 원본">
+                  <img src={f.url} alt={f.name} />
+                  <span className="sh-file-name">{f.name}</span>
+                </a>
+              ) : (
+                <a href={f.url} target="_blank" rel="noreferrer">
+                  <span>{f.path ? '📄' : '🔗'}</span>
+                  <span className="sh-file-name">{f.name}</span>
+                </a>
+              )}
               {canEdit && (
                 <button
                   className="link small danger-text"

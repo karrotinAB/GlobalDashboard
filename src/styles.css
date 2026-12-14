@@ -10982,3 +10982,9 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .seg.settings-tabs:has(+ .settings-subtabs) { margin-bottom: 8px; }
 .mn-ppt { background: #f3f1f0; border-radius: 8px; padding: 10px; max-height: 70vh; overflow: auto; }
 .mn-ppt-msg { padding: 24px; text-align: center; color: #8a7f7b; font-size: 14px; }
+/* 출고 관리 📎 팝업: 사진은 크게 */
+.sh-files li.sh-file-pic { flex-direction: column; align-items: stretch; gap: 4px; }
+.sh-files li.sh-file-pic > button { align-self: flex-end; }
+.sh-files a.sh-pic { flex-direction: column; align-items: stretch; gap: 4px; }
+.sh-files a.sh-pic img { width: 100%; height: auto; max-height: 60vh; object-fit: contain; background: #f6f1ef; border-radius: 8px; }
+.sh-files a.sh-pic .sh-file-name { font-size: 12px; color: var(--muted, #8a7f7b); }
