@@ -1219,6 +1219,18 @@ export const pettyPdf = onCall({ region: REGION, timeoutSeconds: 60, memory: '51
   return { b64: buf.toString('base64') };
 });
 
+// 매뉴얼 PPT 미리보기: 브라우저가 저장소 파일을 바로 못 읽어서 (CORS) 서버가 대신 받아 넘겨 줌 → 화면에서 슬라이드로 그림
+export const manualFile = onCall({ region: REGION, timeoutSeconds: 60, memory: '1GiB' }, async (req) => {
+  await dashRole(req);
+  const path = String(req.data?.path ?? '');
+  if (!/^manuals\/[^/]+\/[^/]+\.(pptx|ppsx|potx)$/i.test(path) || path.includes('..')) throw new HttpsError('invalid-argument', '매뉴얼 PPT 파일만 볼 수 있어요');
+  const f = getStorage().bucket().file(path);
+  const [meta] = await f.getMetadata();
+  if (Number(meta.size) > 20 * 1024 * 1024) throw new HttpsError('failed-precondition', 'PPT 가 너무 커요 (20MB 넘음) — ⬇ 받아서 열어 주세요');
+  const [buf] = await f.download();
+  return { b64: buf.toString('base64') };
+});
+
 // ------------------------------------------------------------------
 // 글사부 출근 (#/office): 부서원 전부의 오늘 근태 · 캐릭터 — 대시보드 계정 누구나 + 이 페이지 전용 계정(level: office)
 //   전용 계정은 다른 데이터를 못 읽으니 서버가 모아서 줌 (이름 · 캐릭터 · 색 · 오늘 근태만)

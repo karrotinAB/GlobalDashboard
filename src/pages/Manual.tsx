@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent a
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
 import { deleteManual, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase';
+import { DATA_MODE } from '../data/store';
 
 // 아이콘 고르기: [묶음, [아이콘, 찾는 말]]
 const ICON_SETS: [string, [string, string][]][] = [
@@ -699,10 +702,45 @@ function toggleFilePreview(a: HTMLAnchorElement) {
   else if (['mp4', 'webm', 'mov'].includes(ext)) view = `<video src="${u}" controls></video>`;
   else if (['mp3', 'wav', 'm4a'].includes(ext)) view = `<audio src="${u}" controls></audio>`;
   else if (['txt', 'csv', 'md', 'json', 'log'].includes(ext)) view = `<iframe class="text" src="${u}" title="${esc(name)}"></iframe>`;
+  else if (['pptx', 'ppsx', 'potx'].includes(ext)) view = `<div class="mn-ppt"><div class="mn-ppt-msg">PPT 불러오는 중…</div></div>`;
+  else if (ext === 'ppt') view = `<div class="mn-file-none">옛날 PPT(.ppt)는 미리보기가 안 돼요 — PowerPoint 에서 .pptx 로 다시 저장해 올리거나 ⬇ 받아서 열어 주세요</div>`;
   else view = `<div class="mn-file-none">이 파일(${esc(ext.toUpperCase() || '?')})은 브라우저에서 미리보기가 안 돼요 — ⬇ 받아서 열어 주세요</div>`;
   box.innerHTML = `${view}<div class="mn-file-bar"><span>📎 ${esc(name)}</span><a href="${u}" target="_blank" rel="noreferrer noopener" download="${esc(name)}">⬇ 받기</a><a href="${u}" target="_blank" rel="noreferrer noopener">↗ 새 창</a></div>`;
   host.after(box);
   a.classList.add('open');
+  const ppt = box.querySelector<HTMLElement>('.mn-ppt');
+  if (ppt) void renderPpt(ppt, url);
+}
+
+/** 저장소 주소(…/o/manuals%2F…?alt=media) → 저장소 경로 */
+const storagePath = (url: string) => {
+  const m = /\/o\/([^?]+)/.exec(url);
+  return m ? decodeURIComponent(m[1]) : '';
+};
+/** PPT(.pptx)를 화면에서 슬라이드로 그림 — 회사 밖 서비스를 거치지 않음 (파일은 우리 서버가 넘겨 줌) */
+async function renderPpt(el: HTMLElement, url: string) {
+  const msg = el.querySelector<HTMLElement>('.mn-ppt-msg');
+  try {
+    let buf: ArrayBuffer;
+    if (url.startsWith('data:') || url.startsWith('blob:') || DATA_MODE === 'local') buf = await (await fetch(url)).arrayBuffer();
+    else {
+      const path = storagePath(url);
+      if (!path) throw new Error('파일 주소를 못 읽었어요');
+      const { b64 } = (await httpsCallable(functions, 'manualFile', { timeout: 60000 })({ path })).data as { b64: string };
+      const bin = atob(b64);
+      const u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      buf = u8.buffer;
+    }
+    const { init } = await import('pptx-preview'); // 무거워서 PPT 를 열 때만 불러옴
+    const w = Math.min(el.clientWidth || 860, 960);
+    msg?.remove();
+    const holder = document.createElement('div');
+    el.appendChild(holder);
+    await init(holder, { width: w, height: Math.round((w * 9) / 16) }).preview(buf);
+  } catch (e) {
+    if (msg) msg.textContent = `PPT 미리보기를 못 했어요: ${(e as Error).message} — ⬇ 받아서 열어 주세요 (처음이면 deploy.bat 가 필요해요)`;
+  }
 }
 
 /** 완성된 페이지 보기 (라이브러리) — 고치려면 ✏️ 수정 */
