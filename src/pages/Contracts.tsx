@@ -249,10 +249,13 @@ function Search({ list, onOpen }: { list: Contract[]; onOpen: (id: string) => vo
       const T = partsOf(c.text2);
       // 원문이나 번역본 어느 쪽에서든 맞으면 그 순서의 조항 (원문/번역본 조항 수가 다르면 제목 번호로 맞춤)
       const num = (h: string) => h.match(/\d+/)?.[0];
-      const pairOf = (k: number) => (T.length === O.length ? T[k] : T.find((x) => num(x.head) && num(x.head) === num(O[k]?.head ?? '') && !!x.section === !!O[k]?.section));
+      // 짝 맞추기: 장(Section 5 · 제5장) 번호 + 조 번호까지 같아야 같은 조항 — 장마다 1조부터 다시 시작하는 계약서에서
+      //   예전엔 조 번호만 봐서 '5장 1조'가 다른 장의 1조(로열티 조항)와 짝이 돼, 검색어가 없는 조항이 같이 나왔음
+      const keyOf = (x?: Part) => (x && num(x.head) ? `${x.section ? 'S' : ''}${num(x.chapter ?? '') ?? ''}|${num(x.head)}` : '');
+      const pairOf = (k: number) => (T.length === O.length ? T[k] : T.find((x) => keyOf(x) && keyOf(x) === keyOf(O[k])));
       const idx = new Set<number>();
       O.forEach((a, k) => (hit(a) || hit(pairOf(k))) && idx.add(k));
-      if (T.length && T.length !== O.length) T.forEach((a) => hit(a) && O.forEach((o, k) => num(o.head) && num(o.head) === num(a.head) && idx.add(k)));
+      if (T.length && T.length !== O.length) T.forEach((a) => hit(a) && O.forEach((o, k) => keyOf(o) && keyOf(o) === keyOf(a) && idx.add(k)));
       if (!O.length) T.forEach((a, k) => hit(a) && idx.add(k));
       const ks = [...idx].sort((a, b) => a - b);
       if (ks.length) out.push({ c, orig: O.length ? ks.map((k) => O[k]) : ks.map((k) => T[k]), trans: O.length ? ks.map(pairOf) : [] });
