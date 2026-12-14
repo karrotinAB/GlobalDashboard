@@ -14,3 +14,14 @@ export const packDoneOf = (o: Order): string | undefined => {
   const seen = o.packListAt ?? o.packListSeenAt;
   return seen === FIRST_RUN ? FIRST_RUN_AS : seen;
 };
+
+const toIso = (s?: string) => {
+  const m = /(\d{4})[.\-/]\s*(\d{1,2})[.\-/]\s*(\d{1,2})/.exec(s ?? '');
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : undefined;
+};
+/** 주문 리스트 '패킹 완료일'에 굵게 보일 날: 보통은 실제 완료일 · 패킹 후 입고 주문은 써 둔 날 그대로 (안 끝났으면 undefined) */
+export const packShownOf = (o: Order): string | undefined => {
+  const d = packDoneOf(o);
+  if (!d) return undefined;
+  return o.packInbound ? toIso(o.packing) ?? d : d;
+};

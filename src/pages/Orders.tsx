@@ -15,7 +15,7 @@ import { AllTeamsOrders, LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
 import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
-import { packDoneOf } from '../lib/packDone';
+import { packShownOf } from '../lib/packDone';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
 import { AddOrderRow, AmountCell, CompanyCell, DateCell, fmtFX, fmtKRW } from '../components/OrderCells';
 
@@ -451,7 +451,11 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     setSelected(new Set());
   };
   // 일괄: 지금 보이는 주문 전부 선택 / 선택한 것 완료·진행중으로
-  const selectAllVisible = () => setSelected(new Set(flat.map((o) => o.id)));
+  const selectAllVisible = () => setSelected(new Set(flat.map((o) => o.id))); // 머리줄 체크칸
+  // 고른 주문이 들어 있는 묶음 전체 (보이는 것 중)
+  const selBundleIds = new Set(selectedOrders.map((o) => o.bundle?.id).filter((x): x is string => !!x));
+  const bundleMates = flat.filter((o) => o.bundle && selBundleIds.has(o.bundle.id));
+  const selectWholeBundles = () => setSelected(new Set([...selected, ...bundleMates.map((o) => o.id)]));
   const markSelected = (done: boolean) => {
     saveMany('orders', selectedOrders.map((o) => ({ ...o, closed: done || undefined, ...(done ? {} : { shipped: false }) })));
     setSelected(new Set());
@@ -856,9 +860,9 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
       {selected.size > 0 && (
         <div className="select-bar">
           <b>{selected.size}건 선택</b>
-          {selected.size < flat.length && (
-            <button className="link" onClick={selectAllVisible}>
-              보이는 {flat.length}건 전부 선택
+          {bundleMates.some((o) => !selected.has(o.id)) && (
+            <button className="link" onClick={selectWholeBundles} title="고른 주문이 들어 있는 묶음의 주문을 모두 골라요">
+              묶음 전체 선택 ({bundleMates.length}건)
             </button>
           )}
           <button className="primary" onClick={() => markSelected(true)}>
@@ -867,6 +871,16 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           {selectedOrders.some(isOrderDone) && <button onClick={() => markSelected(false)}>진행중으로</button>}
           <button onClick={bundleSelected}>
             🔗 같이 출고로 묶기
+          </button>
+          <button
+            onClick={() => {
+              const on = !selectedOrders.every((o) => o.packInbound);
+              saveMany('orders', selectedOrders.map((o) => ({ ...o, packInbound: on || undefined })));
+              setSelected(new Set());
+            }}
+            title="패킹 후 바로 출고하지 않고 입고 — 주문 이름 옆에 점 · 패킹 확인돼도 날짜는 써 둔 날 · 관리부 패킹 달력엔 '입고' 로"
+          >
+            {selectedOrders.every((o) => o.packInbound) ? '📥 패킹후입고 풀기' : '📥 패킹후입고'}
           </button>
           {selectedOrders.some((o) => o.bundle) && <button onClick={unbundleSelected}>묶음에서 빼기</button>}
           <button className="link" onClick={() => setSelected(new Set())}>
@@ -966,8 +980,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
             <td className="c-pack bundle-pack" title="묶음 패킹 완료일 — 쓰면 묶음 안 주문 모두에 들어가요">
               {(() => {
                 // 관리부 패킹이 다 끝났고 날짜가 하나면 그 날짜 (굵게)
-                const fins = [...new Set(u.orders.map((o) => packDoneOf(o) ?? ''))];
-                if (fins.length === 1 && fins[0]) return <PackDone d={fins[0]} />;
+                const fins = [...new Set(u.orders.map((o) => packShownOf(o) ?? ''))];
+                if (fins.length === 1 && fins[0]) return <PackDone d={fins[0]} inbound={u.orders.every((o) => o.packInbound)} />;
                 const vals = [...new Set(u.orders.map((o) => o.packing ?? ''))];
                 const same = vals.length === 1 ? vals[0] : '';
                 return <EditableText key={vals.join('|')} value={same} oneLine placeholder={vals.length > 1 ? '여러 날 · 한번에 ✎' : '한번에 ✎'} onSave={(v) => setBundlePacking(u.bundle!, v)} />;
@@ -1082,7 +1096,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                     <DateCell value={o.orderDate} onSave={(v) => patch({ orderDate: v })} />
                   </dd>
                   <dt>패킹 완료일</dt>
-                  <dd>{packDoneOf(o) ? <PackDone d={packDoneOf(o)!} memo={o.packing} /> : txt('packing', '패킹')}</dd>
+                  <dd>{packShownOf(o) ? <PackDone d={packShownOf(o)!} memo={o.packing} inbound={o.packInbound} /> : txt('packing', '패킹')}</dd>
                   <dt>출고 장소</dt>
                   <dd>{txt('shipFrom', '출고 장소')}</dd>
                   <dt>원화 금액</dt>
@@ -1212,6 +1226,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                 NEW
               </span>
             )}
+            {o.packInbound && <span className="pin-dot" title="패킹 후 입고 (주문 관리에서 선택 → 📥 패킹후입고 로 풀기)" />}
             <EditableText value={shownName(o)} oneLine expand onSave={(v) => v && v !== shownName(o) && patch({ name: v })} />
           </div>
         </td>
@@ -1226,7 +1241,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         <td className="c-date">
           <DateCell value={o.orderDate} onSave={(v) => patch({ orderDate: v })} />
         </td>
-        <td className="c-pack">{packDoneOf(o) ? <PackDone d={packDoneOf(o)!} memo={o.packing} /> : txt('packing', '패킹')}</td>
+        <td className="c-pack">{packShownOf(o) ? <PackDone d={packShownOf(o)!} memo={o.packing} inbound={o.packInbound} /> : txt('packing', '패킹')}</td>
         <td className="c-from">{txt('shipFrom', '출고 장소')}</td>
         <td className="c-amt c-krw">
           <div className="amt-wrap">
@@ -1793,9 +1808,9 @@ function InvoiceNoModal({ o, orders, coCode, storeAbbr, storeSrc, onSave, onClos
 }
 
 /** 패킹 완료일: 관리부 패킹에서 끝난 걸 본 날 (굵게 · 자동) — 원래 써 둔 예정일은 마우스를 올리면 */
-function PackDone({ d, memo }: { d: string; memo?: string }) {
+function PackDone({ d, memo, inbound }: { d: string; memo?: string; inbound?: boolean }) {
   return (
-    <b className="pack-done-d" title={`관리부 패킹 완료 (자동 — 주문 관리 › 관리부 패킹)${memo ? `\n써 둔 예정: ${memo}` : ''}`}>
+    <b className="pack-done-d" title={inbound ? '패킹 후 입고 — 관리부 패킹 확인됨 (날짜는 써 둔 날 그대로)' : `관리부 패킹 완료 (자동 — 주문 관리 › 관리부 패킹)${memo ? `\n써 둔 예정: ${memo}` : ''}`}>
       {d.replace(/-/g, '.')}
     </b>
   );

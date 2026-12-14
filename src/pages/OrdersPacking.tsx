@@ -95,7 +95,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       if (teamF && o.team !== teamF) continue;
       if (!hit(o)) continue;
       // 업체 + 실주문 일자(주문접수일 · 없으면 주문일자)별로 한 줄 (묶음은 안 봄)
-      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}`;
+      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}${o.packInbound ? '|in' : ''}`; // 패킹 후 입고는 따로
       groups.set(k, [...(groups.get(k) ?? []), o]);
     }
     return [...groups.entries()].map(([key, os]) => {
@@ -124,12 +124,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       const box = os.every((x) => !!x.packingRequest && x.packingRequest !== '팔레트');
       // 실제로 패킹 끝난 날 (패킹리스트가 N → Y 로 바뀐 걸 본 날) — 처음 연결한 11.30 에 한꺼번에 찍힌 날짜는 안 믿음
       const ats = os.map((x) => finOf(x) ?? '');
-      const doneAt = done && ats.every(Boolean) ? ats.sort().at(-1) : undefined;
+      // 패킹 후 입고: 끝나도 날짜는 써 둔 날 (달력엔 그날 '📥 입고' 로)
+      const inbound = os.every((x) => x.packInbound);
+      const doneAt = done && ats.every(Boolean) ? (inbound ? end : ats.sort().at(-1)) : undefined;
       const lateBy = doneAt && doneAt > end ? Math.round((Date.parse(doneAt) - Date.parse(end)) / 86400000) : 0;
       // 간트 줄 끝: 끝난 주문은 끝난 날 (등록일을 모르면 처음 Y 를 본 날 = 늦어도 그날까지는 끝남)
       const finBy = doneAt;
       const gEnd = finBy ? (finBy < start ? start : finBy) : end;
-      return { o, os, key, krw, done, doneAt, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
+      return { o, os, key, krw, done, doneAt, inbound, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders, teamF, companies, nq]);
@@ -296,7 +298,8 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                     const load = loadOf(d);
                     const krw = load.reduce((a, b) => a + b.krw, 0);
                     // ✓ 패킹 완료: 실제로 끝난 날(지연됐던 것도 그날로) · 아직이면 패킹완료일
-                    const ends = bars.filter((b) => (b.doneAt ?? b.end) === d);
+                    const ends = bars.filter((b) => !b.inbound && (b.doneAt ?? b.end) === d);
+                    const ins = bars.filter((b) => b.inbound && b.end === d); // 📥 패킹 후 입고
                     const ships = shipByDay.get(d) ?? [];
                     const pals = dowOf(d) === 6 ? [...(palletByDay.get(d)?.values() ?? [])] : [];
                     const dow = dowOf(d);
@@ -346,6 +349,17 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                                 {b.done ? '✓ ' : b.delay ? '⚠ ' : ''}
                                 {b.coName} {b.os.length}건
                                 {b.lateBy > 0 && <small className="pb-late"> +{b.lateBy}일 늦게</small>}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        {ins.length > 0 && (
+                          <div className="pb-done pb-in">
+                            <span className="pb-sec-h">📥 입고</span>
+                            {ins.map((b) => (
+                              <button key={b.key} className={`pb-chip ${b.guess ? 'guess' : ''} ${b.done ? 'ok' : ''}`} style={{ '--c': b.color } as CSSProperties} onClick={() => setPick(b.key)} title={`${b.o.team}조 · ${b.coName} · ${dot(b.start)} 주문 ${b.os.length}건 · 패킹 후 입고${b.krw ? ` · ₩${b.krw.toLocaleString()}` : ''}${b.done ? '\n✓ 패킹리스트 등록됨' : ''}`}>
+                                {b.done ? '✓ ' : ''}
+                                {b.coName} {b.os.length}건
                               </button>
                             ))}
                           </div>
