@@ -515,9 +515,21 @@ export function EntryTable({ kind, rows, purposes, canDelete = true, purposeLabe
                 </>
               ) : (
                 <>
-                  <td>{e.mode === '기타' ? e.modeOther || '기타' : e.mode}</td>
                   <td>
-                    {e.from} → {e.to}
+                    {/* 교통 수단 · 출발지 · 도착지도 눌러서 고치기 */}
+                    <select value={e.mode ?? ''} onChange={(x) => patch(e, { mode: x.target.value, ...(x.target.value === '기타' ? {} : { modeOther: undefined }) })}>
+                      {[...new Set([...(e.mode ? [e.mode] : []), ...TRANSPORTS])].map((t) => (
+                        <option key={t}>{t}</option>
+                      ))}
+                    </select>
+                    {e.mode === '기타' && <EditableText value={e.modeOther ?? ''} oneLine placeholder="직접 쓰기" onSave={(v) => patch(e, { modeOther: v.trim() || undefined })} />}
+                  </td>
+                  <td>
+                    <span className="pc-route">
+                      <EditableText value={e.from ?? ''} oneLine placeholder="출발지" onSave={(v) => patch(e, { from: v.trim() })} />
+                      <span className="muted">→</span>
+                      <EditableText value={e.to ?? ''} oneLine placeholder="도착지" onSave={(v) => patch(e, { to: v.trim() })} />
+                    </span>
                   </td>
                   <td>
                     <EditableText value={e.content ?? ''} oneLine placeholder="내역" onSave={(v) => patch(e, { content: v.trim() || undefined })} />

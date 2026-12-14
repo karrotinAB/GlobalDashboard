@@ -10994,3 +10994,4 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 /* 관리부 패킹: 묶음끼리 */
 .pk-bundle { border-left: 3px solid #d9c9c3; padding-left: 8px; margin: 4px 0; }
 .pk-bundle-h { color: #6b5d58; }
+.pc-route { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
