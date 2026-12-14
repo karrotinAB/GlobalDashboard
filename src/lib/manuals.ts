@@ -97,6 +97,29 @@ export function fileBlockHtml(url: string, name: string, size: number) {
   return `<p><a class="mn-file" href="${esc(url)}" target="_blank" rel="noreferrer noopener">📎 ${esc(name)} · ${kb}</a></p>`;
 }
 
+/** 구글 드라이브 · 문서 · 슬라이드 · 시트 링크 → 미리보기 주소 (아니면 '')
+ *  큰 파일은 드라이브에 두고 링크만 넣음 → 우리 저장소 · 내려받기 요금이 안 나감 */
+export function drivePreview(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.hostname === 'drive.google.com') {
+      const id = /\/file\/d\/([\w-]+)/.exec(u.pathname)?.[1] ?? (u.pathname === '/open' ? u.searchParams.get('id') : null);
+      return id ? `https://drive.google.com/file/d/${id}/preview` : '';
+    }
+    if (u.hostname === 'docs.google.com') {
+      const m = /^\/(presentation|document|spreadsheets)\/d\/([\w-]+)/.exec(u.pathname);
+      return m ? `https://docs.google.com/${m[1]}/d/${m[2]}/preview` : '';
+    }
+  } catch {
+    /* 주소 아님 */
+  }
+  return '';
+}
+export function driveBlockHtml(url: string, name: string) {
+  const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return `<p><a class="mn-file" href="${esc(url)}" target="_blank" rel="noreferrer noopener">📎 ${esc(name)} · 드라이브</a></p>`;
+}
+
 /** 사진 올리기 → 주소 (로컬 모드는 data: 주소) */
 export async function uploadManualImage(pageId: string, file: File): Promise<string> {
   if (DATA_MODE === 'local') {

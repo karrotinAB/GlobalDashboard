@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
-import { deleteManual, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
+import { deleteManual, driveBlockHtml, drivePreview, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE } from '../data/store';
@@ -233,7 +233,7 @@ export default function Manual() {
     try {
       for (const [i, f] of files.entries()) {
         setFileUp(`올리는 중 ${i + 1}/${files.length}…`);
-        if (f.size > 50 * 1024 * 1024) throw new Error(`${f.name}: 50MB 넘는 파일은 못 올려요`);
+        if (f.size > 50 * 1024 * 1024) throw new Error(`${f.name}: 50MB 넘는 파일은 못 올려요 — 구글 드라이브에 올리고 매뉴얼 꾸미기 줄의 [드라이브] 로 링크를 넣어 주세요`);
         const url = await uploadManualImage(p.id, f);
         html += /^image\/(png|jpe?g|gif|webp)$/.test(f.type) ? `<p><img src="${url.replace(/"/g, '%22')}" class="mn-img-l"></p>` : fileBlockHtml(url, f.name, f.size);
       }
@@ -673,7 +673,7 @@ export default function Manual() {
 
 /** 📎 파일 미리보기: 누르면 아래에 펼쳐지고 다시 누르면 접힘 (PDF · 사진 · 동영상 · 소리 · 글자 파일) */
 function fileName(a: HTMLAnchorElement) {
-  const t = (a.textContent ?? '').replace(/^📎\s*/, '').replace(/\s*·\s*[\d.]+\s*(KB|MB)\s*$/, '').trim();
+  const t = (a.textContent ?? '').replace(/^📎\s*/, '').replace(/\s*·\s*([\d.]+\s*(KB|MB)|드라이브)\s*$/, '').trim();
   if (t) return t;
   try {
     return decodeURIComponent(new URL(a.href).pathname.split('/').pop() ?? '').split('/').pop() ?? '';
@@ -697,7 +697,9 @@ function toggleFilePreview(a: HTMLAnchorElement) {
   const esc = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
   const u = esc(url);
   let view = '';
-  if (ext === 'pdf') view = `<iframe src="${u}#view=FitH" title="${esc(name)}"></iframe>`;
+  const drive = drivePreview(url);
+  if (drive) view = `<iframe src="${esc(drive)}" title="${esc(name)}" allow="autoplay" allowfullscreen></iframe>`;
+  else if (ext === 'pdf') view = `<iframe src="${u}#view=FitH" title="${esc(name)}"></iframe>`;
   else if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'].includes(ext)) view = `<img src="${u}" alt="${esc(name)}">`;
   else if (['mp4', 'webm', 'mov'].includes(ext)) view = `<video src="${u}" controls></video>`;
   else if (['mp3', 'wav', 'm4a'].includes(ext)) view = `<audio src="${u}" controls></audio>`;
@@ -1067,6 +1069,22 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     else document.execCommand('createLink', false, u);
     later();
   };
+  /** 구글 드라이브 링크 → 📎 칸 (누르면 드라이브 미리보기 · 우리 저장소를 안 써서 요금 없음) */
+  const driveLink = () => {
+    const s = window.getSelection();
+    const r = s && s.rangeCount ? s.getRangeAt(0).cloneRange() : null;
+    const url = window.prompt('구글 드라이브 · 문서 · 슬라이드 링크 (드라이브에서 [공유] → 링크 복사)');
+    if (!url) return;
+    if (!drivePreview(url.trim())) return void window.alert('구글 드라이브 · 문서 · 슬라이드 · 시트 링크가 아니에요');
+    const name = window.prompt('보일 이름 (예: 출고 교육 영상)', '') || '드라이브 파일';
+    focusEd();
+    if (r) {
+      s?.removeAllRanges();
+      s?.addRange(r);
+    }
+    document.execCommand('insertHTML', false, `${driveBlockHtml(url.trim(), name.trim())}<p><br></p>`);
+    later();
+  };
   /** 사진은 사진으로 · 그 밖의 파일은 📎 첨부 칸으로 */
   const insertImages = async (files: File[]) => {
     const imgs = files;
@@ -1074,7 +1092,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     setUploading((n) => n + imgs.length);
     for (const f of imgs) {
       try {
-        if (f.size > 50 * 1024 * 1024) throw new Error('50MB 넘는 파일은 못 올려요');
+        if (f.size > 50 * 1024 * 1024) throw new Error('50MB 넘는 파일은 못 올려요 — 구글 드라이브에 올리고 꾸미기 줄의 [드라이브] 로 링크를 넣어 주세요');
         const url = await uploadManualImage(page.id, f);
         focusEd();
         const isImg = /^image\/(png|jpe?g|gif|webp)$/.test(f.type);
@@ -1531,6 +1549,9 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           <Btn on={() => block('image')} title="파일 첨부 (PDF · 엑셀 · 한글 등 · 끌어다 놓기도 돼요)" wide>
             📎 파일
           </Btn>
+          <Btn on={driveLink} title="구글 드라이브 링크 넣기 — 큰 파일 · 영상은 드라이브에 올리고 링크로 (누르면 미리보기)" wide>
+            🟢 드라이브
+          </Btn>
           <Btn
             on={() => {
               cmd('removeFormat');
@@ -1581,6 +1602,14 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           if (files.length) {
             e.preventDefault();
             void insertImages(files);
+            return;
+          }
+          // 드라이브 링크 하나만 붙여넣으면 📎 드라이브 칸으로
+          const plain = e.clipboardData.getData('text/plain').trim();
+          if (plain && !/\s/.test(plain) && drivePreview(plain)) {
+            e.preventDefault();
+            document.execCommand('insertHTML', false, `${driveBlockHtml(plain, '드라이브 파일')}<p><br></p>`);
+            later();
             return;
           }
           const html = e.clipboardData.getData('text/html');
