@@ -1,0 +1,358 @@
+// 🎨 텔레스트레이션 (광장 게시판 › 🎮 게임)
+//   오늘 내 단어를 그려서 정한 순서대로 보냄 → 다음 사람은 앞 그림만 보고 자기가 생각한 걸 그림 → … → 마지막 사람이 단어 맞히기
+//   순서: 직접 고르기 / 랜덤 (인원수도 랜덤 가능) · 끝나면 모두가 그림 흐름 + 마지막 답을 볼 수 있음
+import { useEffect, useMemo, useState } from 'react';
+import DrawPad from './DrawPad';
+import { usePeople, useNameOf } from './AddressBook';
+import { useAccess } from './AuthGate';
+import { deleteTele, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
+
+type View = { k: 'lobby' } | { k: 'new' } | { k: 'play'; id: string } | { k: 'see'; id: string };
+const shuffle = <T,>(a: T[]) => {
+  const x = [...a];
+  for (let i = x.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [x[i], x[j]] = [x[j], x[i]];
+  }
+  return x;
+};
+const md = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}.${d.getDate()}`;
+};
+
+/** 내 차례인 게임 수 (게임 메뉴 · 광장 표시용) */
+export function useTeleTurns() {
+  const { email } = useAccess();
+  const games = useTeleGames();
+  return (games ?? []).filter((g) => myTurn(g, email)).length;
+}
+
+export default function Tele() {
+  const { email: me, role } = useAccess();
+  const nameOf = useNameOf();
+  const games = useTeleGames();
+  const [view, setView] = useState<View>({ k: 'lobby' });
+  const myName = nameOf(me) || me.split('@')[0];
+  const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
+
+  if (view.k === 'new') return <NewGame me={me} myName={myName} onDone={() => setView({ k: 'lobby' })} />;
+  if (view.k === 'play' && g) return <Play g={g} me={me} onDone={() => setView({ k: 'lobby' })} />;
+  if (view.k === 'see' && g) return <See g={g} canDelete={g.creator === me || role === 'admin'} onBack={() => setView({ k: 'lobby' })} />;
+
+  const list = games ?? [];
+  const mine = list.filter((x) => myTurn(x, me));
+  const waiting = list.filter((x) => x.status === 'play' && x.chain.includes(me) && !myTurn(x, me));
+  const done = list.filter((x) => x.status === 'done');
+  const madeToday = list.some((x) => x.creator === me && x.date === todayKey());
+  return (
+    <div className="tl">
+      <TodayWord me={me} madeToday={madeToday} onStart={() => setView({ k: 'new' })} />
+      {games === null && <p className="muted small">불러오는 중…</p>}
+      <TeleList title="✏️ 내 차례" empty="지금 내 차례인 게임이 없어요" list={mine} me={me} nameOf={nameOf} action={(x) => (isLastTurn(x) ? '맞히기' : '그리기')} onOpen={(x) => setView({ k: 'play', id: x.id })} hot />
+      <TeleList title="⏳ 진행 중 (내가 낀 게임)" empty="" list={waiting} me={me} nameOf={nameOf} onOpen={() => {}} />
+      <TeleList title="🖼 끝난 게임" empty="아직 끝난 게임이 없어요" list={done} me={me} nameOf={nameOf} action={() => '흐름 보기'} onOpen={(x) => setView({ k: 'see', id: x.id })} />
+    </div>
+  );
+}
+
+function TodayWord({ me, madeToday, onStart }: { me: string; madeToday: boolean; onStart: () => void }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="tl-today">
+      <div>
+        <span className="muted small">오늘 내 단어 (매일 바뀌어요)</span>
+        <button className={`tl-word ${show ? 'on' : ''}`} onClick={() => setShow((v) => !v)} title="눌러서 보기 / 가리기">
+          {show ? wordOf(me) : '👀 눌러서 보기'}
+        </button>
+      </div>
+      <button className="primary" onClick={onStart} disabled={madeToday} title={madeToday ? '오늘 단어로는 이미 게임을 시작했어요 (내일 새 단어)' : ''}>
+        {madeToday ? '오늘은 시작했어요 ✓' : '🎨 새 게임 시작'}
+      </button>
+    </div>
+  );
+}
+
+function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { title: string; empty: string; list: TeleGame[]; me: string; nameOf: (e?: string, f?: string) => string; action?: (g: TeleGame) => string; onOpen: (g: TeleGame) => void; hot?: boolean }) {
+  if (!list.length && !empty) return null;
+  return (
+    <section className={`tl-sec ${hot && list.length ? 'hot' : ''}`}>
+      <b className="tl-sec-h">
+        {title} {list.length > 0 && <small>{list.length}</small>}
+      </b>
+      {!list.length ? (
+        <p className="muted small">{empty}</p>
+      ) : (
+        <ul className="tl-list">
+          {list.map((x) => {
+            const who = x.status === 'done' ? '' : x.names[x.turn] || nameOf(x.chain[x.turn]);
+            return (
+              <li key={x.id}>
+                <div className="tl-li-main">
+                  <div className="tl-li-top">
+                    <b>{x.creatorName || nameOf(x.creator)}님의 게임</b>
+                    <span className="muted small">
+                      {md(x.createdAt)} · {x.chain.length}명
+                    </span>
+                    {x.status === 'play' && (
+                      <span className="tl-li-state">
+                        {x.turn}/{x.chain.length} · {x.chain[x.turn] === me ? '내 차례' : `${who} 차례`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="tl-chain">
+                    {x.chain.map((e, i) => {
+                      const done = i < x.turn || x.status === 'done';
+                      const now = i === x.turn && x.status === 'play';
+                      return (
+                        <span key={i} className="tl-chain-cell">
+                          {i > 0 && <i className={`tl-arrow ${done || now ? 'on' : ''}`}>›</i>}
+                          <span className={`tl-node ${done ? 'did' : ''} ${now ? 'now' : ''} ${e === me ? 'me' : ''}`}>
+                            <em>{done ? '✓' : i === x.chain.length - 1 ? '?' : i + 1}</em>
+                            {x.names[i] || nameOf(e)}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+                {action && (
+                  <button className={hot ? 'primary small' : 'small'} onClick={() => onOpen(x)}>
+                    {action(x)}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function NewGame({ me, myName, onDone }: { me: string; myName: string; onDone: () => void }) {
+  const { roles } = usePeople();
+  const nameOf = useNameOf();
+  const word = wordOf(me);
+  const people = useMemo(
+    () =>
+      (roles ?? [])
+        .filter((r) => r.email !== me && r.role !== 'auditor')
+        .map((r) => ({ email: r.email, name: nameOf(r.email) || r.name || r.email.split('@')[0] }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [roles, me],
+  );
+  const [mode, setMode] = useState<'pick' | 'random'>('pick');
+  const [order, setOrder] = useState<string[]>([]);
+  const [count, setCount] = useState(3);
+  const [anyCount, setAnyCount] = useState(false);
+  const roll = () => {
+    const n = anyCount ? 1 + Math.floor(Math.random() * Math.min(6, people.length)) : Math.min(count, people.length);
+    setOrder(shuffle(people.map((p) => p.email)).slice(0, Math.max(1, n)));
+  };
+  useEffect(() => {
+    if (mode === 'random' && people.length) roll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, people.length]);
+  const nm = (e: string) => people.find((p) => p.email === e)?.name ?? nameOf(e);
+  const chain = [me, ...order];
+  const send = async (img: string) => {
+    if (!order.length) throw new Error('같이 할 사람을 한 명 이상 골라 주세요');
+    await startTele(me, myName, chain, chain.map((e) => (e === me ? myName : nm(e))), word, img);
+    onDone();
+  };
+  return (
+    <div className="tl">
+      <div className="tl-play-h">
+        <button className="link small" onClick={onDone}>
+          ← 목록
+        </button>
+        <b>🎨 새 게임</b>
+      </div>
+      <div className="tl-word-big">
+        <span className="muted small">이 단어를 그려요</span>
+        <b>{word}</b>
+      </div>
+      <section className="tl-sec">
+        <b className="tl-sec-h">순서 정하기 · 마지막 사람이 맞혀요</b>
+        <div className="seg">
+          <button className={mode === 'pick' ? 'on' : ''} onClick={() => (setMode('pick'), setOrder([]))}>
+            직접 고르기
+          </button>
+          <button className={mode === 'random' ? 'on' : ''} onClick={() => setMode('random')}>
+            🎲 랜덤
+          </button>
+        </div>
+        {mode === 'random' && (
+          <div className="tl-rand small">
+            <label>
+              인원
+              <select value={count} disabled={anyCount} onChange={(e) => setCount(Number(e.target.value))}>
+                {Array.from({ length: Math.max(1, Math.min(10, people.length)) }, (_, i) => i + 1).map((n) => (
+                  <option key={n} value={n}>
+                    {n}명
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <input type="checkbox" checked={anyCount} onChange={(e) => setAnyCount(e.target.checked)} /> 인원수도 랜덤
+            </label>
+            <button className="small" onClick={roll}>
+              🎲 다시 섞기
+            </button>
+          </div>
+        )}
+        {mode === 'pick' && (
+          <div className="tl-people">
+            {people.map((p) => {
+              const i = order.indexOf(p.email);
+              return (
+                <button key={p.email} className={i >= 0 ? 'on' : ''} onClick={() => setOrder(i >= 0 ? order.filter((x) => x !== p.email) : [...order, p.email])}>
+                  {i >= 0 && <i>{i + 1}</i>}
+                  {p.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div className="tl-order">
+          <span className="tl-step me">✏️ 나 ({myName})</span>
+          {order.map((e, i) => (
+            <span key={e} className={`tl-step ${i === order.length - 1 ? 'last' : ''}`}>
+              → {i === order.length - 1 ? '❓' : '✏️'} {nm(e)}
+            </span>
+          ))}
+          {!order.length && <span className="muted small">→ 같이 할 사람을 골라 주세요</span>}
+        </div>
+      </section>
+      <DrawPad onSend={send} disabled={!order.length} sendLabel={order.length ? `그려서 ${nm(order[0])}에게 보내기` : '사람을 먼저 골라 주세요'} />
+    </div>
+  );
+}
+
+function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }) {
+  const [prev, setPrev] = useState<TeleStep | null | undefined>(undefined);
+  const [guess, setGuess] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    void prevStep(g).then(setPrev, () => setPrev(null));
+  }, [g.id, g.turn]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!myTurn(g, me)) return <See g={g} onBack={onDone} canDelete={false} />;
+  const last = isLastTurn(g);
+  const prevName = g.names[g.turn - 1];
+  const nextName = g.names[g.turn + 1];
+  const submit = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await playTele(g, me, { guess: guess.trim() });
+      onDone();
+    } catch (e) {
+      setErr(`못 보냈어요: ${(e as Error).message}`);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="tl">
+      <div className="tl-play-h">
+        <button className="link small" onClick={onDone}>
+          ← 목록
+        </button>
+        <b>
+          {g.creatorName}의 게임 · {g.turn + 1}/{g.chain.length}번째
+        </b>
+      </div>
+      <div className="tl-prev">
+        <span className="muted small">{prevName}의 그림 — {last ? '무슨 단어일까요?' : '이게 뭘까요? 생각한 걸 그려서 다음 사람에게'}</span>
+        {prev === undefined ? <p className="muted small">불러오는 중…</p> : prev?.img ? <img src={prev.img} alt={`${prevName}의 그림`} /> : <p className="pz-err">앞 그림을 못 불러왔어요 (보안 규칙을 올렸는지 확인 — deploy.bat)</p>}
+      </div>
+      {last ? (
+        <div className="tl-guess">
+          <input value={guess} onChange={(e) => setGuess(e.target.value)} placeholder="정답 단어" maxLength={30} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && guess.trim() && void submit()} />
+          <button className="primary" disabled={!guess.trim() || busy} onClick={submit}>
+            {busy ? '보내는 중…' : '정답 제출'}
+          </button>
+          {err && <p className="pz-err">{err}</p>}
+        </div>
+      ) : (
+        <DrawPad
+          onSend={async (img) => {
+            await playTele(g, me, { img });
+            onDone();
+          }}
+          sendLabel={`그려서 ${nextName}에게 보내기`}
+        />
+      )}
+    </div>
+  );
+}
+
+function See({ g, canDelete, onBack }: { g: TeleGame; canDelete: boolean; onBack: () => void }) {
+  const [full, setFull] = useState<{ steps: TeleStep[]; word: string } | null>(null);
+  const [err, setErr] = useState('');
+  const [big, setBig] = useState<string | null>(null);
+  useEffect(() => {
+    if (g.status !== 'done') return;
+    void fullGame(g).then(setFull, (e) => setErr((e as Error).message));
+  }, [g.id, g.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ok = full && sameWord(full.word, g.guess);
+  return (
+    <div className="tl">
+      <div className="tl-play-h">
+        <button className="link small" onClick={onBack}>
+          ← 목록
+        </button>
+        <b>{g.creatorName}의 게임</b>
+        {canDelete && (
+          <button
+            className="link small tl-del"
+            onClick={async () => {
+              if (!confirm('이 게임을 지울까요? 그림도 같이 없어져요')) return;
+              await deleteTele(g).catch((e) => alert(`못 지웠어요: ${(e as Error).message}`));
+              onBack();
+            }}
+          >
+            지우기
+          </button>
+        )}
+      </div>
+      {g.status !== 'done' ? (
+        <p className="muted">아직 진행 중이에요 — 끝나면 모든 그림이 공개돼요 (지금 {g.names[g.turn]} 차례)</p>
+      ) : !full ? (
+        <p className="muted small">{err ? `못 불러왔어요: ${err}` : '불러오는 중…'}</p>
+      ) : (
+        <>
+          <div className={`tl-result ${ok ? 'ok' : 'no'}`}>
+            <span>
+              처음 단어 <b>{full.word}</b>
+            </span>
+            <span>→</span>
+            <span>
+              {g.names[g.chain.length - 1]}의 답 <b>{g.guess || '(빈칸)'}</b>
+            </span>
+            <span className="tl-mark">{ok ? '🎉 정답!' : '😆 아깝다'}</span>
+          </div>
+          <ol className="tl-flow">
+            {full.steps.map((s) => (
+              <li key={s.n}>
+                <span className="tl-flow-h">
+                  <i>{s.n + 1}</i> {g.names[s.n]} {s.n === 0 ? `(단어: ${full.word})` : s.img ? '— 앞 그림을 보고' : '— 답'}
+                </span>
+                {s.img ? <img src={s.img} alt={`${g.names[s.n]}의 그림`} onClick={() => setBig(s.img!)} /> : <b className="tl-flow-guess">"{s.guess}"</b>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      {big && (
+        <div className="pz-note-big" onClick={() => setBig(null)}>
+          <img src={big} alt="" />
+          <span>누르면 닫혀요</span>
+        </div>
+      )}
+    </div>
+  );
+}
