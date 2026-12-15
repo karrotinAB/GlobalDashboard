@@ -11068,3 +11068,22 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .bf-row.on { background: #eef6ee; border-color: #bcd9be; cursor: default; }
 .bf-btns { display: inline-flex; gap: 8px; align-items: center; }
 .bf-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }
+/* 📋 주문별 상태: 조 → 업체 카드 */
+.psc-team { margin: 14px 0 0; }
+.psc-team-h { font-weight: 700; font-size: 15px; margin: 0 0 8px; }
+.psc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.psc-card { border: 1px solid #ecdcd5; border-top: 4px solid var(--c); border-radius: 12px; background: #fff; padding: 10px 12px; }
+.psc-card-h { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.psc-card-h .ps { margin-left: auto; }
+.psc-bundle { border-left: 3px solid var(--c); background: #fbf5f1; border-radius: 0 8px 8px 0; padding: 4px 0 2px 8px; margin: 6px 0; }
+.psc-bundle-h { padding: 2px 0 4px; }
+.psc-row { padding: 7px 4px; border-top: 1px solid var(--line); cursor: pointer; border-radius: 6px; }
+.psc-card > .psc-row:first-of-type, .psc-bundle .psc-row:first-of-type { border-top: 0; }
+.psc-row:hover { background: #fff3ec; }
+.psc-row.fin { opacity: .55; }
+.psc-row-h { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.psc-close { margin-left: auto; }
+.psc-os { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.psc-pills { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.psc-p { display: inline-flex; align-items: center; gap: 4px; }
+.psc-p small { color: #a0928e; font-size: 11px; }

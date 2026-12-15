@@ -383,37 +383,41 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
             .sort((a, z) => order[a.st as keyof typeof order] - order[z.st as keyof typeof order] || (a.b.doneAt ?? a.b.end).localeCompare(z.b.doneAt ?? z.b.end) || a.b.o.team.localeCompare(z.b.o.team));
           const cnt = (k: string) => rows.filter((r) => (k === 'todo' ? r.st !== 'ship-done' : r.st === k)).length;
           const byKey = new Map(rows.map((r) => [r.b.key, r]));
-          const cell = (r: (typeof rows)[number]) => {
+          const pills = (r: (typeof rows)[number]) => {
             const b = r.b;
             const fin = b.os.map((o) => o.palletDoneOn || (o.finalApproved ? o.finalApprovedAt : '') || '').filter(Boolean).sort().at(-1);
             return (
               <>
-                <td>
+                <span className="psc-p">
+                  <small>패킹</small>
                   {b.done ? (
-                    <span className="ps ok">✓ 완료{b.doneAt ? ` ${md(b.doneAt)}` : ''}</span>
+                    <span className="ps ok">✓ {b.doneAt ? md(b.doneAt) : '완료'}</span>
                   ) : b.delay ? (
-                    <span className="ps bad">⚠ {b.delay}일 늦음 (예정 {md(b.end)})</span>
+                    <span className="ps bad" title={`예정 ${md(b.end)}`}>⚠ {b.delay}일 늦음</span>
                   ) : (
-                    <span className={`ps wait ${b.guess ? 'guess' : ''}`}>
-                      ⏳ {md(b.end)} 예정{b.guess ? ' (주문일+14)' : ''}
+                    <span className={`ps wait ${b.guess ? 'guess' : ''}`} title={b.guess ? '패킹완료일 없음 — 주문일 + 14일' : ''}>
+                      ⏳ {md(b.end)}
+                      {b.guess ? '?' : ''}
                     </span>
                   )}
-                </td>
-                <td>
+                </span>
+                <span className="psc-p">
+                  <small>팔렛트</small>
                   {b.box ? (
-                    <span className="ps na">박스 포장 · 없음</span>
+                    <span className="ps na">박스 포장</span>
                   ) : b.approved ? (
-                    <span className="ps ok">✓ 완료{fin ? ` ${md(String(fin).slice(0, 10))}` : ''}</span>
+                    <span className="ps ok">✓ {fin ? md(String(fin).slice(0, 10)) : '완료'}</span>
                   ) : (
                     <span className={`ps ${b.done ? 'now' : 'wait'}`}>
                       ○ {r.sat ? `${md(r.sat)}(토)` : '대기'}
-                      {carried.has(b.key) ? ' ↪ 넘어옴' : ''}
+                      {carried.has(b.key) ? ' ↪' : ''}
                     </span>
                   )}
-                </td>
-                <td>
-                  {r.shippedAll ? <span className="ps ok">★ {r.shipDay ? md(r.shipDay) : '출고'}</span> : r.shippedSome ? <span className="ps now">일부 출고</span> : <span className="ps na">-</span>}
-                </td>
+                </span>
+                <span className="psc-p">
+                  <small>출고</small>
+                  {r.shippedAll ? <span className="ps ok">★ {r.shipDay ? md(r.shipDay) : '완료'}</span> : r.shippedSome ? <span className="ps now">일부</span> : <span className="ps na">-</span>}
+                </span>
               </>
             );
           };
@@ -457,69 +461,81 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   ) : null;
                 })()}
               <p className="muted small" style={{ margin: '6px 0' }}>
-                업체 + 실주문 일자마다 한 줄 · 묶음은 상자로 모아요 · 줄을 누르면 주문 상세. 위 검색칸으로 주문 · 업체 · 매장코드 · 수출번호를 찾으면 그 줄만 나와요.
+                조 → 업체 카드 · 업체 + 실주문 일자마다 한 줄 · 묶음은 상자로 모아요 · 줄을 누르면 주문 상세 · ⏳ 날짜 뒤 ? 는 패킹완료일이 없어 주문일+14일. 위 검색칸으로 주문 · 업체 · 매장코드 · 수출번호를 찾으면 그 줄만 나와요.
               </p>
-              <table className="ps-table">
-                <thead>
-                  <tr>
-                    <th>주문</th>
-                    <th>패킹</th>
-                    <th>팔렛트</th>
-                    <th>출고</th>
-                    {isAdmin && <th />}
-                  </tr>
-                </thead>
-                <tbody>
-                  {byBundle(shownRows.map((r) => r.b)).map((grp, gi) => {
-                    const line = (b: (typeof grp.items)[number], inB: boolean) => {
-                      const r = byKey.get(b.key)!;
-                      return (
-                        <tr key={b.key} className={`ps-row ${inB ? 'in-b' : ''} ${r.st === 'ship-done' ? 'fin' : ''}`} onClick={() => setPick(b.key)} style={{ '--c': b.color } as CSSProperties}>
-                          <td>
-                            <span className="ps-name">
-                              <i className="ps-dot" />
-                              <b>{inB ? `${md(b.start)} 주문 ${b.os.length}건` : `${b.o.team}조 · ${b.coName} · ${md(b.start)} 주문 ${b.os.length}건`}</b>
-                            </span>
-                            <span className="muted small ps-os">{b.os.map((o) => o.name).join(' · ')}</span>
-                          </td>
-                          {cell(r)}
-                          {isAdmin && (
-                            <td className="ps-act">
-                              <button
-                                className="link small"
-                                title="이 줄 주문을 끝낸 걸로 (수동 완료) — 이 페이지에서 빠져요 · 주문 관리 ⋯ 에서 되돌릴 수 있어요"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  if (confirm(`${b.coName} · ${md(b.start)} 주문 ${b.os.length}건을 끝낸 걸로 할까요?\n(${b.os.map((o) => o.name).join(', ')})`)) void closeOrders(b.os);
-                                }}
-                              >
-                                끝냄
-                              </button>
-                            </td>
-                          )}
-                        </tr>
-                      );
-                    };
-                    if (!grp.b) return line(grp.items[0], false);
-                    const f = grp.items[0];
-                    return [
-                      <tr key={`bh-${gi}-${f.key}`} className="ps-bhead" style={{ '--c': f.color } as CSSProperties}>
-                        <td colSpan={isAdmin ? 5 : 4}>
-                          📦 <b>{grp.b.name}</b> <span className="muted small">· {f.o.team}조 · {f.coName} · 묶음 {grp.b.n}건 중 {grp.b.has}건</span>
-                        </td>
-                      </tr>,
-                      ...grp.items.map((b) => line(b, true)),
-                    ];
-                  })}
-                  {!shownRows.length && (
-                    <tr>
-                      <td colSpan={isAdmin ? 5 : 4} className="muted small">
-                        {nq ? '찾는 주문이 없어요.' : '해당하는 주문이 없어요.'}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+              {(() => {
+                // 조 → 업체 카드 (업체 안: 묶음은 상자 · 아닌 건 한 줄씩)
+                const teams = [...new Set(shownRows.map((r) => r.b.o.team))].sort();
+                if (!shownRows.length) return <p className="muted small">{nq ? '찾는 주문이 없어요.' : '해당하는 주문이 없어요.'}</p>;
+                const line = (b: (typeof shownRows)[number]['b'], inB: boolean) => {
+                  const r = byKey.get(b.key)!;
+                  return (
+                    <div key={b.key} className={`psc-row ${inB ? 'in-b' : ''} ${r.st === 'ship-done' ? 'fin' : ''}`} role="button" tabIndex={0} onClick={() => setPick(b.key)} onKeyDown={(e) => e.key === 'Enter' && setPick(b.key)}>
+                      <div className="psc-row-h">
+                        <b>
+                          {md(b.start)} 주문 {b.os.length}건
+                        </b>
+                        {isAdmin && (
+                          <button
+                            className="link small psc-close"
+                            title="이 줄 주문을 끝낸 걸로 (수동 완료) — 이 페이지에서 빠져요 · 주문 관리 ⋯ 에서 되돌릴 수 있어요"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (confirm(`${b.coName} · ${md(b.start)} 주문 ${b.os.length}건을 끝낸 걸로 할까요?\n(${b.os.map((o) => o.name).join(', ')})`)) void closeOrders(b.os);
+                            }}
+                          >
+                            끝냄
+                          </button>
+                        )}
+                      </div>
+                      <div className="psc-os muted small" title={b.os.map((o) => o.name).join(' · ')}>
+                        {b.os.map((o) => o.name).join(' · ')}
+                      </div>
+                      <div className="psc-pills">{pills(r)}</div>
+                    </div>
+                  );
+                };
+                return teams.map((t) => {
+                  const tr = shownRows.filter((r) => r.b.o.team === t);
+                  const cos = [...new Set(tr.map((r) => r.b.o.companyId ?? ''))];
+                  return (
+                    <div key={t} className="psc-team">
+                      <div className="psc-team-h">
+                        {t}조 <span className="muted small">{cos.length}개 업체 · {tr.length}줄</span>
+                      </div>
+                      <div className="psc-grid">
+                        {cos.map((cid) => {
+                          const cr = tr.filter((r) => (r.b.o.companyId ?? '') === cid);
+                          const f = cr[0].b;
+                          const late = cr.filter((r) => r.b.delay > 0).length;
+                          return (
+                            <section key={cid} className="psc-card" style={{ '--c': f.color } as CSSProperties}>
+                              <div className="psc-card-h">
+                                <i className="ps-dot" />
+                                <b>{f.coName || '업체 없음'}</b>
+                                <span className="muted small">{cr.length}줄</span>
+                                {late > 0 && <span className="ps bad">⚠ 늦음 {late}</span>}
+                              </div>
+                              {byBundle(cr.map((r) => r.b)).map((grp, gi) =>
+                                grp.b ? (
+                                  <div key={`b${gi}`} className="psc-bundle">
+                                    <div className="psc-bundle-h small">
+                                      📦 <b>{grp.b.name}</b> <span className="muted">· 묶음 {grp.b.n}건 중 {grp.b.has}건</span>
+                                    </div>
+                                    {grp.items.map((b) => line(b, true))}
+                                  </div>
+                                ) : (
+                                  line(grp.items[0], false)
+                                ),
+                              )}
+                            </section>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </section>
           );
         })()
