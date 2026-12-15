@@ -2,8 +2,8 @@ import { Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, typ
 import { useTodayEvents } from '../lib/calToday';
 import { lazyPage } from '../lib/lazyPage';
 import { birthdayGreeting, birthdaysOn, useBirthdays } from '../lib/birthdays';
-import { isFresh, useWeather, useWeatherRaw, weatherGreeting } from '../lib/weather';
-import { useLookups, useStore } from '../data/store';
+import { isFresh, syncWeatherNow, useWeather, useWeatherRaw, weatherGreeting } from '../lib/weather';
+import { DATA_MODE, useLookups, useStore } from '../data/store';
 import SalesPanel from '../components/SalesPanel';
 import { addDays, fromISO, shortDate, today, weekStart } from '../lib/date';
 import { summarize, tasksForWeek, type MemberSummary } from '../lib/tasks';
@@ -613,6 +613,15 @@ function WeekSlider({ week }: { week: ReactNode }) {
 /** 오늘의 날씨 (기상청 초단기예보 · 서초구 반포대로) — 지금 + 앞으로 몇 시간 */
 function TodayWeather() {
   const w = useWeatherRaw();
+  const acc = useAccess();
+  const isAdmin = ((acc.realRole ?? acc.role) === 'admin' || acc.role === null) && !acc.auditor;
+  const [retry, setRetry] = useState<'' | 'busy' | string>('');
+  const info: { at?: string; triedAt?: string; error?: string } | null | undefined = w; // 오래돼서 못 쓰는 날씨도 언제 받았는지 · 왜 못 받았는지는 보여줌
+  const fmtT = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  };
   const SKY: Record<number, [string, string]> = { 1: ['☀️', '맑음'], 3: ['⛅', '구름 많음'], 4: ['☁️', '흐림'] };
   const KIND: Record<string, [string, string]> = { rain: ['☔', '비'], sleet: ['🌨️', '비 · 눈'], snow: ['❄️', '눈'] };
   const fresh = isFresh(w);
@@ -624,7 +633,33 @@ function TodayWeather() {
       {w === undefined ? (
         <p className="muted small zs-empty">날씨 불러오는 중…</p>
       ) : !w || !fresh ? (
-        <p className="muted zs-empty">지금 받아 둔 날씨가 없어요 (매시 50분에 받아요)</p>
+        <div className="zs-empty">
+          <p className="muted" style={{ margin: 0 }}>지금 받아 둔 날씨가 없어요 (서버가 매시 10분 · 50분에 기상청에서 받아요)</p>
+          <p className="muted small" style={{ margin: '4px 0 0' }}>
+            {info?.at ? `마지막으로 받은 때 ${fmtT(info.at)}` : '아직 한 번도 못 받았어요'}
+            {info?.triedAt && info.triedAt !== info.at ? ` · 마지막 시도 ${fmtT(info.triedAt)}` : ''}
+          </p>
+          {info?.error && <p className="small danger-text" style={{ margin: '2px 0 0' }}>기상청 응답: {info.error}</p>}
+          {isAdmin && DATA_MODE === 'firestore' && (
+            <button
+              className="small"
+              style={{ marginTop: 6 }}
+              disabled={retry === 'busy'}
+              onClick={async () => {
+                setRetry('busy');
+                try {
+                  await syncWeatherNow();
+                  setRetry('');
+                } catch (e) {
+                  setRetry((e as Error).message);
+                }
+              }}
+            >
+              {retry === 'busy' ? '받는 중…' : '↻ 지금 다시 받기 (관리자)'}
+            </button>
+          )}
+          {retry && retry !== 'busy' && <p className="small danger-text" style={{ margin: '2px 0 0' }}>못 받았어요: {retry}</p>}
+        </div>
       ) : (
         <>
           <div className="zw-now">
