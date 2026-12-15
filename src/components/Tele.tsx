@@ -88,18 +88,34 @@ function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { tit
             const who = x.status === 'done' ? '' : x.names[x.turn] || nameOf(x.chain[x.turn]);
             return (
               <li key={x.id}>
-                <span className="tl-li-main">
-                  <b>{x.creatorName || nameOf(x.creator)}</b>의 게임 <span className="muted small">· {md(x.createdAt)} · {x.chain.length}명</span>
-                  <span className="tl-chain small">
-                    {x.chain.map((e, i) => (
-                      <span key={i} className={`${i < x.turn || x.status === 'done' ? 'did' : ''} ${i === x.turn && x.status === 'play' ? 'now' : ''} ${e === me ? 'me' : ''}`}>
-                        {i === x.chain.length - 1 ? '❓' : '✏️'}
-                        {x.names[i] || nameOf(e)}
+                <div className="tl-li-main">
+                  <div className="tl-li-top">
+                    <b>{x.creatorName || nameOf(x.creator)}님의 게임</b>
+                    <span className="muted small">
+                      {md(x.createdAt)} · {x.chain.length}명
+                    </span>
+                    {x.status === 'play' && (
+                      <span className="tl-li-state">
+                        {x.turn}/{x.chain.length} · {x.chain[x.turn] === me ? '내 차례' : `${who} 차례`}
                       </span>
-                    ))}
-                  </span>
-                  {x.status === 'play' && !action && <span className="muted small">지금 {who} 차례</span>}
-                </span>
+                    )}
+                  </div>
+                  <div className="tl-chain">
+                    {x.chain.map((e, i) => {
+                      const done = i < x.turn || x.status === 'done';
+                      const now = i === x.turn && x.status === 'play';
+                      return (
+                        <span key={i} className="tl-chain-cell">
+                          {i > 0 && <i className={`tl-arrow ${done || now ? 'on' : ''}`}>›</i>}
+                          <span className={`tl-node ${done ? 'did' : ''} ${now ? 'now' : ''} ${e === me ? 'me' : ''}`}>
+                            <em>{done ? '✓' : i === x.chain.length - 1 ? '?' : i + 1}</em>
+                            {x.names[i] || nameOf(e)}
+                          </span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
                 {action && (
                   <button className={hot ? 'primary small' : 'small'} onClick={() => onOpen(x)}>
                     {action(x)}
