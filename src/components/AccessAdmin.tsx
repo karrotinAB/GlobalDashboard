@@ -172,8 +172,8 @@ export default function AccessAdmin() {
                   )}
                 </td>
                 <td>
-                  {r.role === 'trade' || r.role === 'auditor' || isLeader(r.role) ? (
-                    <span className="muted small">{isLeader(r.role) ? '개인 대시보드' : r.role === 'auditor' ? 'IT팀 대시보드' : '-'}</span>
+                  {r.role === 'trade' || r.role === 'auditor' || r.role === 'office' || isLeader(r.role) ? (
+                    <span className="muted small">{isLeader(r.role) ? '개인 대시보드' : r.role === 'auditor' ? 'IT팀 대시보드' : r.role === 'office' ? '출근 페이지만' : '-'}</span>
                   ) : self ? (
                     teamLabel(r.team)
                   ) : (
