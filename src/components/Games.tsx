@@ -16,7 +16,7 @@ const MENU: { key: Game; icon: string; title: string; desc: string; color: strin
   { key: 'wheel', icon: '🎡', title: '돌림판', desc: '이름이나 메뉴를 넣고 돌려요', color: '#e5a43a' },
   { key: 'ladder', icon: '🪜', title: '사다리게임', desc: '각자 캐릭터가 사다리를 타고 내려가요', color: '#3f7d5a' },
   { key: 'draw', icon: '🎁', title: '당첨뽑기', desc: '몇 명을 뽑을지 정하고 뽑아요', color: '#8c2f3c' },
-  { key: 'tele', icon: '🎨', title: '텔레스트레이션', desc: '오늘의 단어를 그려서 이어 그리기 → 마지막 사람이 맞혀요', color: '#3f6fb8' },
+  { key: 'tele', icon: '🎨', title: '텔레스트레이션', desc: '그림 이어 그리고 마지막 사람이 맞혀요', color: '#3f6fb8' },
 ];
 const COLORS = ['#f6c94e', '#f08a82', '#8fc7a8', '#8eb6e8', '#c7a3e6', '#f2a65a', '#9ad0d6', '#e8a0c3', '#b9d77a', '#d7b98c'];
 const shuffle = <T,>(a: T[]) => {
