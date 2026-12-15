@@ -11043,3 +11043,5 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 /* 주문 관리: 이 주문은 필요 없는 단계 (오른쪽 클릭) */
 .step-skip { width: 18px; height: 18px; padding: 0; border: 1px solid #d8cbc7; border-radius: 4px; background: #f4efed; color: #a0928e; font-size: 12px; line-height: 16px; cursor: pointer; }
 .step-skip:hover { background: #ece4e1; }
+.ps-table td.ps-act { width: 48px; text-align: right; }
+.ps-old { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff4e0; }

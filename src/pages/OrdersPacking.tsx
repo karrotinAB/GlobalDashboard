@@ -57,7 +57,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const orders = useMemo(
     () =>
       TEAMS.flatMap((t) => ((spaces[t].data.orders as Order[] | undefined) ?? []).map((o) => patched[`${t}|${o.id}`] ?? ({ ...o, team: t } as T))).filter(
-        (o) => o.erp && !o.erpArchive && (o.acceptDate || o.orderDate),
+        (o) => o.erp && !o.erpArchive && !o.closed && (o.acceptDate || o.orderDate), // 끝낸 걸로 한 주문(수동 완료)은 빼기
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [t1.data.orders, t2.data.orders, t3.data.orders, patched],
@@ -245,6 +245,27 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   const canPallet = !access.auditor; // 팔렛트 완료: 모두 (IT 검토용 계정만 빼고)
   const isAdmin = !access.auditor && (access.role === 'admin' || access.role === null); // 실제 완료일 고치기: 관리자 화면일 때만 ('일반 유저로 보기' · 무역사무 · 조원은 보기만)
   const canEdit = (o: T) => !access.auditor && (access.role === 'admin' || access.role === null || (access.role === 'member' && o.team === access.team));
+  // 관리자: 옛날 주문을 '끝낸 걸로' (수동 완료 — 이 페이지에서 빠짐 · 주문 관리 ⋯ 에서 '수동 완료 취소' 로 되돌림)
+  const closeOrders = async (os: T[]) => {
+    if (!os.length) return;
+    setPatched((p) => ({ ...p, ...Object.fromEntries(os.map((o) => [`${o.team}|${o.id}`, { ...o, closed: true } as T])) }));
+    if (DATA_MODE === 'local') {
+      for (const t of TEAMS) {
+        const key = t === '2' ? 'global-dashboard:v3' : `global-dashboard:v3:t${t}`;
+        const ids = new Set(os.filter((o) => o.team === t).map((o) => o.id));
+        if (!ids.size) continue;
+        const all = JSON.parse(localStorage.getItem(key) ?? '{}');
+        all.orders = (all.orders ?? []).map((x: Order) => (ids.has(x.id) ? { ...x, closed: true } : x));
+        localStorage.setItem(key, JSON.stringify(all));
+      }
+      return;
+    }
+    try {
+      await Promise.all(os.map((o) => updateDoc(doc(db, physName('orders', o.team), o.id), { closed: true })));
+    } catch (e) {
+      alert(`저장하지 못했어요: ${(e as Error).message}`);
+    }
+  };
   const save = async (o: T, patch: { packing?: string | null; acceptDate?: string | null; packDoneOn?: string | null; palletDoneOn?: string | null }) => {
     const next = { ...o } as T;
     if ('palletDoneOn' in patch) next.palletDoneOn = patch.palletDoneOn || undefined;
@@ -414,6 +435,27 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   </button>
                 ))}
               </div>
+              {isAdmin &&
+                (() => {
+                  // 주문일이 2달 넘게 지났는데 아직 출고 안 된 것 (옛날 주문을 불러와서 남은 것)
+                  const cut = addDays(iso(new Date()), -60);
+                  const old = rows.filter((r) => r.st !== 'ship-done' && r.b.start < cut);
+                  return old.length ? (
+                    <p className="ps-old small">
+                      🗂 주문일이 2달 넘게 지났는데 출고 안 된 줄 <b>{old.length}줄</b> (주문 {old.reduce((t, r) => t + r.b.os.length, 0)}건)
+                      <button
+                        className="small"
+                        onClick={() => {
+                          const os = old.flatMap((r) => r.b.os);
+                          if (confirm(`주문일이 2달 넘은 미출고 주문 ${os.length}건을 모두 끝낸 걸로 할까요?\n이 페이지에서 빠지고, 주문 관리에서는 완료로 보여요 (주문 ⋯ › 수동 완료 취소로 되돌릴 수 있어요).`)) void closeOrders(os);
+                        }}
+                      >
+                        모두 끝낸 걸로
+                      </button>
+                      <span className="muted">· 관리자만 보여요 · 줄마다 오른쪽 '끝냄'도 있어요</span>
+                    </p>
+                  ) : null;
+                })()}
               <p className="muted small" style={{ margin: '6px 0' }}>
                 업체 + 실주문 일자마다 한 줄 · 묶음은 상자로 모아요 · 줄을 누르면 주문 상세. 위 검색칸으로 주문 · 업체 · 매장코드 · 수출번호를 찾으면 그 줄만 나와요.
               </p>
@@ -424,6 +466,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                     <th>패킹</th>
                     <th>팔렛트</th>
                     <th>출고</th>
+                    {isAdmin && <th />}
                   </tr>
                 </thead>
                 <tbody>
@@ -440,6 +483,20 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                             <span className="muted small ps-os">{b.os.map((o) => o.name).join(' · ')}</span>
                           </td>
                           {cell(r)}
+                          {isAdmin && (
+                            <td className="ps-act">
+                              <button
+                                className="link small"
+                                title="이 줄 주문을 끝낸 걸로 (수동 완료) — 이 페이지에서 빠져요 · 주문 관리 ⋯ 에서 되돌릴 수 있어요"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (confirm(`${b.coName} · ${md(b.start)} 주문 ${b.os.length}건을 끝낸 걸로 할까요?\n(${b.os.map((o) => o.name).join(', ')})`)) void closeOrders(b.os);
+                                }}
+                              >
+                                끝냄
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       );
                     };
@@ -447,7 +504,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                     const f = grp.items[0];
                     return [
                       <tr key={`bh-${gi}-${f.key}`} className="ps-bhead" style={{ '--c': f.color } as CSSProperties}>
-                        <td colSpan={4}>
+                        <td colSpan={isAdmin ? 5 : 4}>
                           📦 <b>{grp.b.name}</b> <span className="muted small">· {f.o.team}조 · {f.coName} · 묶음 {grp.b.n}건 중 {grp.b.has}건</span>
                         </td>
                       </tr>,
@@ -456,7 +513,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                   })}
                   {!shownRows.length && (
                     <tr>
-                      <td colSpan={4} className="muted small">
+                      <td colSpan={isAdmin ? 5 : 4} className="muted small">
                         {nq ? '찾는 주문이 없어요.' : '해당하는 주문이 없어요.'}
                       </td>
                     </tr>
