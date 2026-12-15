@@ -470,9 +470,10 @@ export default function Plaza() {
     return () => (window.removeEventListener('keydown', onKey), window.removeEventListener('pointermove', onMove));
   }, []);
   // 가운데 게시판 → 공지사항 · 투표 · 게임 (주간 할일 · 알림에서 '#/plaza?board=notice&id=…' 로 바로 열림)
-  const [boardOpen, setBoardOpen] = useState(() => /[?&](board|game)=/.test(window.location.hash));
+  const [boardOpen, setBoardOpen] = useState(() => /[?&](board|game|tele)=/.test(window.location.hash));
   const readGo = () => {
     const q = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
+    if (q.get('tele')) return { tab: 'game' as const, id: null, tele: q.get('tele') }; // 🔔 텔레스트레이션 내 차례
     if (q.get('game')) return { tab: 'game' as const, id: q.get('game') }; // 공유받은 게임 결과
     const b = q.get('board');
     return b === 'notice' || b === 'vote' || b === 'game' ? { tab: b as 'notice' | 'vote' | 'game', id: q.get('id') } : null;
@@ -480,7 +481,7 @@ export default function Plaza() {
   const [boardGo, setBoardGo] = useState(readGo);
   const [boardKey, setBoardKey] = useState(0);
   useEffect(() => {
-    if (/[?&](board|game)=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
+    if (/[?&](board|game|tele)=/.test(window.location.hash)) history.replaceState(null, '', '#/plaza');
     // 광장에 있는 채로 공지의 '바로 가기' 등으로 '#/plaza?board=…' 가 오면 그 탭으로 다시 열기
     const on = () => {
       const g = readGo();
@@ -1180,7 +1181,7 @@ function PlazaWeather({ mode, level }: { mode: 'rain' | 'snow'; level: 1 | 2 | 3
 }
 
 /** 가운데 게시판: 📢 공지사항 · 🗳 투표 · 🎮 게임 (탭만 · 내용은 준비 중) */
-function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice' | 'vote' | 'game'; id: string | null } | null }) {
+function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice' | 'vote' | 'game'; id: string | null; tele?: string | null } | null }) {
   const TABS = [
     { key: 'notice', label: '📢 공지사항', soon: '마을 공지가 여기에 올라와요.' },
     { key: 'vote', label: '🗳 투표 · 설문', soon: '' },
@@ -1219,7 +1220,7 @@ function BoardModal({ onClose, go }: { onClose: () => void; go?: { tab: 'notice'
         ) : tab === 'vote' ? (
           <PollBoard openId={go?.tab === 'vote' ? go.id : null} />
         ) : tab === 'game' ? (
-          <GameBoard shareId={go?.tab === 'game' ? go.id : null} />
+          <GameBoard shareId={go?.tab === 'game' ? go.id : null} teleId={go?.tele ?? null} />
         ) : (
           <div className="pz-board-body">
             <p className="pz-soon">{cur.label}</p>

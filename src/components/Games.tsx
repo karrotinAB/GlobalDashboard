@@ -517,8 +517,8 @@ function SharedGame({ id, onMenu }: { id: string; onMenu: () => void }) {
 }
 
 /** 게임 탭: 메뉴판 → 고른 게임 */
-export function GameBoard({ shareId }: { shareId?: string | null } = {}) {
-  const [game, setGame] = useState<Game | null>(null);
+export function GameBoard({ shareId, teleId }: { shareId?: string | null; teleId?: string | null } = {}) {
+  const [game, setGame] = useState<Game | null>(teleId ? 'tele' : null);
   const [shared, setShared] = useState(shareId ?? null);
   const teleTurns = useTeleTurns();
   if (shared) return <SharedGame id={shared} onMenu={() => setShared(null)} />;
@@ -546,7 +546,7 @@ export function GameBoard({ shareId }: { shareId?: string | null } = {}) {
           {cur.icon} {cur.title}
         </b>
       </div>
-      {game === 'wheel' ? <Wheel /> : game === 'ladder' ? <Ladder /> : game === 'tele' ? <Tele /> : <Draw />}
+      {game === 'wheel' ? <Wheel /> : game === 'ladder' ? <Ladder /> : game === 'tele' ? <Tele openId={teleId} /> : <Draw />}
     </div>
   );
 }

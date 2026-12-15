@@ -28,11 +28,11 @@ export function useTeleTurns() {
   return (games ?? []).filter((g) => myTurn(g, email)).length;
 }
 
-export default function Tele() {
+export default function Tele({ openId }: { openId?: string | null } = {}) {
   const { email: me, role } = useAccess();
   const nameOf = useNameOf();
   const games = useTeleGames();
-  const [view, setView] = useState<View>({ k: 'lobby' });
+  const [view, setView] = useState<View>(openId ? { k: 'play', id: openId } : { k: 'lobby' });
   const myName = nameOf(me) || me.split('@')[0];
   const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
 

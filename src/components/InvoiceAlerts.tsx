@@ -1,7 +1,8 @@
-/** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (🧾 인보이스 완료 · 📑 보고방) */
+/** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (🧾 인보이스 완료 · 📑 보고방 · 🎨 텔레스트레이션 내 차례) */
 import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
-import { usePeople } from './AddressBook';
+import { isPlazaPerson, usePeople } from './AddressBook';
+import { isLastTurn, useMyTeleTurns } from '../lib/tele';
 import { isPersonal } from '../lib/team';
 import { markSeen as markReportSeen, useReportAlertList, type CheckRole } from '../lib/reports';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
@@ -17,7 +18,33 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
   const rep0 = useReportAlertList(s0?.team ?? null, !!s0?.on, access.email || undefined, s0?.leaderRole);
   const rep1 = useReportAlertList(s1?.team ?? null, !!s1?.on, access.email || undefined, s1?.leaderRole);
   const reps = [...rep0.map((x) => ({ ...x, page: s0!.page })), ...rep1.map((x) => ({ ...x, page: s1!.page }))].filter((x, i, a) => a.findIndex((y) => y.r.id === x.r.id) === i);
-  const on = invOn || !!s0?.on || !!s1?.on;
+  // 🎨 텔레스트레이션: 누가 나에게 넘긴 게임 (내 차례) — PM · 무역사무 · 팀장님 · 이사님만 (IT 검토용은 빼고)
+  const teleOn = !access.auditor && isPlazaPerson({ role: access.role ?? undefined });
+  const teleAll = useMyTeleTurns(access.email || undefined, teleOn);
+  const [teleHide, setTeleHide] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gd:teleSeen') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const teleKey = (g: { id: string; turn: number }) => `${g.id}:${g.turn}`;
+  const teles = teleAll.filter((g) => !teleHide.includes(teleKey(g)));
+  const hideTele = (keys: string[]) => {
+    const next = [...teleHide, ...keys].slice(-200);
+    setTeleHide(next);
+    try {
+      localStorage.setItem('gd:teleSeen', JSON.stringify(next));
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 숨김 */
+    }
+  };
+  const openTele = (g: { id: string; turn: number }) => {
+    setOpen(false);
+    hideTele([teleKey(g)]);
+    window.location.hash = `/plaza?tele=${encodeURIComponent(g.id)}`;
+  };
+  const on = invOn || !!s0?.on || !!s1?.on || teleOn;
   const { roles, contacts } = usePeople(on);
   // 누른 사람: 이메일이면 이름으로 (예전 알림은 이메일 앞부분)
   const who = (by: string) => {
@@ -36,7 +63,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
   }, [open]);
   if (!on) return null;
   const unread = rows.filter((a) => !isSeen(a.id));
-  const total = unread.length + reps.length;
+  const total = unread.length + reps.length + teles.length;
   const openReport = (x: (typeof reps)[number]) => {
     setOpen(false);
     markReportSeen(x.r); // 열어 보면 확인한 걸로 (보고방 빨간 점도 꺼짐)
@@ -61,7 +88,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
             <div className="nbell-head">
               <b>🔔 알림</b>
               {total > 1 && (
-                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)))}>
+                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(teles.map(teleKey)))}>
                   모두 확인
                 </button>
               )}
@@ -70,6 +97,22 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
               <p className="muted small nbell-empty">확인 안 한 알림이 없어요</p>
             ) : (
               <ul className="nbell-list">
+                {teles.map((g) => (
+                  <li key={`t-${g.id}`}>
+                    <span className="nbell-ic">🎨</span>
+                    <button className="nbell-t nbell-open" onClick={() => openTele(g)} title="광장 › 게임 › 텔레스트레이션에서 열기">
+                      <span className="nbell-kind">텔레스트레이션 · 내 차례</span>
+                      <b className="nbell-name">{isLastTurn(g) ? '그림 보고 단어 맞히기' : '그림 이어 그리기'}</b>
+                      <span className="nbell-no">{who(g.chain[g.turn - 1] ?? g.creator)}님이 넘겼어요</span>
+                    </button>
+                    <span className="nbell-side">
+                      <button className="small" onClick={() => hideTele([teleKey(g)])}>
+                        확인
+                      </button>
+                      <span className="muted small nbell-sub">{g.updatedAt || g.createdAt ? alertTime(Date.parse(g.updatedAt || g.createdAt)) : ''}</span>
+                    </span>
+                  </li>
+                ))}
                 {reps.map((x) => (
                   <li key={`r-${x.r.id}`}>
                     <span className="nbell-ic">📑</span>

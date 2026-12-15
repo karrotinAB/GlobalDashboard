@@ -4,7 +4,7 @@
 //   teleGames/{id}/secret/word = { word }   ← 만든 사람만 · 끝나면 모두 (진행 중에 단어가 새지 않게)
 //   보안 규칙: 내 차례일 때 바로 앞 그림만 볼 수 있음 · 끝나면 모두 다 보임
 import { useEffect, useState } from 'react';
-import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
@@ -76,6 +76,22 @@ export function useTeleGames(): TeleGame[] | null {
       () => setList([]),
     );
   }, []);
+  return list;
+}
+/** 🔔 알림용: 내가 낀 게임 중 지금 내 차례인 것만 (내가 낀 게임만 읽어서 가볍게) */
+export function useMyTeleTurns(me: string | undefined, on: boolean): TeleGame[] {
+  const [list, setList] = useState<TeleGame[]>([]);
+  useEffect(() => {
+    if (DATA_MODE === 'local' || !on || !me) {
+      setList([]);
+      return;
+    }
+    return onSnapshot(
+      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(40)),
+      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).filter((g) => myTurn(g, me))),
+      () => setList([]),
+    );
+  }, [me, on]);
   return list;
 }
 export const myTurn = (g: TeleGame, me: string) => g.status === 'play' && g.chain[g.turn] === me;
