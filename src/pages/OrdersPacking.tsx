@@ -505,32 +505,44 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       {loadPick && (
         <Modal title={`📦 패킹 중 · ${dot(loadPick)} (${WEEK[dowOf(loadPick)]})`} onClose={() => setLoadPick(null)}>
           <ul className="pk-ships">
-            {loadOf(loadPick)
-              // 1조 → 2조 → 3조, 같은 조 안에서는 패킹이 빨리 끝나는 순
-              .sort((a, b) => a.o.team.localeCompare(b.o.team) || a.end.localeCompare(b.end))
-              .map((b) => (
-                <li key={b.key}>
+            {byBundle(
+              loadOf(loadPick)
+                // 1조 → 2조 → 3조, 같은 조 안에서는 패킹이 빨리 끝나는 순
+                .sort((a, b) => a.o.team.localeCompare(b.o.team) || a.end.localeCompare(b.end)),
+            ).map((grp, gi) => {
+              const one = (b: (typeof grp.items)[number], inBundle: boolean) => (
+                <li key={b.key} className={inBundle ? 'pk-in-bundle' : ''}>
                   <span className="pk-pal-dot" style={{ borderColor: b.color, background: b.color }} />
                   <div>
                     <button className="link" onClick={() => (setBackTo({ kind: 'load', d: loadPick }), setLoadPick(null), setPick(b.key))}>
-                      <b>
-                        {b.o.team}조 · {b.coName} · {md(b.start)} 주문 {b.os.length}건
-                      </b>
+                      <b>{inBundle ? `${md(b.start)} 주문 ${b.os.length}건` : `${b.o.team}조 · ${b.coName} · ${md(b.start)} 주문 ${b.os.length}건`}</b>
                     </button>
                     <div className="muted small">
                       {dot(b.start)} → 패킹 {dot(b.end)}
                       {b.guess ? ' (예상)' : ''}
                       {b.krw ? ` · ₩${b.krw.toLocaleString()}` : ''}
                     </div>
-                    {b.o.bundle && b.os.every((o) => o.bundle?.id === b.o.bundle?.id) && (
-                      <div className="pk-bundle-h small">
-                        📦 <b>{b.o.bundle.name || '묶음'}</b> · 묶음 {bundleSize.get(`${b.o.team}|${b.o.bundle.id}`)?.n ?? b.os.length}건 중 {b.os.length}건
-                      </div>
-                    )}
                     <div className="muted small">{b.os.map((o) => o.name).join(' · ')}</div>
                   </div>
                 </li>
-              ))}
+              );
+              if (!grp.b) return one(grp.items[0], false);
+              const f = grp.items[0];
+              const krw = grp.items.reduce((t, x) => t + (x.krw ?? 0), 0);
+              return (
+                <li key={`bd-${gi}-${f.key}`} className="pk-bundle-box" style={{ borderLeftColor: f.color }}>
+                  <div className="pk-bundle-top">
+                    <span>
+                      📦 <b>{grp.b.name}</b>
+                    </span>
+                    <span className="muted small">
+                      {f.o.team}조 · {f.coName} · 묶음 {grp.b.n}건 중 {grp.b.has}건{krw ? ` · ₩${krw.toLocaleString()}` : ''}
+                    </span>
+                  </div>
+                  <ul className="pk-ships pk-bundle-items">{grp.items.map((b) => one(b, true))}</ul>
+                </li>
+              );
+            })}
           </ul>
         </Modal>
       )}

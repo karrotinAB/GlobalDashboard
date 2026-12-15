@@ -11007,3 +11007,8 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .op-tpl td input:not([type]) { width: 100%; }
 .op-tpl tr.off td input:not([type]) { color: #aaa; }
 .op-tpl-act { white-space: nowrap; }
+/* 관리부 패킹 › 패킹 중: 묶음 상자 */
+.pk-ships > li.pk-bundle-box { display: block; border: 1px solid #ecdcd5; border-left: 4px solid #c9a; border-radius: 10px; background: #fbf5f1; padding: 8px 10px 4px; margin: 6px 0; }
+.pk-bundle-top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
+.pk-bundle-items { margin: 0; padding: 0; }
+.pk-bundle-items > li.pk-in-bundle { background: #fff; border-radius: 8px; padding: 6px 8px; margin: 0 0 6px; }
