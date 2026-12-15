@@ -11226,3 +11226,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-col-colors button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d8c9c4; cursor: pointer; padding: 0; }
 .mn-col-colors button.on { box-shadow: 0 0 0 2px #3a2f2c; }
 .mn-col-colors button.auto { width: auto; border-radius: 999px; padding: 0 10px; background: #f8f3f1; font: inherit; font-size: 12px; color: #6b5a55; }
+/* 매뉴얼 쓰기: 저장 · 임시 저장 */
+.mn-save-btns { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
+.mn-save-btns button { padding: 4px 12px; font-size: 13px; border-radius: 8px; }
+.mn-draft-note { margin: 6px 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #6b4e12; font-size: 13px; }

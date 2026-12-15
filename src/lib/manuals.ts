@@ -22,6 +22,8 @@ export interface ManualPage {
   updatedName?: string;
   tags?: string[]; // 컬렉션 (책 표지에 붙는 태그)
   starredBy?: string[]; // ★ 별표 한 사람 (이메일)
+  // 📝 임시 저장본: 쓰는 사람만 이어서 씀 · 라이브러리에는 '저장'한 것(title · html)만 보임 · 저장하면 null
+  draft?: { title: string; icon: string; html: string; at: string; by: string; byName?: string } | null;
 }
 
 const LS = 'gd:manuals';
@@ -98,7 +100,8 @@ export async function saveManual(p: ManualPage) {
 
 /** 몇 칸만 고치기 (다른 사람이 같이 고친 칸은 그대로 둠) */
 export async function patchManual(id: string, data: Partial<Omit<ManualPage, 'id'>>) {
-  const clean = JSON.parse(JSON.stringify(data.html !== undefined ? { ...data, html: sanitizeHtml(data.html) } : data)) as Partial<ManualPage>;
+  const d = data.draft ? { ...data, draft: { ...data.draft, html: sanitizeHtml(data.draft.html) } } : data;
+  const clean = JSON.parse(JSON.stringify(d.html !== undefined ? { ...d, html: sanitizeHtml(d.html) } : d)) as Partial<ManualPage>;
   if (DATA_MODE === 'local') return writeLocal(readLocal().map((x) => (x.id === id ? { ...x, ...clean } : x)));
   await updateDoc(doc(db, 'manuals', id), clean);
 }

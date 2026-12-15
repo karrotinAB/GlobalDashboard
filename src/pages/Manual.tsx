@@ -421,7 +421,7 @@ export default function Manual() {
   };
   // 라이브러리 순서: ★ 별표한 것 → 최근에 추가한 것
   const shelf = useMemo(
-    () => [...books].filter((b) => !tagFilter || (b.tags ?? []).includes(tagFilter)).sort((a, b) => Number(starred(b)) - Number(starred(a)) || (b.createdAt || '').localeCompare(a.createdAt || '')),
+    () => [...books].filter((b) => !(b.draft && !b.title && !(b.html || '').trim())).filter((b) => !tagFilter || (b.tags ?? []).includes(tagFilter)).sort((a, b) => Number(starred(b)) - Number(starred(a)) || (b.createdAt || '').localeCompare(a.createdAt || '')),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [books, tagFilter, me],
   );
@@ -617,7 +617,7 @@ export default function Manual() {
             </div>
           )}
           <p className="muted small mn-help">
-            쓸 때: 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요. 쓰는 대로 저절로 저장돼요.
+            쓸 때: 글 안에서 <b>/</b> 를 치면 메뉴가 뜨고, 노션 단축키(<b>#</b> 제목 · <b>&gt;</b> 토글 · <b>-</b> 목록 · <b>[]</b> 체크 · <b>**굵게**</b> · <b>---</b> 등)도 그대로 돼요. 다 쓰면 <b>💾 저장</b>(Ctrl+S)을 눌러야 모두에게 보여요. 이어서 쓰려면 <b>📝 임시 저장</b> — 나만 보이고 라이브러리는 그대로예요.
           </p>
         </div>
       )}
@@ -865,22 +865,24 @@ function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { p
 /** 문서 하나: 아이콘 · 제목 · 꾸미기 줄 · 본문 (바로 고치고 저절로 저장) */
 function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAddSub, find }: { page: ManualPage; trail: ManualPage[]; readOnly: boolean; me: string; myName: string; subPages: ManualPage[]; onOpen: (id: string) => void; onAddSub: () => void; find?: string }) {
   const ed = useRef<HTMLDivElement>(null);
-  const [title, setTitle] = useState(page.title);
-  const [icon, setIcon] = useState(page.icon || '📄');
+  // 임시 저장본이 있으면 그걸 이어서 씀
+  const [title, setTitle] = useState(page.draft ? page.draft.title : page.title);
+  const [icon, setIcon] = useState(page.draft ? page.draft.icon : page.icon || '📄');
+  const [fromDraft, setFromDraft] = useState(!!page.draft);
   const [iconPick, setIconPick] = useState(false);
   const closeIconPick = useCallback(() => setIconPick(false), []);
-  const [status, setStatus] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  const [status, setStatus] = useState<'' | 'dirty' | 'saving' | 'saved' | 'drafted' | 'error'>('');
+  const dirty = useRef(false);
   const [pal, setPal] = useState<'' | 'fg' | 'bg'>('');
   const [slash, setSlash] = useState<{ x: number; y: number; q: string; i: number } | null>(null);
   const [img, setImg] = useState<{ el: HTMLImageElement; x: number; y: number } | null>(null);
   const [uploading, setUploading] = useState(0);
-  const lastHtml = useRef(page.html);
+  const lastHtml = useRef(page.draft ? page.draft.html : page.html);
   // 비었으면 안내 글자 (placeholder)
   const markEmpty = () => {
     const el = ed.current;
     if (el) el.classList.toggle('is-empty', !el.textContent?.trim() && !el.querySelector('img,hr,li,table'));
   };
-  const timer = useRef(0);
   const latest = useRef({ page, title, icon });
   latest.current = { page, title, icon };
   const fileIn = useRef<HTMLInputElement>(null);
@@ -890,41 +892,58 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
   useEffect(() => {
     const el = ed.current;
     if (!el) return;
-    if (page.html === lastHtml.current && el.innerHTML) return;
-    if (document.activeElement === el && el.innerHTML) return;
-    el.innerHTML = sanitizeHtml(page.html) || '<p><br></p>';
-    lastHtml.current = page.html;
+    const src = page.draft ? page.draft.html : page.html;
+    if (src === lastHtml.current && el.innerHTML) return;
+    if ((document.activeElement === el || dirty.current) && el.innerHTML) return; // 쓰는 중 · 저장 안 한 게 있으면 덮지 않음
+    el.innerHTML = sanitizeHtml(src) || '<p><br></p>';
+    lastHtml.current = src;
     markEmpty();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.html]);
   useFindHighlight(ed, find, page.id);
   useEffect(() => {
-    if (document.activeElement?.classList.contains('mn-title')) return;
+    if (document.activeElement?.classList.contains('mn-title') || dirty.current || page.draft) return;
     setTitle(page.title);
-  }, [page.title]);
+  }, [page.title, page.draft]);
 
-  const doSave = useCallback(async () => {
-    window.clearTimeout(timer.current);
-    timer.current = 0;
-    const el = ed.current;
-    if (!el || readOnly) return;
-    const html = sanitizeHtml(el.innerHTML.replace(/\u200B/g, ''));
-    const { page: p, title: t, icon: ic } = latest.current;
-    if (html === lastHtml.current && t === p.title && ic === (p.icon || '📄')) return;
-    lastHtml.current = html;
-    setStatus('saving');
-    try {
-      await patchManual(p.id, { title: t, icon: ic, html, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName });
-      setStatus('saved');
-    } catch {
-      setStatus('error');
-    }
-  }, [me, myName, readOnly]);
+  // 💾 저장 = 모두에게 보이게 (임시 저장본은 지움) · 📝 임시 저장 = 나만 이어서 쓰게 (라이브러리는 그대로)
+  //   쓰는 동안은 저장하지 않음 (자동 저장 없음)
+  const doSave = useCallback(
+    async (kind: 'pub' | 'draft') => {
+      const el = ed.current;
+      if (!el || readOnly) return;
+      const html = sanitizeHtml(el.innerHTML.replace(/\u200B/g, ''));
+      const { page: p, title: t, icon: ic } = latest.current;
+      setStatus('saving');
+      try {
+        if (kind === 'pub') await patchManual(p.id, { title: t, icon: ic, html, draft: null, updatedAt: new Date().toISOString(), updatedBy: me, updatedName: myName });
+        else await patchManual(p.id, { draft: { title: t, icon: ic, html, at: new Date().toISOString(), by: me, byName: myName } });
+        lastHtml.current = html;
+        dirty.current = false;
+        setFromDraft(kind === 'draft');
+        setStatus(kind === 'pub' ? 'saved' : 'drafted');
+      } catch {
+        setStatus('error');
+      }
+    },
+    [me, myName, readOnly],
+  );
   const later = useCallback(() => {
-    window.clearTimeout(timer.current);
-    setStatus('saving');
-    timer.current = window.setTimeout(() => void doSave(), 2500); // 손을 2.5초 멈추면 저장 (쓰는 동안 계속 저장하지 않게) · 다른 곳을 누르거나 나갈 때도 저장
-  }, [doSave]);
+    dirty.current = true;
+    setStatus('dirty');
+  }, []);
+  // Ctrl+S = 💾 저장
+  useEffect(() => {
+    if (readOnly) return;
+    const k = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void doSave('pub');
+      }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [doSave, readOnly]);
   // 다른 페이지로 갈 때 · 화면을 닫을 때 남은 것 저장
   // 제목도 내용도 없이 나가면 (하위 페이지도 없으면) 저장하지 않고 지움
   const subsRef = useRef(subPages.length);
@@ -938,22 +957,27 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     const el = ed.current; // 화면을 떠날 때는 ed.current 가 이미 비어 있어서 미리 잡아 둠
     const flush = () => {
       if (isBlank(el)) {
-        window.clearTimeout(timer.current);
-        timer.current = 0;
         void deleteManual(latest.current.page.id);
         return;
       }
-      if (timer.current) void doSave();
+      // 저장 안 하고 다른 페이지로 가면: 지운 것 없이 임시 저장본으로 남겨 둠 (모두에게 보이는 글은 그대로)
+      if (dirty.current) void doSave('draft');
     };
-    window.addEventListener('beforeunload', flush);
+    // 창을 닫으려 할 때 저장 안 한 게 있으면 물어봄
+    const warn = (e: BeforeUnloadEvent) => {
+      if (!dirty.current) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
     return () => {
-      window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('beforeunload', warn);
       flush();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doSave]);
   useEffect(() => {
-    if (icon !== (page.icon || '📄')) later();
+    if (icon !== (page.draft ? page.draft.icon : page.icon || '📄')) later();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [icon]);
 
@@ -1439,11 +1463,24 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           </span>
         ))}
         <span className="mn-status">
-          {uploading > 0 ? `📤 올리는 중 (${uploading})…` : status === 'saving' ? '저장 중…' : status === 'saved' ? '✓ 저장됨' : status === 'error' ? '⚠ 저장 못 함 — 인터넷 확인' : ''}
+          {uploading > 0 ? `📤 올리는 중 (${uploading})…` : status === 'dirty' ? '● 저장 안 됨' : status === 'saving' ? '저장 중…' : status === 'saved' ? '✓ 저장됨 · 모두에게 보여요' : status === 'drafted' ? '📝 임시 저장됨 · 아직 나만 봐요' : status === 'error' ? '⚠ 저장 못 함 — 인터넷 확인' : ''}
+          {!readOnly && (
+            <span className="mn-save-btns">
+              <button className="ghost" disabled={status === 'saving'} onClick={() => void doSave('draft')} title="나만 이어서 쓸 수 있게 · 라이브러리에는 아직 안 바뀜">
+                📝 임시 저장
+              </button>
+              <button className="primary" disabled={status === 'saving'} onClick={() => void doSave('pub')} title="모두에게 보이게 저장 (Ctrl+S)">
+                💾 저장
+              </button>
+            </span>
+          )}
           {page.updatedAt && <span className="muted"> · 마지막 수정 {page.updatedName ? `${page.updatedName} ` : ''}{fmtTime(page.updatedAt)}</span>}
         </span>
       </div>
 
+      {fromDraft && !readOnly && (
+        <div className="mn-draft-note">📝 임시 저장본을 이어서 쓰는 중이에요{page.draft?.at ? ` (${page.draft.byName ?? ''} ${fmtTime(page.draft.at)})` : ''} · 라이브러리에는 아직 예전 글이 보여요. 다 쓰면 <b>💾 저장</b>을 눌러 주세요.</div>
+      )}
       <div className="mn-head">
         <div className="mn-icon-wrap">
           <button className="mn-icon" disabled={readOnly} onClick={() => setIconPick((v) => !v)} title="아이콘 바꾸기">
@@ -1635,7 +1672,6 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           const s = window.getSelection();
           if (s && s.rangeCount && ed.current?.contains(s.anchorNode)) savedRange.current = s.getRangeAt(0).cloneRange();
           window.setTimeout(() => setSlash(null), 150);
-          if (timer.current) void doSave();
         }}
         onPaste={(e) => {
           if (readOnly) return;
