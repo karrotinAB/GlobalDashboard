@@ -11061,3 +11061,10 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-edit { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; outline: none; font: inherit; overflow: auto; max-height: 360px; }
 .mk-edit:focus { border-color: #c9a59c; box-shadow: 0 0 0 3px rgba(140, 47, 60, .08); }
 .mk-edit:empty::before { content: attr(data-ph); color: #b3a7a3; }
+/* 클레임 › 🏦 Bank Note: 어느 출고에서 뺄지 */
+.bf-now { margin: 0 0 10px; }
+.bf-row { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 10px; font: inherit; cursor: pointer; }
+.bf-row:hover { background: #fbf3ee; }
+.bf-row.on { background: #eef6ee; border-color: #bcd9be; cursor: default; }
+.bf-btns { display: inline-flex; gap: 8px; align-items: center; }
+.bf-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 360px; overflow: auto; }

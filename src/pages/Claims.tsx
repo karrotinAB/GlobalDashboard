@@ -38,6 +38,7 @@ const sum = (os: Order[], k: 'amountKRW' | 'amountForeign') => os.reduce((a, o) 
 export default function Claims() {
   const auditorView = !!useAccess().auditor; // IT 검토용 계정
   const { data, save, saveMany, remove } = useStore();
+  const [bankFor, setBankFor] = useState<Claim | null>(null);
   // 팀장님·이사님: '내 담당'에서 뺀 업체라도 클레임이 있으면 계속 보이고, ＋ 업체 추가에서 모든 업체(1~3조 포함)를 고를 수 있게
   //  (클레임 있는 업체는 칩으로, 나머지는 ＋ 업체 추가 목록에)
   const { companies, companyById } = useLookups();
@@ -473,7 +474,10 @@ export default function Claims() {
                       📦 포함된 주문 보기
                     </button>
                     <MoreMenu
-                      items={[{ label: '🗑 삭제', danger: true, onClick: () => confirm(`'${c.title}' 클레임을 삭제할까요?`) && remove('claims', c.id) }]}
+                      items={[
+                        ...(!(c as Claim & { team?: string }).team ? [{ label: '🏦 Bank Note 만들기 · 어느 출고에서 뺄지', onClick: () => setBankFor(c) }] : []),
+                        { label: '🗑 삭제', danger: true, onClick: () => confirm(`'${c.title}' 클레임을 삭제할까요?`) && remove('claims', c.id) },
+                      ]}
                     />
                   </td>
                 </tr>
@@ -497,6 +501,7 @@ export default function Claims() {
       </div>
       </>
       )}
+      {bankFor && <BankFrom claim={bankFor} orders={data.orders} companyName={companyById.get(bankFor.companyId ?? '')?.name ?? ''} saveMany={(os) => void saveMany('orders', os)} onClose={() => setBankFor(null)} />}
       {detail && (
         <ClaimDetail
           title={liveTitle(detail)}
@@ -825,5 +830,104 @@ function NoteCell({ value, onSave }: { value: string; onSave: (v: string) => voi
         </div>
       )}
     </div>
+  );
+}
+
+/** ⋯ › 🏦 Bank Note 만들기: 이 클레임을 어느 출고(묶음 · 주문)에서 뺄지 고르고 → 출고 관리의 Bank Note 로 */
+function BankFrom({ claim, orders, companyName, saveMany, onClose }: { claim: Claim; orders: Order[]; companyName: string; saveMany: (os: Order[]) => void; onClose: () => void }) {
+  type Ship = { key: string; oid: string; name: string; date: string; os: Order[]; linked: boolean; made: boolean; inShip: boolean; shipped: boolean };
+  const ships = useMemo(() => {
+    const m = new Map<string, Ship>();
+    for (const o of orders) {
+      if (o.companyId !== claim.companyId) continue;
+      const k = o.bundle ? `b:${o.bundle.id}` : `o:${o.id}`;
+      const sh = o.bundle ? o.bundle.ship : o.ship;
+      const cur = m.get(k);
+      if (cur) {
+        cur.os.push(o);
+        if (String(o.orderDate ?? '') > cur.date) cur.date = String(o.orderDate ?? '');
+        continue;
+      }
+      m.set(k, { key: k, oid: o.id, name: o.bundle ? o.bundle.name || '묶음' : o.name, date: String(o.orderDate ?? ''), os: [o], linked: !!sh?.claimIds?.includes(claim.id), made: !!sh?.bankNote, inShip: false, shipped: false });
+    }
+    for (const x of m.values()) {
+      x.inShip = x.os.some((o) => o.outStatus === 'approved');
+      x.shipped = x.os.every((o) => o.shipped);
+    }
+    // 연결한 것 → 출고 관리에 있는데 아직 출고 안 된 것 → 최근 주문 순
+    return [...m.values()].sort((a, b) => Number(b.linked) - Number(a.linked) || Number(b.inShip && !b.shipped) - Number(a.inShip && !a.shipped) || b.date.localeCompare(a.date));
+  }, [orders, claim]);
+  const [q, setQ] = useState('');
+  const [all, setAll] = useState(false);
+  const nq = q.trim().toLowerCase();
+  const linked = ships.filter((x) => x.linked);
+  const shown = ships.filter((x) => (all || x.linked || !x.shipped || nq) && (!nq || `${x.name} ${x.os.map((o) => o.name).join(' ')} ${x.date}`.toLowerCase().includes(nq)));
+  // 이 클레임은 출고 하나에서만 뺌: 고른 출고에 넣고 다른 출고에서는 뺌
+  const setShip = (to: Ship | null) => {
+    const ch: Order[] = [];
+    for (const x of ships) {
+      const want = !!to && x.key === to.key;
+      if (want === x.linked) continue;
+      for (const o of x.os) {
+        const sh = (o.bundle ? o.bundle.ship : o.ship) ?? {};
+        const ids = (sh.claimIds ?? []).filter((id) => id !== claim.id);
+        const ship = { ...sh, claimIds: want ? [...ids, claim.id] : ids.length ? ids : undefined };
+        ch.push(o.bundle ? { ...o, bundle: { ...o.bundle, ship } } : { ...o, ship });
+      }
+    }
+    if (ch.length) saveMany(JSON.parse(JSON.stringify(ch)) as Order[]);
+  };
+  const open = (x: Ship) => (window.location.hash = `/shipping?hl=${encodeURIComponent(x.oid)}&bank=1`);
+  return (
+    <Modal title={`🏦 Bank Note · ${claim.title}`} onClose={onClose}>
+      <p className="muted small" style={{ marginTop: 0 }}>
+        이 클레임 금액을 <b>어느 출고 인보이스에서 뺄지</b> 골라 주세요. 고르면 출고 관리의 그 출고 Bank Note 에 클레임 줄로 들어가요 (클레임 하나는 출고 하나에서만).
+      </p>
+      {linked.length > 0 && (
+        <div className="bf-now">
+          {linked.map((x) => (
+            <div key={x.key} className="bf-row on">
+              <span>
+                지금: <b>{x.name}</b> <span className="muted small">{x.date && `주문 ${x.date.replace(/-/g, '.')}`}</span>
+              </span>
+              <span className="bf-btns">
+                <button className="primary small" disabled={!x.inShip} title={x.inShip ? '출고 관리에서 이 출고의 Bank Note 열기' : '아직 출고 관리에 없어요 (ERP 출고승인이 나면 생겨요)'} onClick={() => open(x)}>
+                  🏦 Bank Note {x.made ? '열기' : '만들기'}
+                </button>
+                <button className="link small" onClick={() => setShip(null)}>
+                  빼기
+                </button>
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="link-tools">
+        <input className="search" placeholder={`🔍 ${companyName} 출고 · 주문 이름 · 주문일`} value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="small link-open-only">
+          <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 출고 끝난 것도
+        </label>
+      </div>
+      <ul className="bf-list">
+        {shown
+          .filter((x) => !x.linked)
+          .map((x) => (
+            <li key={x.key}>
+              <button className="bf-row" onClick={() => setShip(x)}>
+                <span>
+                  <b>{x.name}</b>
+                  <span className="muted small">
+                    {' '}
+                    · {x.os.length > 1 ? `주문 ${x.os.length}건 · ` : ''}
+                    {x.date && `주문 ${x.date.replace(/-/g, '.')}`}
+                  </span>
+                </span>
+                <span className={`tag small ${x.shipped ? 'gray' : x.inShip ? 'green' : ''}`}>{x.shipped ? '출고 끝남' : x.inShip ? '출고 관리에 있음' : '출고 전'}</span>
+              </button>
+            </li>
+          ))}
+        {!shown.filter((x) => !x.linked).length && <li className="muted small">고를 출고가 없어요{all ? '' : ' (출고 끝난 것도 보려면 위에서 체크)'}.</li>}
+      </ul>
+    </Modal>
   );
 }
