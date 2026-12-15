@@ -1417,7 +1417,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
   const el = useRef<HTMLImageElement>(null);
   // 🔨 몇 번 맞았나 · 🔥 얼마나 탔나 (0~1)
   const hit = useRef({ n: 0, lx: 1, ly: 1, dip: 1, tilt: 0 }); // lx · ly: 상자 자체 가로 · 세로 면이 얼마나 찌그러졌나
-  const burn = useRef({ p: 0, raf: 0, gone: false, acc: 0 });
+  const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; fl?: number }>({ p: 0, raf: 0, gone: false, acc: 0 });
   const [gone, setGone] = useState(false);
   const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
@@ -1462,8 +1462,8 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       b.p = Math.min(1, b.p + (dt / (2.5 + 2.5 * heavy)) * (tool === 'fire' && near ? 1.6 : 1));
       const p = b.p;
       const W = r.width;
-      // 밤(--dark)일수록 불빛이 더 크고 환하게 (어둠 속에서 잘 보이게)
-      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(calc(${1 - p * 0.6} + var(--dark, 0) * ${0.25 * (1 - p)})) drop-shadow(0 0 calc(${6 + p * 14}px + var(--dark, 0) * ${10 + p * 18}px) rgba(255, ${Math.round(150 - p * 90)}, 30, ${Math.min(1, 0.7 + p * 0.3)})) drop-shadow(0 0 calc(var(--dark, 0) * ${18 + p * 26}px) rgba(255, 190, 60, ${0.55 + p * 0.3}))`;
+      // 상자는 원래대로 까맣게 그을림 · 불빛은 주황 · 빨강 테두리 (밤엔 조금 더 넓게만 — 너무 밝으면 타는지 안 보임)
+      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 calc(${5 + p * 10}px + var(--dark, 0) * 6px) rgba(255, ${Math.round(110 - p * 70)}, 20, ${0.6 + p * 0.3}))`;
       const fade = p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
       img.style.opacity = String(fade);
       // 연기만 조금씩 (탈수록 많이)
@@ -1471,6 +1471,13 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       while (b.acc >= 1) {
         b.acc -= 1;
         puff('smoke', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.2, W);
+      }
+      // 불꽃 혀 · 불티: 타는 게 한눈에 보이게 (탈수록 많이)
+      b.fl = (b.fl ?? 0) + (4 + 10 * p) * (0.7 + heavy * 0.5) * dt;
+      while (b.fl >= 1) {
+        b.fl -= 1;
+        puff('flame', r.left + W * (0.15 + Math.random() * 0.7), r.top + r.height * (0.35 + Math.random() * 0.4), W);
+        if (Math.random() < 0.3) puff('spark', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.3, W);
       }
       if (p >= 1) {
         b.gone = true;
