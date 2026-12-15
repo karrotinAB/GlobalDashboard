@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
-import { deleteManual, driveBlockHtml, drivePreview, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
+import { deleteManual, driveBlockHtml, drivePreview, fileBlockHtml, patchManual, sanitizeHtml, saveManual, uploadManualImage, saveTagColors, useManuals, useTagColors, type ManualPage } from '../lib/manuals';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE } from '../data/store';
@@ -104,6 +104,8 @@ const fmtTime = (iso?: string) => {
 const BOOK_COLORS = ['#8f2d3c', '#2f5f9e', '#2e7d4f', '#c76a12', '#7b4aa8', '#3a6b73', '#a8840a', '#b8457a', '#5b4a42'];
 // 컬렉션 색: 서로 잘 구분되게 (파랑 · 초록 · 주황 · 보라 · 빨강 · 청록 · 겨자 · 분홍 · 갈색)
 const TAG_COLORS = ['#2f5f9e', '#2e7d4f', '#c76a12', '#7b4aa8', '#8f2d3c', '#3a6b73', '#a8840a', '#b8457a', '#5b4a42'];
+// 컬렉션 색 고르기: 기본 색 + 몇 가지 더 (흰 글씨가 잘 보이는 진한 색)
+const COLOR_CHOICES = [...TAG_COLORS, '#1f3a5f', '#4f7a28', '#d0482f', '#5a5fb0', '#0f7c8c', '#8a6d3b', '#3a3a3a'];
 const bookColor = (id: string) => BOOK_COLORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % BOOK_COLORS.length];
 const hashParam = (k: string) => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get(k);
 
@@ -146,6 +148,7 @@ export default function Manual() {
   const readOnly = !!acc.auditor;
   const canDelete = (p: ManualPage) => !readOnly && (acc.role === 'admin' || acc.role === null || !p.createdBy || p.createdBy === me);
   const list = useManuals();
+  const pickedColors = useTagColors(); // 컬렉션별로 직접 고른 책 색
   // 📚 라이브러리: readId = 보고 있는 페이지 (없으면 책 카드) · ✏️ 쓰기: editId = 고치는 페이지 (없으면 처음 화면)
   const [view, setView] = useState<'library' | 'write'>(() => (hashParam('p') ? 'write' : 'library'));
   const [readId, setReadId] = useState<string | null>(() => hashParam('r'));
@@ -384,8 +387,8 @@ export default function Manual() {
     return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ko'));
   }, [kids]);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
-  const [col, setCol] = useState<{ name: string; ids: Set<string>; orig: string } | null>(null);
-  const openCol = (name = '') => setCol({ name, orig: name, ids: new Set(books.filter((b) => name && (b.tags ?? []).includes(name)).map((b) => b.id)) });
+  const [col, setCol] = useState<{ name: string; ids: Set<string>; orig: string; color: string | null } | null>(null);
+  const openCol = (name = '') => setCol({ name, orig: name, color: (name && pickedColors[name]) || null, ids: new Set(books.filter((b) => name && (b.tags ?? []).includes(name)).map((b) => b.id)) });
   const saveCol = async () => {
     if (!col) return;
     const name = col.name.trim().replace(/^#/, '');
@@ -396,12 +399,23 @@ export default function Manual() {
       const cur = b.tags ?? [];
       if (next.length !== cur.length || next.some((t) => !cur.includes(t))) await patchManual(b.id, { tags: next });
     }
+    // 색: 고른 색 저장 (이름을 바꿨으면 예전 이름 색은 지움)
+    const nc = { ...pickedColors };
+    if (col.orig && col.orig !== name) delete nc[col.orig];
+    if (col.color) nc[name] = col.color;
+    else delete nc[name];
+    if (JSON.stringify(nc) !== JSON.stringify(pickedColors)) await saveTagColors(nc).catch(() => window.alert('색 저장이 안 됐어요 (권한) — 잠시 뒤 다시 해 주세요'));
     setCol(null);
     setTagFilter(name);
   };
   const dropCol = async () => {
     if (!col?.orig || !window.confirm(`'${col.orig}' 컬렉션을 지울까요? (책은 그대로, 태그만 빠져요)`)) return;
     for (const b of books) if ((b.tags ?? []).includes(col.orig)) await patchManual(b.id, { tags: (b.tags ?? []).filter((t) => t !== col.orig) });
+    if (pickedColors[col.orig]) {
+      const nc = { ...pickedColors };
+      delete nc[col.orig];
+      await saveTagColors(nc).catch(() => undefined);
+    }
     setCol(null);
     setTagFilter(null);
   };
@@ -414,9 +428,13 @@ export default function Manual() {
 
   // 컬렉션(태그)마다 책 색 하나: 있는 태그를 가나다순으로 늘어놓고 색을 차례로 (첫 번째 태그 색 · 태그 없으면 예전처럼 책마다)
   const tagColor = useMemo(() => {
+    // 직접 고른 색이 먼저 · 나머지는 아직 안 쓴 기본 색을 차례대로
     const all = [...new Set(books.flatMap((b) => b.tags ?? []))].sort((a, b) => a.localeCompare(b, 'ko'));
-    return new Map(all.map((t, i) => [t, TAG_COLORS[i % TAG_COLORS.length]]));
-  }, [books]);
+    const used = new Set(all.map((t) => pickedColors[t]).filter(Boolean));
+    const free = TAG_COLORS.filter((c) => !used.has(c));
+    let i = 0;
+    return new Map(all.map((t) => [t, pickedColors[t] || (free.length ? free[i++ % free.length] : TAG_COLORS[i++ % TAG_COLORS.length])]));
+  }, [books, pickedColors]);
   const colorOf = (b: ManualPage) => (b.tags?.[0] && tagColor.get(b.tags[0])) || bookColor(b.id);
   const bookCard = (b: ManualPage, onClick: () => void, lib = false) => (
     <div key={b.id} role="button" tabIndex={0} className="mn-book" onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: colorOf(b) }}>
@@ -617,6 +635,15 @@ export default function Manual() {
                 ))}
               </datalist>
             </label>
+            <div className="mn-col-colors">
+              <span>책 색</span>
+              <button className={`auto ${col.color ? '' : 'on'}`} title="자동 (안 쓴 색 차례대로)" onClick={() => setCol({ ...col, color: null })}>
+                자동
+              </button>
+              {COLOR_CHOICES.map((c) => (
+                <button key={c} className={col.color === c ? 'on' : ''} style={{ background: c }} title={c} onClick={() => setCol({ ...col, color: c })} />
+              ))}
+            </div>
             <p className="muted small">묶을 매뉴얼을 고르세요 ({col.ids.size}권)</p>
             <div className="mn-col-list">
               {[...books].sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ko')).map((b) => (

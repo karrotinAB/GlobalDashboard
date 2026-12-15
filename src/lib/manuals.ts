@@ -56,6 +56,39 @@ export function useManuals(): ManualPage[] | null {
   return list;
 }
 
+/** 컬렉션(태그)별 책 색: manualMeta/tags = { colors: { 태그: '#hex' } } · 정하지 않은 태그는 차례대로 기본 색 */
+export function useTagColors(): Record<string, string> {
+  const [c, setC] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (DATA_MODE === 'local') {
+      const load = () => {
+        try {
+          setC(JSON.parse(localStorage.getItem('gd:manualTagColors') || '{}'));
+        } catch {
+          setC({});
+        }
+      };
+      load();
+      window.addEventListener('gd-manual-tags', load);
+      return () => window.removeEventListener('gd-manual-tags', load);
+    }
+    return onSnapshot(
+      doc(db, 'manualMeta', 'tags'),
+      (d) => setC(((d.data() as { colors?: Record<string, string> } | undefined)?.colors) ?? {}),
+      () => setC({}),
+    );
+  }, []);
+  return c;
+}
+export async function saveTagColors(colors: Record<string, string>) {
+  if (DATA_MODE === 'local') {
+    localStorage.setItem('gd:manualTagColors', JSON.stringify(colors));
+    window.dispatchEvent(new Event('gd-manual-tags'));
+    return;
+  }
+  await setDoc(doc(db, 'manualMeta', 'tags'), { colors });
+}
+
 export async function saveManual(p: ManualPage) {
   const clean = JSON.parse(JSON.stringify({ ...p, html: sanitizeHtml(p.html) })) as ManualPage;
   if (DATA_MODE === 'local') return writeLocal([...readLocal().filter((x) => x.id !== p.id), clean]);

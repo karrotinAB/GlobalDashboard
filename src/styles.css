@@ -11220,3 +11220,9 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-tag[style*='--tg']::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tg); }
 .mn-tag.on[style*='--tg'] { background: var(--tg); border-color: var(--tg); }
 .mn-tag.on[style*='--tg']::before { background: #fff; }
+/* 매뉴얼 컬렉션 › 책 색 고르기 */
+.mn-col-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 10px 0 4px; font-size: 13px; font-weight: 600; color: #6b5a55; }
+.mn-col-colors > span { margin-right: 4px; }
+.mn-col-colors button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #d8c9c4; cursor: pointer; padding: 0; }
+.mn-col-colors button.on { box-shadow: 0 0 0 2px #3a2f2c; }
+.mn-col-colors button.auto { width: auto; border-radius: 999px; padding: 0 10px; background: #f8f3f1; font: inherit; font-size: 12px; color: #6b5a55; }
