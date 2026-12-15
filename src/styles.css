@@ -10997,7 +10997,8 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .pc-route { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 /* 오픈주문관리: 업체별 항목 설정 · 매장 생성 확인 */
 .op-tool-btns { display: inline-flex; gap: 8px; align-items: center; }
-.op-branch.on { outline: 2px solid var(--accent, #8b2c3a); background: #fbeeee; }
+.op-branch.on, .op-branch.on:hover:not(:disabled) { outline: none; border-color: #d9b8a8; background: #fbf1ea; }
+.op-branch:focus, .op-branch:focus-visible { outline: none; box-shadow: none; }
 .op-confirm { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid #e6c9c4; border-radius: 10px; background: #fff7f5; }
 .op-confirm-btns { display: inline-flex; gap: 8px; align-items: center; }
 .op-tpl { width: 100%; border-collapse: collapse; font-size: 13px; }
