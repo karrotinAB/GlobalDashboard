@@ -485,6 +485,8 @@ export default function Plaza() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const acc = useAccess();
+  // 🎛 미리보기(시간 · 날씨 · 크리스마스)는 관리자만
+  const plazaAdmin = ((acc.realRole ?? acc.role) === 'admin' || acc.role === null) && !acc.auditor;
   const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
   const unreadNotices = (notices ?? []).filter((n) => !isRead(n, acc.email)).length;
   const [statueOpen, setStatueOpen] = useState(false); // 동상 → 개근상
@@ -507,6 +509,7 @@ export default function Plaza() {
           ← 돌아가기
         </button>
         <b className="pz-title">🪼 광장</b>
+        {plazaAdmin && (
         <div className="pz-pv">
           <button className={`pz-xmas-btn ${pvOpen || timePv || wxPv || xmasPreview ? 'on' : ''}`} onClick={() => setPvOpen((v) => !v)} title="시간 · 날씨 · 크리스마스 미리보기">
             🎛 미리보기
@@ -558,6 +561,7 @@ export default function Plaza() {
             </div>
           )}
         </div>
+        )}
         {unread > 0 ? (
           <button className="pz-mailbtn" onClick={() => setInboxOpen(true)}>
             📬 받은 쪽지 {unread}
@@ -665,17 +669,13 @@ export default function Plaza() {
                 <p className="pz-wh-empty">지금 패킹 중인 주문이 없어요</p>
               ) : (
                 boxes.slice(0, 40).map((b) => (
-                  <img
+                  <ThrowBox
                     key={b.id}
-                    className={`pz-box ${pickBox?.id === b.id ? 'on' : ''}`}
-                    src="./plaza/box.png"
+                    on={pickBox?.id === b.id}
                     alt={b.name}
-                    draggable={false}
+                    size={boxSize(b.krw)}
                     style={{ width: `calc(${boxSize(b.krw)}px * var(--box-k, 1))` }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPickBox((cur) => (cur?.id === b.id ? null : b));
-                    }}
+                    onTap={() => setPickBox((cur) => (cur?.id === b.id ? null : b))}
                   />
                 ))
               )}
@@ -1326,5 +1326,134 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: KingPer
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** 📦 관리부 마당 상자: 눌러서 끌다 놓으면 던져짐 → 통통 튀다 멈춤 (큰 상자일수록 무겁게 · 덜 튐)
+ *  자리는 이 화면에서만 (나갔다 오면 다시 정돈) · 살짝 누르기만 하면 그 상자 정보 */
+function ThrowBox({ on, alt, size, style, onTap }: { on: boolean; alt: string; size: number; style: CSSProperties; onTap: () => void }) {
+  const el = useRef<HTMLImageElement>(null);
+  const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
+  const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
+  // 무게: 34px(작은 상자) → 0 · 86px(큰 상자) → 1
+  const heavy = Math.min(1, Math.max(0, (size - 34) / 52));
+  const bounce = 0.42 - 0.24 * heavy; // 튀는 정도
+  const grav = 2300 + 900 * heavy;
+  const paint = () => {
+    const s = st.current;
+    if (el.current) el.current.style.transform = `translate(${s.x}px, ${s.y}px) rotate(${s.r}deg)`;
+  };
+  useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
+  const bounds = () => {
+    const img = el.current;
+    // 벽: 광장 화면 (없으면 보이는 창) · 바닥: 상자 마당 바닥
+    const field = img?.closest('.pz-field')?.getBoundingClientRect() ?? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    const yard = img?.closest('.pz-yard-boxes')?.getBoundingClientRect();
+    if (!img) return;
+    const r = img.getBoundingClientRect();
+    const s = st.current;
+    // 지금 보이는 자리 기준 (돌아가 있어도 대충 맞게)
+    s.b = {
+      minX: field.left - r.left + s.x,
+      maxX: field.right - r.right + s.x,
+      minY: field.top - r.top + s.y,
+      floor: yard ? yard.bottom - r.bottom + s.y : 0,
+    };
+  };
+  const step = (last: number) => (now: number) => {
+    const s = st.current;
+    const dt = Math.min(0.033, (now - last) / 1000);
+    s.vy += grav * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    s.r += s.vr * dt;
+    const { minX, maxX, minY, floor } = s.b;
+    if (s.x < minX) (s.x = minX), (s.vx = Math.abs(s.vx) * bounce), (s.vr *= -0.6);
+    if (s.x > maxX) (s.x = maxX), (s.vx = -Math.abs(s.vx) * bounce), (s.vr *= -0.6);
+    if (s.y < minY) (s.y = minY), (s.vy = Math.abs(s.vy) * bounce);
+    let ground = false;
+    if (s.y >= floor) {
+      s.y = floor;
+      ground = true;
+      if (s.vy > 140) {
+        s.vy = -s.vy * bounce; // 통 — 땅에 닿을 때마다 덜 튐
+        s.vx *= 0.72 - 0.15 * heavy;
+        s.vr = s.vr * 0.5 + s.vx * 0.15;
+      } else s.vy = 0;
+    }
+    if (ground && s.vy === 0) {
+      s.vx *= Math.pow(0.004 + 0.02 * (1 - heavy), dt); // 바닥 마찰 (무거우면 빨리 멈춤)
+      s.vr *= Math.pow(0.01, dt);
+      // 바닥에선 납작하게 (90° 단위로) 눕기
+      const target = Math.round(s.r / 90) * 90;
+      s.r += (target - s.r) * Math.min(1, dt * 10);
+    }
+    paint();
+    if (ground && s.vy === 0 && Math.abs(s.vx) < 4 && Math.abs(s.vr) < 4 && Math.abs(Math.round(s.r / 90) * 90 - s.r) < 0.5) {
+      s.flying = false;
+      return;
+    }
+    s.raf = requestAnimationFrame(step(now));
+  };
+  return (
+    <img
+      ref={el}
+      className={`pz-box ${on ? 'on' : ''} ${st.current.flying || drag.current ? 'fly' : ''}`}
+      src="./plaza/box.png"
+      alt={alt}
+      draggable={false}
+      style={{ ...style, touchAction: 'none' }}
+      onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        const s = st.current;
+        cancelAnimationFrame(s.raf);
+        bounds();
+        el.current?.setPointerCapture(e.pointerId);
+        el.current?.classList.add('fly');
+        drag.current = { px: e.clientX, py: e.clientY, ox: s.x, oy: s.y, moved: false, hist: [{ t: performance.now(), x: s.x, y: s.y }] };
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        const dx = e.clientX - d.px;
+        const dy = e.clientY - d.py;
+        if (!d.moved && Math.hypot(dx, dy) < 6) return;
+        d.moved = true;
+        const s = st.current;
+        s.x = Math.min(s.b.maxX, Math.max(s.b.minX, d.ox + dx));
+        s.y = Math.min(s.b.floor, Math.max(s.b.minY, d.oy + dy));
+        const t = performance.now();
+        d.hist.push({ t, x: s.x, y: s.y });
+        while (d.hist.length > 2 && t - d.hist[0].t > 90) d.hist.shift();
+        paint();
+      }}
+      onPointerUp={(e) => {
+        const d = drag.current;
+        drag.current = null;
+        el.current?.releasePointerCapture(e.pointerId);
+        if (!d) return;
+        const s = st.current;
+        if (!d.moved) {
+          if (!s.flying) el.current?.classList.remove('fly');
+          onTap();
+          return;
+        }
+        // 던지는 속도: 마지막 0.09초 움직임 · 무거우면 덜 날아감
+        const a = d.hist[0];
+        const z = d.hist[d.hist.length - 1];
+        const dt = Math.max(16, z.t - a.t) / 1000;
+        const k = 1 - 0.45 * heavy;
+        s.vx = Math.max(-2600, Math.min(2600, ((z.x - a.x) / dt) * k));
+        s.vy = Math.max(-2600, Math.min(2600, ((z.y - a.y) / dt) * k));
+        s.vr = s.vx * 0.35;
+        s.flying = true;
+        s.raf = requestAnimationFrame(step(performance.now()));
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        st.current.raf = requestAnimationFrame(step(performance.now()));
+      }}
+    />
   );
 }
