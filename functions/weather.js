@@ -37,8 +37,18 @@ export async function fetchWeather(cfg, { fetchImpl = fetch, now = new Date() } 
 async function fetchAt(cfg, b, fetchImpl) {
   // 인증키: 이미 % 로 바뀐 키(Encoding)면 그대로, 아니면(Decoding) 주소용으로 바꿔서
   const key = /%[0-9A-Fa-f]{2}/.test(cfg.key) ? cfg.key : encodeURIComponent(cfg.key);
-  const url = `${URL_BASE}?serviceKey=${key}&pageNo=1&numOfRows=100&dataType=JSON&base_date=${b.date}&base_time=${b.time}&nx=${cfg.nx}&ny=${cfg.ny}`;
-  const res = await fetchImpl(url);
+  const qs = `?serviceKey=${key}&pageNo=1&numOfRows=100&dataType=JSON&base_date=${b.date}&base_time=${b.time}&nx=${cfg.nx}&ny=${cfg.ny}`;
+  // 'fetch failed' = 기상청 서버에 연결 자체가 안 됨 (인증서 · 연결 끊김 · 기상청 장애) → 진짜 이유(cause)를 붙여서 남김
+  const get = async (base) => {
+    try {
+      return await fetchImpl(base + qs, { signal: AbortSignal.timeout(15000) });
+    } catch (e) {
+      const c = e?.cause;
+      const why = [c?.code, c?.message].filter(Boolean).join(' ') || e?.name || '';
+      throw new Error(`기상청 서버 연결 안 됨${why ? ` (${why})` : ''}`);
+    }
+  };
+  const res = await get(URL_BASE);
   const text = await res.text();
   let body;
   try {
