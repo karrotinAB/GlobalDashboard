@@ -11236,3 +11236,10 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-body p:has(> a.mn-file) { padding: 3px 2px; }
 .mn-read p:has(> a.mn-file) + p:has(> br:only-child):has(+ p > a.mn-file),
 .mn-read p:has(> a.mn-file) + p:empty:has(+ p > a.mn-file) { display: none; }
+/* 매뉴얼 쓰기: 위쪽 💾 저장하고 보기 (저장 안 됐으면 더 눈에 띄게) */
+.mn-pub-btn { padding: 7px 16px; font-size: 14px; font-weight: 800; border-radius: 10px; }
+.mn-pub-btn.dirty { animation: mn-pub-pulse 1.6s ease-in-out infinite; }
+@keyframes mn-pub-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(143, 45, 60, 0.45); } 50% { box-shadow: 0 0 0 6px rgba(143, 45, 60, 0); } }
+.mn-read .mn-gap-hide { display: none !important; }
+/* 매뉴얼 책 카드: 첨부 수 */
+.mn-book-att { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: #7a6a65; }

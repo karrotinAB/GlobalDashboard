@@ -176,6 +176,8 @@ export default function Manual() {
   };
   const readPage = readId ? byId.get(readId) : undefined;
   const editPage = editId ? byId.get(editId) : undefined;
+  const edCtl = useRef<EdCtl | null>(null); // 쓰기 화면 저장 (위쪽 버튼에서)
+  const [edStatus, setEdStatus] = useState<EdStatus>('');
   const cur = view === 'library' ? readPage : editPage;
   const book = cur ? rootOf(cur) : undefined;
 
@@ -289,6 +291,29 @@ export default function Manual() {
   const query = q.trim().toLowerCase();
   const books = kids.get('') ?? [];
   const countIn = (id: string): number => 1 + (kids.get(id) ?? []).reduce((a, c) => a + countIn(c.id), 0);
+  // 책마다 첨부 수 (하위 페이지 포함 · 사진은 안 셈): 📎 올린 파일 · 🟢 드라이브 · 🔗 그냥 링크
+  const attachOf = useMemo(() => {
+    const one = new Map<string, { f: number; d: number; l: number }>();
+    const dp = new DOMParser();
+    for (const pg of list ?? []) {
+      const c = { f: 0, d: 0, l: 0 };
+      if (pg.html && pg.html.includes('<a')) {
+        dp.parseFromString(pg.html, 'text/html').querySelectorAll('a[href]').forEach((a) => {
+          if (a.classList.contains('mn-file')) {
+            if (/·\s*드라이브\s*$/.test(a.textContent ?? '') || /(drive|docs)\.google\.com/.test(a.getAttribute('href') ?? '')) c.d++;
+            else c.f++;
+          } else if (/^https?:/i.test(a.getAttribute('href') ?? '')) c.l++;
+        });
+      }
+      one.set(pg.id, c);
+    }
+    const sum = (id: string): { f: number; d: number; l: number } =>
+      (kids.get(id) ?? []).reduce((a, k) => {
+        const x = sum(k.id);
+        return { f: a.f + x.f, d: a.d + x.d, l: a.l + x.l };
+      }, one.get(id) ?? { f: 0, d: 0, l: 0 });
+    return sum;
+  }, [list, kids]);
   const results = useMemo(() => {
     if (!query || !list) return null;
     const out: { book: ManualPage; pages: { p: ManualPage; path: string; snips: [string, string, string][]; n: number }[] }[] = [];
@@ -474,6 +499,16 @@ export default function Manual() {
             <span className="mn-tag none">컬렉션 없음</span>
           )}
         </span>
+        {(() => {
+          const a = attachOf(b.id);
+          return a.f + a.d + a.l ? (
+            <span className="mn-book-att" title="이 매뉴얼(하위 페이지 포함)에 든 것 · 사진은 안 셈">
+              {a.f > 0 && <span>📎 파일 {a.f}</span>}
+              {a.d > 0 && <span>🟢 드라이브 {a.d}</span>}
+              {a.l > 0 && <span>🔗 링크 {a.l}</span>}
+            </span>
+          ) : null;
+        })()}
         {!lib && (
           <span className="mn-book-meta">
             페이지 {countIn(b.id)}개 · {b.updatedName || ''} {fmtTime(b.updatedAt)}
@@ -690,8 +725,8 @@ export default function Manual() {
           {side(true)}
           <section className="mn-main">
             <div className="mn-edit-bar">
-              <button className="ghost small" onClick={() => openEdit(null)}>
-                ← 쓰기 처음으로
+              <button className="ghost small" onClick={() => openRead(null)} title="저장 안 한 건 임시 저장본으로 남아요">
+                ← 라이브러리
               </button>
               <span className="mn-edit-right">
                 {canDelete(editPage) && (
@@ -699,12 +734,24 @@ export default function Manual() {
                     🗑 {editPage.parentId ? '이 페이지 지우기' : '이 매뉴얼 지우기'}
                   </button>
                 )}
-                <button className="primary small" onClick={() => openRead(editPage.id)}>
-                  ✓ 다 썼어요 · 보기
-                </button>
+                {!readOnly && (
+                  <button className="ghost small mn-draft-btn" disabled={edStatus === 'saving'} onClick={() => void edCtl.current?.save('draft')} title="나만 이어서 쓸 수 있게 · 라이브러리에는 아직 안 바뀜">
+                    📝 임시 저장
+                  </button>
+                )}
+                {!readOnly && (
+                  <button
+                    className={`primary mn-pub-btn ${edStatus === 'dirty' ? 'dirty' : ''}`}
+                    disabled={edStatus === 'saving'}
+                    title="모두에게 보이게 저장 (Ctrl+S)"
+                    onClick={() => void edCtl.current?.save('pub')}
+                  >
+                    {edStatus === 'saved' ? '✓ 저장됨' : `💾 저장${edStatus === 'dirty' ? ' ●' : ''}`}
+                  </button>
+                )}
               </span>
             </div>
-            <PageEditor key={editPage.id} page={editPage} trail={trail} readOnly={readOnly} me={me} myName={myName} subPages={kids.get(editPage.id) ?? []} onOpen={(id) => openEdit(id)} onAddSub={() => void create(editPage.id)} />
+            <PageEditor key={editPage.id} page={editPage} trail={trail} readOnly={readOnly} me={me} myName={myName} subPages={kids.get(editPage.id) ?? []} onOpen={(id) => openEdit(id)} onAddSub={() => void create(editPage.id)} ctl={edCtl} onStatus={setEdStatus} />
           </section>
         </div>
       )}
@@ -791,6 +838,24 @@ function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { p
   const box = useRef<HTMLDivElement>(null);
   const html = useMemo(() => sanitizeHtml(page.html), [page.html]);
   useFindHighlight(box, find, page.id + html.length);
+  // 📎 파일 칸끼리는 간격 고르게: 두 파일 칸 사이에 빈 줄만 있으면 (들여쓰기가 달라도) 그 빈 줄은 숨김
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const blocks = [...el.querySelectorAll<HTMLElement>('p, div, li, h1, h2, h3')].filter((b) => !b.querySelector('p, div, li, h1, h2, h3, ul, ol, table'));
+    const isFile = (b: HTMLElement) => !!b.querySelector('a.mn-file') && !(b.textContent ?? '').replace((b.querySelector('a.mn-file')?.textContent ?? ''), '').trim();
+    const blank = (b: HTMLElement) => !(b.textContent ?? '').replace(/[\s\u200B\u00A0]/g, '') && !b.querySelector('img, a, hr, iframe, video');
+    let gap: HTMLElement[] = [];
+    let afterFile = false;
+    for (const b of blocks) {
+      if (isFile(b)) {
+        if (afterFile) gap.forEach((g) => g.classList.add('mn-gap-hide'));
+        gap = [];
+        afterFile = true;
+      } else if (afterFile && blank(b)) gap.push(b);
+      else (afterFile = false), (gap = []);
+    }
+  }, [html]);
   // 파일만 있는 페이지는 미리보기를 바로 펼쳐 둠
   useEffect(() => {
     const el = box.current;
@@ -863,7 +928,9 @@ function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { p
 }
 
 /** 문서 하나: 아이콘 · 제목 · 꾸미기 줄 · 본문 (바로 고치고 저절로 저장) */
-function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAddSub, find }: { page: ManualPage; trail: ManualPage[]; readOnly: boolean; me: string; myName: string; subPages: ManualPage[]; onOpen: (id: string) => void; onAddSub: () => void; find?: string }) {
+type EdStatus = '' | 'dirty' | 'saving' | 'saved' | 'drafted' | 'error';
+type EdCtl = { save: (k: 'pub' | 'draft') => Promise<boolean> };
+function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAddSub, find, ctl, onStatus }: { page: ManualPage; trail: ManualPage[]; readOnly: boolean; me: string; myName: string; subPages: ManualPage[]; onOpen: (id: string) => void; onAddSub: () => void; find?: string; ctl?: React.MutableRefObject<EdCtl | null>; onStatus?: (s: EdStatus) => void }) {
   const ed = useRef<HTMLDivElement>(null);
   // 임시 저장본이 있으면 그걸 이어서 씀
   const [title, setTitle] = useState(page.draft ? page.draft.title : page.title);
@@ -871,7 +938,13 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
   const [fromDraft, setFromDraft] = useState(!!page.draft);
   const [iconPick, setIconPick] = useState(false);
   const closeIconPick = useCallback(() => setIconPick(false), []);
-  const [status, setStatus] = useState<'' | 'dirty' | 'saving' | 'saved' | 'drafted' | 'error'>('');
+  const [status, setStatus0] = useState<EdStatus>('');
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
+  const setStatus = (x: EdStatus) => {
+    setStatus0(x);
+    onStatusRef.current?.(x); // 위쪽 저장 버튼도 같이 (저장 안 됨이면 눈에 띄게)
+  };
   const dirty = useRef(false);
   const [pal, setPal] = useState<'' | 'fg' | 'bg'>('');
   const [slash, setSlash] = useState<{ x: number; y: number; q: string; i: number } | null>(null);
@@ -901,6 +974,16 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page.html]);
   useFindHighlight(ed, find, page.id);
+  // 📎 파일 · 드라이브 칸은 통째로 한 덩어리 (글자처럼 한 자씩 지워지거나 고쳐지지 않게 · Backspace 한 번이면 칸이 통째로 빠짐)
+  useEffect(() => {
+    const el = ed.current;
+    if (!el || readOnly) return;
+    const lock = () => el.querySelectorAll<HTMLAnchorElement>('a.mn-file:not([contenteditable])').forEach((x) => x.setAttribute('contenteditable', 'false'));
+    lock();
+    const mo = new MutationObserver(lock);
+    mo.observe(el, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [readOnly]);
   useEffect(() => {
     if (document.activeElement?.classList.contains('mn-title') || dirty.current || page.draft) return;
     setTitle(page.title);
@@ -911,7 +994,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
   const doSave = useCallback(
     async (kind: 'pub' | 'draft') => {
       const el = ed.current;
-      if (!el || readOnly) return;
+      if (!el || readOnly) return false;
       const html = sanitizeHtml(el.innerHTML.replace(/\u200B/g, ''));
       const { page: p, title: t, icon: ic } = latest.current;
       setStatus('saving');
@@ -922,12 +1005,16 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         dirty.current = false;
         setFromDraft(kind === 'draft');
         setStatus(kind === 'pub' ? 'saved' : 'drafted');
+        return true;
       } catch {
         setStatus('error');
+        return false;
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [me, myName, readOnly],
   );
+  if (ctl) ctl.current = { save: doSave };
   const later = useCallback(() => {
     dirty.current = true;
     setStatus('dirty');
@@ -1464,16 +1551,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
         ))}
         <span className="mn-status">
           {uploading > 0 ? `📤 올리는 중 (${uploading})…` : status === 'dirty' ? '● 저장 안 됨' : status === 'saving' ? '저장 중…' : status === 'saved' ? '✓ 저장됨 · 모두에게 보여요' : status === 'drafted' ? '📝 임시 저장됨 · 아직 나만 봐요' : status === 'error' ? '⚠ 저장 못 함 — 인터넷 확인' : ''}
-          {!readOnly && (
-            <span className="mn-save-btns">
-              <button className="ghost" disabled={status === 'saving'} onClick={() => void doSave('draft')} title="나만 이어서 쓸 수 있게 · 라이브러리에는 아직 안 바뀜">
-                📝 임시 저장
-              </button>
-              <button className="primary" disabled={status === 'saving'} onClick={() => void doSave('pub')} title="모두에게 보이게 저장 (Ctrl+S)">
-                💾 저장
-              </button>
-            </span>
-          )}
+
           {page.updatedAt && <span className="muted"> · 마지막 수정 {page.updatedName ? `${page.updatedName} ` : ''}{fmtTime(page.updatedAt)}</span>}
         </span>
       </div>
