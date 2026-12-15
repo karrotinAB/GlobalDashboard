@@ -83,6 +83,7 @@ export interface Order {
   inbound: boolean; // 입고처리 여부
   shipped: boolean; // 출고 여부
   invoice: boolean; // 인보이스 제작 여부
+  skipSteps?: string[]; // 이 주문은 필요 없는 단계 (오른쪽 클릭으로 ✕) — 체크한 것처럼 할 일 · 빠진 단계에서 빠짐
   storeCode?: string; // 주문넣은 매장코드
   orderDate?: string; // 주문넣은 일자
   // ↓ 관리부 패킹 상태 (회사 API getExportPackingData — 서버가 30분마다 채움 · functions/packStatus.js)
@@ -172,6 +173,11 @@ export interface ShipLog {
 }
 
 /** 주문 완료 기준: 출고(마지막 단계)에 체크, 또는 수동으로 완료 처리 */
+/** 이 주문에서 '필요 없음(✕)' 으로 둔 단계인가 */
+export const stepSkipped = (o: Pick<Order, 'skipSteps'>, k: string) => !!o.skipSteps?.includes(k);
+/** 단계가 끝났나: 체크했거나 필요 없음(✕) */
+export const stepOk = (o: Order, k: OrderStepKey) => !!o[k] || stepSkipped(o, k);
+
 export function isOrderDone(o: Order): boolean {
   return !!o.closed || o.shipped;
 }

@@ -13,7 +13,7 @@ import { useAccess } from '../components/AuthGate';
 import CompanyPicker from '../components/CompanyPicker';
 import { AllTeamsOrders, LinkedTeamView } from './Overview';
 import { Modal } from '../components/ui';
-import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
+import { autoInvoiceOf, invoiceOf, invoiceRule, storeAbbrOfOrder, isOrderDone, ORDER_STEPS, stepOk, stepSkipped, type ConfigDoc, type Order, type OrderBundle, type OrderStepKey } from '../types';
 import { pickColor, uid } from '../lib/date';
 import { packShownOf } from '../lib/packDone';
 import { EditableText, MoreMenu, type MenuItem } from '../components/SheetCells';
@@ -281,7 +281,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const doneCount = base.length - openOrders.length;
 
   const stepMissingCounts = useMemo(
-    () => Object.fromEntries(ORDER_STEPS.map((s) => [s.key, openOrders.filter((o) => !o[s.key]).length])) as Record<OrderStepKey, number>,
+    () => Object.fromEntries(ORDER_STEPS.map((s) => [s.key, openOrders.filter((o) => !stepOk(o, s.key)).length])) as Record<OrderStepKey, number>,
     [openOrders],
   );
 
@@ -297,7 +297,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           if (tab === 'open' && isOrderDone(o) && !(o.bundle && openBundles.has(o.bundle.id))) return false;
           if (tab === 'done' && !isOrderDone(o)) return false;
         }
-        if (missingStep && (o[missingStep] || isOrderDone(o))) return false;
+        if (missingStep && (stepOk(o, missingStep) || isOrderDone(o))) return false;
         if (query) {
           const hay = [o.name, o.storeCode, ...dateForms(o.orderDate), o.packing, o.shipFrom, o.note, companyById.get(o.companyId ?? '')?.name]
             .filter(Boolean)
@@ -525,6 +525,13 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
 
   // '인보이스' 를 체크할 때는 인보이스 번호를 적는 창 (묶음이면 묶음에 저장 · 묶음 주문 모두 체크)
   const [invFor, setInvFor] = useState<Order | null>(null);
+  // 오른쪽 클릭: 이 주문은 이 단계 필요 없음(✕) ↔ 다시 필요 (출고는 빼고)
+  const toggleSkip = (o: Order, key: OrderStepKey) => {
+    if (key === 'shipped') return;
+    const on = !stepSkipped(o, key);
+    const list = (o.skipSteps ?? []).filter((x) => x !== key);
+    save('orders', { ...o, skipSteps: on ? [...list, key] : list.length ? list : undefined });
+  };
   const toggle = (o: Order, key: OrderStepKey) => {
     if (key === 'invoice' && !o.invoice) return setInvFor(o);
     // 출고 ↔ 출고 관리 '관리부출고' 연동: 체크하면 관리부출고 날짜(없으면 오늘)도 · 풀면 날짜도 지움 — 묶음이면 묶음 안 주문 모두
@@ -1177,8 +1184,24 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     ];
     rowMenus.current.set(o.id, menuItems);
     const step = (k: OrderStepKey, label: string) => (
-      <td key={k} className="c-step" data-k={k}>
-        <input type="checkbox" checked={stepDrag?.k === k && stepDrag.ids.has(o.id) ? stepDrag.val : !!o[k]} onChange={() => toggle(o, k)} aria-label={label} />
+      <td
+        key={k}
+        className="c-step"
+        data-k={k}
+        onContextMenu={(e) => {
+          if (k === 'shipped') return;
+          e.preventDefault();
+          toggleSkip(o, k);
+        }}
+        title={k === 'shipped' ? undefined : stepSkipped(o, k) ? `${label}: 이 주문은 필요 없음 — 눌러서(또는 오른쪽 클릭) 다시 필요로` : `${label} · 오른쪽 클릭하면 '이 주문은 필요 없음(✕)'`}
+      >
+        {stepSkipped(o, k) ? (
+          <button className="step-skip" aria-label={`${label} 필요 없음`} onClick={() => toggleSkip(o, k)}>
+            ✕
+          </button>
+        ) : (
+          <input type="checkbox" checked={stepDrag?.k === k && stepDrag.ids.has(o.id) ? stepDrag.val : !!o[k]} onChange={() => toggle(o, k)} aria-label={label} />
+        )}
       </td>
     );
     return (

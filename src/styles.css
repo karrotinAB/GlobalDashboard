@@ -11040,3 +11040,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .ps-table { border: 0; }
 .ps-table th, .ps-table td { border-top: 0; border-left: 0; border-right: 0; }
 .ps-row.in-b td:first-child, .ps-bhead td { border-left: 4px solid var(--c); }
+/* 주문 관리: 이 주문은 필요 없는 단계 (오른쪽 클릭) */
+.step-skip { width: 18px; height: 18px; padding: 0; border: 1px solid #d8cbc7; border-radius: 4px; background: #f4efed; color: #a0928e; font-size: 12px; line-height: 16px; cursor: pointer; }
+.step-skip:hover { background: #ece4e1; }

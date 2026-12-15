@@ -11,7 +11,7 @@ import { DATA_MODE, useSpaceData, useStore, useLookups } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { useStoreBranches } from '../lib/sales';
 import { sendInvoiceAlert } from '../lib/invoiceAlerts';
-import { autoInvoiceOf, invoiceOf, isOrderDone, type Company, type Order, type ShipInfo } from '../types';
+import { autoInvoiceOf, invoiceOf, isOrderDone, stepOk, type Company, type Order, type ShipInfo } from '../types';
 
 /** 무역사무 홈 › 인보이스 제작 완료: 그 조 주문 관리 '인보이스' ✓ + 인보이스 번호 (묶음이면 묶음 안 주문 모두 · 묶음 번호) */
 async function saveInvoiceDone(unit: Unit, no: string) {
@@ -92,17 +92,17 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     const inShip = approved.length > 0 && (!u.ship.papers || coLeft); // 출고 관리 '진행중' 줄
     if (!live.length && !inShip) continue;
     // ── 주문 단계
-    push('erp', u, live.filter((o) => o.realOrder && !o.erp), orderHref(live.find((o) => o.realOrder && !o.erp) ?? live[0] ?? u.orders[0]));
+    push('erp', u, live.filter((o) => o.realOrder && !stepOk(o, 'erp')), orderHref(live.find((o) => o.realOrder && !stepOk(o, 'erp')) ?? live[0] ?? u.orders[0]));
     // PM: 'ERP 등록 → 패킹 업무협조전 쓰기(✓) → 패킹 중' · 무역사무 · 팀장님 · 이사님: 관리부 패킹에 올라 있으면 바로 '패킹 중'
     if (!packAll) push('coop', u, live.filter((o) => o.erp && !o.packCoopDone && !o.packListDone), '#/coop');
     push('packing', u, live.filter((o) => o.erp && !o.packListDone && (packAll ? !o.erpArchive && !!(o.acceptDate || o.orderDate) : o.packCoopDone)), orderHref(live[0] ?? u.orders[0]));
-    const inv = u.orders.filter((o) => !o.closed && o.erp && o.packListDone && !o.invoice);
+    const inv = u.orders.filter((o) => !o.closed && o.erp && o.packListDone && !stepOk(o, 'invoice'));
     push('invoice', u, inv, orderHref(inv[0] ?? u.orders[0]));
     if (!inShip) continue;
     // ── 출고 단계 (출고 승인된 묶음 · 주문)
     const purchase = co?.exportForm === '구매확인서'; // 외화정리 · 수출면장 · ON BOARD 없음
     if (u.ship.received === undefined) {
-      if (approved.every((o) => o.invoice)) push('received', u, approved, shipHref(u));
+      if (approved.every((o) => stepOk(o, 'invoice'))) push('received', u, approved, shipHref(u));
     } else {
       for (const k of ['fx', 'license', 'truck'] as const) if (!u.ship[k] && !(purchase && k !== 'truck')) push(k, u, approved, shipHref(u));
     }
