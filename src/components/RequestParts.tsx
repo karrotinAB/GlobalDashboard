@@ -1,4 +1,5 @@
 // 무역사무 요청: 새 요청 창, 상세 창(수정·취소·기록), 작은 표시들
+import { MarkArea, MarkView } from './MarkText';
 import { fmtCur, useOrderUsd } from '../lib/sales';
 import { viewH, viewW } from '../lib/zoom';
 import { useWorkTypes } from '../lib/workTypes';
@@ -286,7 +287,7 @@ function Fields({
       </label>
       <label className="rq-f full">
         <span>자세한 내용</span>
-        <textarea rows={4} value={d.body ?? ''} placeholder="필요한 내용을 자유롭게 적어 주세요" onChange={(e) => set({ body: e.target.value })} />
+        <MarkArea rows={4} value={d.body ?? ''} placeholder="필요한 내용을 자유롭게 적어 주세요" onChange={(v) => set({ body: v })} />
       </label>
       <div className="rq-f full">
         <span>사진 · 파일</span>
@@ -768,10 +769,14 @@ export function RequestDetail({
               // 장기 업무: 자세한 내용은 기본 접어 둠
               <details className="rq-body-fold">
                 <summary>세부업무 전체보기</summary>
-                <div className="rq-body">{r.body}</div>
+                <div className="rq-body">
+                  <MarkView text={r.body} />
+                </div>
               </details>
             ) : (
-              <div className="rq-body">{r.body}</div>
+              <div className="rq-body">
+                <MarkView text={r.body} />
+              </div>
             )
           ) : (
             <p className="muted small">자세한 내용 없음</p>

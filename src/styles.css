@@ -11051,3 +11051,10 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .link-tools { display: flex; gap: 10px; align-items: center; }
 .link-tools .search { flex: 1; }
 .link-open-only { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+/* 꾸미기 글 (굵게 · 기울임 · 형광펜) */
+.mk-area { display: flex; flex-direction: column; gap: 4px; }
+.mk-tools { display: flex; gap: 4px; align-items: center; }
+.mk-tools button { padding: 2px 9px; min-height: 26px; border: 1px solid var(--line); background: #fff; border-radius: 6px; font-size: 13px; cursor: pointer; }
+.mk-tools button:hover { background: #fbf1ec; }
+.mk-tools .muted { margin-left: 6px; }
+mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius: 3px; }

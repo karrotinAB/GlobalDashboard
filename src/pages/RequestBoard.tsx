@@ -1,6 +1,7 @@
 // 무역사무 요청 목록
 //  side='team'  : 2조 '무역사무요청' 탭 — 새 요청, 무역사무 담당자별 남은 업무, 기본은 내 요청만
 //  side='trade' : 무역사무 '업무' 탭 — 들어온 요청 처리 (상태·작업유형·요청자·처리 예상일·처리자 바로 수정)
+import { plainMark } from '../components/MarkText';
 import { useIsMobile } from '../lib/useMobile';
 import PeoplePicker, { type PersonOpt } from '../components/PeoplePicker';
 import { usePeople } from '../components/AddressBook';
@@ -149,7 +150,7 @@ export default function RequestBoard({ side }: { side: 'team' | 'trade' }) {
         마감일: r.dueDate ?? '',
         '처리 예상일': r.eta ?? '',
         '업무 내용': r.title,
-        '자세한 내용': r.body ?? '',
+        '자세한 내용': plainMark(r.body ?? ''),
         작업유형: r.workType ?? '',
         '요청 조': r.teamName ?? (r.team ? `${r.team}조` : ''),
         요청자: nameOf(team, r.requesterId) || r.requesterName || '',
