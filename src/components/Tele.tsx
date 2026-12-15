@@ -3,7 +3,7 @@
 //   순서: 직접 고르기 / 랜덤 (인원수도 랜덤 가능) · 끝나면 모두가 그림 흐름 + 마지막 답을 볼 수 있음
 import { useEffect, useMemo, useState } from 'react';
 import DrawPad from './DrawPad';
-import { usePeople, useNameOf } from './AddressBook';
+import { isPlazaPerson, usePeople, useNameOf } from './AddressBook';
 import { useAccess } from './AuthGate';
 import { deleteTele, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
 
@@ -137,7 +137,7 @@ function NewGame({ me, myName, onDone }: { me: string; myName: string; onDone: (
   const people = useMemo(
     () =>
       (roles ?? [])
-        .filter((r) => r.email !== me && r.role !== 'auditor')
+        .filter((r) => r.email !== me && isPlazaPerson(r))
         .map((r) => ({ email: r.email, name: nameOf(r.email) || r.name || r.email.split('@')[0] }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     // eslint-disable-next-line react-hooks/exhaustive-deps

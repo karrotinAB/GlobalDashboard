@@ -1,6 +1,6 @@
 // 볼 사람 고르기: ◉ 전체 / ◯ 골라서 (조 단위 칩 + 개인 추가)
 import { useAccess } from './AuthGate';
-import { usePeople } from './AddressBook';
+import { isPlazaPerson, usePeople } from './AddressBook';
 import PeoplePicker, { type PersonOpt } from './PeoplePicker';
 import { GROUPS, type Audience } from '../lib/audience';
 
@@ -9,7 +9,7 @@ export default function AudiencePicker({ value, onChange }: { value: Audience; o
   const { roles, contacts } = usePeople();
   const all = value.all !== false && !value.groups?.length && !value.people?.length;
   const people: PersonOpt[] = (roles ?? [])
-    .filter((x) => x.role !== 'auditor' && x.email !== (access.email ?? '').toLowerCase())
+    .filter((x) => isPlazaPerson(x) && x.email !== (access.email ?? '').toLowerCase())
     .map((x) => ({
       key: x.email,
       name: contacts[x.email]?.name || x.name || x.email.split('@')[0],

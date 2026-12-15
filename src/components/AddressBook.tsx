@@ -292,3 +292,6 @@ export function useNameOf() {
     return shortName(name);
   };
 }
+
+/** 광장 놀이(텔레스트레이션 · 투표 · 게임) 에 끼는 사람: PM(조원 · 관리자) · 무역사무 · 팀장님 · 이사님만 (출근 페이지 전용 · IT 검토용 빼고) */
+export const isPlazaPerson = (r: { role?: string }) => r.role === 'member' || r.role === 'admin' || r.role === 'trade' || r.role === 'lead' || r.role === 'director';
