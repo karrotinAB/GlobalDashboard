@@ -22,7 +22,7 @@ import { BirthdayBubbles, BirthdayWishPopup } from './components/BirthdayWish';
 import { rectOf } from './lib/zoom';
 import AddressBook from './components/AddressBook';
 import TradeMemo from './pages/TradeMemo';
-import ToolsMenu, { isToolAdmin, TOOLS } from './components/ToolsMenu';
+import ToolsMenu, { isToolAdmin, TOOLS, toolShown } from './components/ToolsMenu';
 const Coop = lazyPage(() => import('./pages/Coop'));
 import ProfileMenu from './components/ProfileMenu';
 import PresentMode from './components/PresentMode';
@@ -65,11 +65,11 @@ const PAGES = [
   { key: 'tship', label: '출고 관리', icon: '🚚' },
   { key: 'texport', label: '수출매출', icon: '🚢' },
   { key: 'treports', label: '보고방', icon: '📑' },
-  { key: 'translate', label: '제품번역', icon: '🌐' },
-  { key: 'trip', label: '출장신청서', icon: '✈️' },
-  { key: 'contract', label: '계약서', icon: '📄' },
+  { key: 'translate', label: '제품번역', icon: '🔤' },
+  { key: 'trip', label: '출장신청서', icon: '🧳' },
+  { key: 'contract', label: '계약서', icon: '✍️' },
   { key: 'coop', label: '업무협조전', icon: '🤝' },
-  { key: 'manual', label: '매뉴얼', icon: '📘' },
+  { key: 'manual', label: '매뉴얼', icon: '📕' },
   { key: 'petty', label: '전도금', icon: '💰' },
   { key: 'overview', label: '조 현황', icon: '🔭' },
   { key: 'calendar', label: '달력', icon: '📅' },
@@ -251,10 +251,10 @@ export default function App() {
               <button className={`drawer-tools-head ${toolsOpen ? 'open' : ''}`} onClick={() => setToolsOpen(!toolsOpen)} aria-expanded={toolsOpen}>
                 🧰 도구함 <span className="drawer-tools-caret">{toolsOpen ? '▴' : '▾'}</span>
               </button>
-              {toolsOpen && TOOLS.filter((t) => !t.hidden || isToolAdmin({ role, realRole, auditor })).map((t) =>
+              {toolsOpen && TOOLS.filter((t) => toolShown(t, { role, realRole, auditor })).map((t) =>
                 t.ready || (t.adminOnly && isToolAdmin({ role, realRole, auditor })) ? (
                   <a key={t.key} href={t.href} className={`drawer-tool ${page === t.key ? 'active' : ''} ${t.ready ? '' : 'soon'}`} onClick={closeDrawer}>
-                    {t.icon} {t.label}
+                    <span className="tools-ic" style={{ background: t.color }} aria-hidden="true">{t.icon}</span> {t.label}
                     {!t.ready && <span className="tag gray small">관리자만</span>}
                   </a>
                 ) : (
@@ -432,7 +432,7 @@ export default function App() {
           ) : page === 'reports' && !tradeOnly ? (
             <Reports />
           ) : page === 'translate' ? (
-            <Translate />
+            toolShown(TOOLS.find((t) => t.key === 'translate')!, { role, realRole, auditor }) ? <Translate /> : <div className="empty">제품번역은 팀장님만 볼 수 있어요.</div>
           ) : page === 'petty' ? (
             <Petty />
           ) : page === 'trip' ? (

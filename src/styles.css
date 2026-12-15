@@ -11154,3 +11154,5 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .pz-field, .pz-field * { -webkit-user-select: none; user-select: none; }
 .pz-field input, .pz-field textarea, .pz-field [contenteditable] { -webkit-user-select: text; user-select: text; }
 .pz-box { -webkit-user-drag: none; }
+/* 도구함 아이콘: 도구마다 다른 색 둥근 바탕 */
+.tools-ic { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; font-size: 15px; line-height: 1; margin-right: 6px; flex: none; vertical-align: middle; }
