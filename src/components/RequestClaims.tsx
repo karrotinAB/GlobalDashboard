@@ -104,7 +104,13 @@ export function ClaimLinker({ side, defaultTeam, picked, onPick, onClose }: { si
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
   const coName = (id?: string | null) => cos.find((c) => c.id === id)?.name ?? '';
+  // 업체별로 보기 (클레임이 있는 업체만 · 많은 순)
+  const [coF, setCoF] = useState('');
+  const [openOnly, setOpenOnly] = useState(false);
+  const coCounts = [...claims.reduce((m, c) => m.set(c.companyId ?? '', (m.get(c.companyId ?? '') ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1] || coName(a[0]).localeCompare(coName(b[0])));
   const list = claims
+    .filter((c) => !coF || (c.companyId ?? '') === coF)
+    .filter((c) => !openOnly || !c.refunded)
     .filter((c) => !query || `${c.title} ${coName(c.companyId)} ${c.note ?? ''}`.toLowerCase().includes(query))
     .sort((a, b) => Number(a.refunded) - Number(b.refunded) || (b.shipDate ?? b.createdAt).localeCompare(a.shipDate ?? a.createdAt));
   const has = (id: string) => picked.some((p) => p.team === linkTeam && p.claimId === id);
@@ -115,7 +121,7 @@ export function ClaimLinker({ side, defaultTeam, picked, onPick, onClose }: { si
           <span>어느 조 클레임인가요?</span>
           <span className="seg">
             {['1', '2', '3'].map((t) => (
-              <button key={t} className={team === t ? 'on' : ''} onClick={() => setTeam(t)}>
+              <button key={t} className={team === t ? 'on' : ''} onClick={() => (setTeam(t), setCoF(''))}>
                 {t}조
               </button>
             ))}
@@ -127,7 +133,26 @@ export function ClaimLinker({ side, defaultTeam, picked, onPick, onClose }: { si
       )}
       <div className="link-tools">
         <input className="search" autoFocus placeholder="🔍 클레임 이름 · 업체 · 비고" value={q} onChange={(e) => setQ(e.target.value)} />
+        <label className="small link-open-only">
+          <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} /> 진행중만
+        </label>
       </div>
+      {coCounts.length > 1 && (
+        <div className="link-cos">
+          <button className={`cchip ${coF ? '' : 'on'}`} onClick={() => setCoF('')}>
+            전체 <small>{claims.length}</small>
+          </button>
+          {coCounts.map(([id, n]) => {
+            const co = cos.find((c) => c.id === id);
+            return (
+              <button key={id || 'none'} className={`cchip ${coF === id ? 'on' : ''}`} onClick={() => setCoF(coF === id ? '' : id)}>
+                <span className="dot" style={{ background: (co as { color?: string } | undefined)?.color ?? '#999' }} />
+                {(co?.name ?? '업체 없음').replace(/\s*\(.*\)\s*$/, '')} <small>{n}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <ul className="link-list">
         {list.length === 0 && <li className="muted small">클레임 기록이 없어요.</li>}
         {list.map((c) => (

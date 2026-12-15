@@ -11045,3 +11045,9 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .step-skip:hover { background: #ece4e1; }
 .ps-table td.ps-act { width: 48px; text-align: right; }
 .ps-old { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff4e0; }
+/* 클레임 연결하기: 업체별로 */
+.link-cos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.link-cos .cchip small { opacity: .65; margin-left: 2px; }
+.link-tools { display: flex; gap: 10px; align-items: center; }
+.link-tools .search { flex: 1; }
+.link-open-only { white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
