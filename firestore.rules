@@ -329,7 +329,8 @@ service cloud.firestore {
     match /teleGames/{gid} {
       function tg() { return get(/databases/$(database)/documents/teleGames/$(gid)).data; }
       function tgPath() { return /databases/$(database)/documents/teleGames/$(gid); }
-      allow read: if isAny();
+      function inTg() { return myEmail() in tg().chain; }
+      allow read: if isAny() && myEmail() in resource.data.chain; // 낀 사람만 (진행 중 · 끝난 뒤 모두)
       allow create: if isAny()
         && request.resource.data.creator == myEmail()
         && request.resource.data.chain is list
@@ -348,7 +349,7 @@ service cloud.firestore {
       allow delete: if isAny() && (resource.data.creator == myEmail() || isAdmin());
 
       match /steps/{n} {
-        allow read: if isAny() && (resource.data.by == myEmail() || tg().status == 'done'
+        allow read: if isAny() && (resource.data.by == myEmail() || (tg().status == 'done' && inTg())
           || (tg().status == 'play' && tg().chain[tg().turn] == myEmail() && resource.data.n == tg().turn - 1));
         allow create: if isAny() && request.resource.data.by == myEmail()
           && (!request.resource.data.keys().hasAny(['img']) || (request.resource.data.img is string && request.resource.data.img.size() < 900000))
@@ -357,7 +358,7 @@ service cloud.firestore {
         allow delete: if isAny() && (tg().creator == myEmail() || isAdmin());
       }
       match /secret/{d} {
-        allow read: if isAny() && (tg().creator == myEmail() || tg().status == 'done');
+        allow read: if isAny() && (tg().creator == myEmail() || (tg().status == 'done' && inTg()));
         allow create: if isAny() && !exists(tgPath()) && getAfter(tgPath()).data.creator == myEmail();
         allow delete: if isAny() && (tg().creator == myEmail() || isAdmin());
       }

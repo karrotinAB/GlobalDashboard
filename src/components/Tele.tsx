@@ -24,14 +24,14 @@ const md = (iso: string) => {
 /** 내 차례인 게임 수 (게임 메뉴 · 광장 표시용) */
 export function useTeleTurns() {
   const { email } = useAccess();
-  const games = useTeleGames();
+  const games = useTeleGames(email);
   return (games ?? []).filter((g) => myTurn(g, email)).length;
 }
 
 export default function Tele({ openId }: { openId?: string | null } = {}) {
   const { email: me, role } = useAccess();
   const nameOf = useNameOf();
-  const games = useTeleGames();
+  const games = useTeleGames(me);
   const [view, setView] = useState<View>(openId ? { k: 'play', id: openId } : { k: 'lobby' });
   const myName = nameOf(me) || me.split('@')[0];
   const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
