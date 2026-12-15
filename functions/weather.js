@@ -48,7 +48,17 @@ async function fetchAt(cfg, b, fetchImpl) {
       throw new Error(`기상청 서버 연결 안 됨${why ? ` (${why})` : ''}`);
     }
   };
-  const res = await get(URL_BASE);
+  // https 로 접속이 안 되면 (클라우드 서버 → 공공데이터포털 https 가 자주 끊김) http 로 한 번 더
+  let res;
+  try {
+    res = await get(URL_BASE);
+  } catch (e) {
+    try {
+      res = await get(URL_BASE.replace(/^https:/, 'http:'));
+    } catch (e2) {
+      throw new Error(`${e.message} · http 로도 안 됨 (${e2.message.replace(/^기상청 서버 연결 안 됨 ?/, '')})`);
+    }
+  }
   const text = await res.text();
   let body;
   try {
