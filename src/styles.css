@@ -11232,3 +11232,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-draft-note { margin: 6px 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #6b4e12; font-size: 13px; }
 /* 📎 파일 · 드라이브 칸: 안쪽 여백만큼 왼쪽으로 당겨서 📎 가 옆 줄 글자와 같은 자리에서 시작 */
 .mn-body a.mn-file { margin-left: -13px; }
+/* 📎 파일 칸 사이 간격 고르게: 파일 줄은 같은 간격 · 보기 화면에선 파일 칸 사이에 낀 빈 줄은 숨김 */
+.mn-body p:has(> a.mn-file) { padding: 3px 2px; }
+.mn-read p:has(> a.mn-file) + p:has(> br:only-child):has(+ p > a.mn-file),
+.mn-read p:has(> a.mn-file) + p:empty:has(+ p > a.mn-file) { display: none; }

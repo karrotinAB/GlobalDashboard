@@ -830,7 +830,7 @@ function PageReader({ page, trail, subPages, find, onOpen, onBack, onEdit }: { p
       </div>
       <div
         ref={box}
-        className="mn-body"
+        className="mn-body mn-read"
         onClick={(e) => {
           const fa = (e.target as HTMLElement).closest('a.mn-file') as HTMLAnchorElement | null;
           if (fa) {
