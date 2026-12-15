@@ -291,7 +291,7 @@ export default function Manual() {
   const query = q.trim().toLowerCase();
   const books = kids.get('') ?? [];
   const countIn = (id: string): number => 1 + (kids.get(id) ?? []).reduce((a, c) => a + countIn(c.id), 0);
-  // 책마다 첨부 수 (하위 페이지 포함 · 사진은 안 셈): 📎 올린 파일 · 🟢 드라이브 · 🔗 그냥 링크
+  // 책마다 첨부 수 (하위 페이지 포함 · 사진은 안 셈): 📎 파일 (올린 것 · 드라이브 칸) · 🔗 그냥 링크
   const attachOf = useMemo(() => {
     const one = new Map<string, { f: number; d: number; l: number }>();
     const dp = new DOMParser();
@@ -299,10 +299,8 @@ export default function Manual() {
       const c = { f: 0, d: 0, l: 0 };
       if (pg.html && pg.html.includes('<a')) {
         dp.parseFromString(pg.html, 'text/html').querySelectorAll('a[href]').forEach((a) => {
-          if (a.classList.contains('mn-file')) {
-            if (/·\s*드라이브\s*$/.test(a.textContent ?? '') || /(drive|docs)\.google\.com/.test(a.getAttribute('href') ?? '')) c.d++;
-            else c.f++;
-          } else if (/^https?:/i.test(a.getAttribute('href') ?? '')) c.l++;
+          if (a.classList.contains('mn-file')) c.f++; // 올린 파일 · 드라이브 칸 모두 '파일'
+          else if (/^https?:/i.test(a.getAttribute('href') ?? '')) c.l++;
         });
       }
       one.set(pg.id, c);
@@ -504,7 +502,6 @@ export default function Manual() {
           return a.f + a.d + a.l ? (
             <span className="mn-book-att" title="이 매뉴얼(하위 페이지 포함)에 든 것 · 사진은 안 셈">
               {a.f > 0 && <span>📎 파일 {a.f}</span>}
-              {a.d > 0 && <span>🟢 드라이브 {a.d}</span>}
               {a.l > 0 && <span>🔗 링크 {a.l}</span>}
             </span>
           ) : null;
@@ -599,6 +596,11 @@ export default function Manual() {
         <div className={`mn-wrap ${side(false) ? '' : 'solo'}`}>
           {side(false)}
           <section className="mn-main">
+            <div className="mn-edit-bar">
+              <button className="ghost small" onClick={() => openRead(null)}>
+                ← 라이브러리
+              </button>
+            </div>
             <PageReader
               page={readPage}
               trail={trail}
@@ -1401,7 +1403,45 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
       if (inLi) {
         document.execCommand(e.shiftKey ? 'outdent' : 'indent');
         later();
+        return;
       }
+      // 목록이 아닌 줄: Tab = 한 칸 들여쓰기 · Shift+Tab = 한 칸 내어쓰기 (📎 파일 칸 줄도)
+      const root = ed.current;
+      const sel = window.getSelection();
+      let b = (n?.nodeType === Node.ELEMENT_NODE ? (n as HTMLElement) : n?.parentElement)?.closest<HTMLElement>('p, h1, h2, h3, blockquote, pre, .mn-callout, .mn-toggle') ?? null;
+      if (!b && n === root && sel?.rangeCount) b = (root?.childNodes[sel.getRangeAt(0).startOffset] as HTMLElement) ?? null; // 파일 칸만 있는 줄
+      if (!root || !b || !root.contains(b) || b === root) return;
+      const par = b.parentElement!;
+      if (!e.shiftKey) {
+        const prev = b.previousElementSibling;
+        if (prev?.classList.contains('mn-indent')) prev.appendChild(b); // 바로 위가 들여쓴 묶음이면 거기에 붙임
+        else {
+          const d = document.createElement('div');
+          d.className = 'mn-indent';
+          par.insertBefore(d, b);
+          d.appendChild(b);
+        }
+      } else if (par.classList.contains('mn-indent')) {
+        // 묶음에서 빼기: 뒤에 남은 줄들은 새 묶음으로 따라감
+        const after = [...par.children].slice([...par.children].indexOf(b) + 1);
+        par.parentElement!.insertBefore(b, par.nextSibling);
+        if (after.length) {
+          const d = document.createElement('div');
+          d.className = 'mn-indent';
+          after.forEach((x) => d.appendChild(x));
+          b.after(d);
+        }
+        if (!par.children.length) par.remove();
+      } else return;
+      // 커서는 옮긴 줄 끝에 (다시 Tab · Shift+Tab 해도 같은 줄)
+      if (sel) {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        r.collapse(false);
+        sel.removeAllRanges();
+        sel.addRange(r);
+      }
+      later();
       return;
     }
     // 노션처럼 줄 맨 앞에 치고 띄어쓰기 (> 는 Enter 도)
