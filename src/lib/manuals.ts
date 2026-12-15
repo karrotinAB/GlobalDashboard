@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
-import { db, storage } from '../firebase';
+import { auth, db, storage } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
 export interface ManualPage {
@@ -51,14 +51,15 @@ export function useManuals(): ManualPage[] | null {
     }
     return onSnapshot(
       collection(db, 'manuals'),
-      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as Omit<ManualPage, 'id'>), id: d.id }))),
+      (snap) => setList(snap.docs.filter((d) => !d.id.startsWith('_')).map((d) => ({ ...(d.data() as Omit<ManualPage, 'id'>), id: d.id }))), // _ 로 시작하는 건 설정 (책 아님)
       () => setList([]),
     );
   }, []);
   return list;
 }
 
-/** 컬렉션(태그)별 책 색: manualMeta/tags = { colors: { 태그: '#hex' } } · 정하지 않은 태그는 차례대로 기본 색 */
+/** 컬렉션(태그)별 책 색: manuals/_tagColors = { colors: { 태그: '#hex' }, createdBy } (매뉴얼과 같은 권한이라 규칙을 따로 안 올려도 됨) · 정하지 않은 태그는 차례대로 기본 색 */
+const TAG_DOC = '_tagColors';
 export function useTagColors(): Record<string, string> {
   const [c, setC] = useState<Record<string, string>>({});
   useEffect(() => {
@@ -75,7 +76,7 @@ export function useTagColors(): Record<string, string> {
       return () => window.removeEventListener('gd-manual-tags', load);
     }
     return onSnapshot(
-      doc(db, 'manualMeta', 'tags'),
+      doc(db, 'manuals', TAG_DOC),
       (d) => setC(((d.data() as { colors?: Record<string, string> } | undefined)?.colors) ?? {}),
       () => setC({}),
     );
@@ -88,7 +89,12 @@ export async function saveTagColors(colors: Record<string, string>) {
     window.dispatchEvent(new Event('gd-manual-tags'));
     return;
   }
-  await setDoc(doc(db, 'manualMeta', 'tags'), { colors });
+  const ref = doc(db, 'manuals', TAG_DOC);
+  try {
+    await updateDoc(ref, { colors }); // 있으면 색만 바꿈 (만든 사람 그대로)
+  } catch {
+    await setDoc(ref, { colors, createdBy: auth.currentUser?.email ?? '' }); // 처음이면 만들기
+  }
 }
 
 export async function saveManual(p: ManualPage) {
