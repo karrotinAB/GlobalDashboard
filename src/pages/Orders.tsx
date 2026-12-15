@@ -1109,7 +1109,11 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                   <dd>{txt('shipFrom', '출고 장소')}</dd>
                   <dt>원화 금액</dt>
                   <dd className="m-amt-cell">
-                    {(o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
+                    {stepSkipped(o, 'erp') ? (
+                      <span className="api-tag skip" title="ERP 등록을 ✕ (필요 없음) 로 둔 주문">불필요</span>
+                    ) : (
+                      (o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />
+                    )}
                     <AmountCell value={o.amountKRW} kind="krw" onSave={(v) => patch({ amountKRW: v, amountSource: v === undefined && o.amountForeign === undefined ? undefined : 'manual' })} />
                   </dd>
                   <dt>외화 금액</dt>
@@ -1269,7 +1273,11 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         <td className="c-from">{txt('shipFrom', '출고 장소')}</td>
         <td className="c-amt c-krw">
           <div className="amt-wrap">
-            {(o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />}
+            {stepSkipped(o, 'erp') ? (
+                      <span className="api-tag skip" title="ERP 등록을 ✕ (필요 없음) 로 둔 주문">불필요</span>
+                    ) : (
+                      (o.amountSource?.startsWith('api') || !!o.expNo) && <ApiTag o={o} onInspect={canInspect ? () => setInspecting(o) : undefined} />
+                    )}
             <AmountCell
               value={o.amountKRW}
               kind="krw"
