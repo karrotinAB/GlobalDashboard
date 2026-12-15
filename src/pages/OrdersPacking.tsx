@@ -102,7 +102,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       /* 무시 */
     }
   };
-  const [stage, setStage] = useState<'todo' | 'pack' | 'pal' | 'ship' | 'all'>('todo');
+  const [stage, setStage] = useState<'todo' | 'late' | 'pack' | 'pal' | 'ship' | 'all'>('todo');
 
   // 줄: 시작(접수일 · 없으면 주문일자) ~ 끝(패킹완료일 · 없으면 주문일자 + 14일)
   //   묶음 주문은 같은 주문일(접수일)끼리 한 줄 (가장 늦은 패킹완료일까지) · 주문일이 다르면 따로 · 묶음 아닌 주문은 주문마다
@@ -379,9 +379,9 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           });
           const order = { pack: 0, pal: 1, ship: 2, 'ship-done': 3 } as const;
           const shownRows = rows
-            .filter((r) => (stage === 'all' ? true : stage === 'todo' ? r.st !== 'ship-done' : r.st === stage))
+            .filter((r) => (stage === 'all' ? true : stage === 'todo' ? r.st !== 'ship-done' : stage === 'late' ? r.b.delay > 0 : r.st === stage))
             .sort((a, z) => order[a.st as keyof typeof order] - order[z.st as keyof typeof order] || (a.b.doneAt ?? a.b.end).localeCompare(z.b.doneAt ?? z.b.end) || a.b.o.team.localeCompare(z.b.o.team));
-          const cnt = (k: string) => rows.filter((r) => (k === 'todo' ? r.st !== 'ship-done' : r.st === k)).length;
+          const cnt = (k: string) => rows.filter((r) => (k === 'todo' ? r.st !== 'ship-done' : k === 'late' ? r.b.delay > 0 : r.st === k)).length;
           const byKey = new Map(rows.map((r) => [r.b.key, r]));
           const pills = (r: (typeof rows)[number]) => {
             const b = r.b;
@@ -427,6 +427,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                 {(
                   [
                     ['todo', '아직 안 끝난 것'],
+                    ['late', '⚠ 지연 건'],
                     ['pack', '📦 패킹 전'],
                     ['pal', '○ 팔렛트 전'],
                     ['ship', '★ 출고 전'],
