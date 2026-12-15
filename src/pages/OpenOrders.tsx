@@ -7,7 +7,7 @@ import { Modal } from '../components/ui';
 import { useStoreBranches, useStoreLeads } from '../lib/sales';
 import { uid } from '../lib/date';
 import { isActive, useCompanyShares } from '../lib/companyShares';
-import { deleteOpenStore, newSections, OPTIONAL_KINDS, orderDueOf, releaseDate, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
+import { canRemoveSec, DEFAULT_SECTIONS, deleteOpenStore, newSections, orderDueOf, templateOf, type SectionTpl, releaseDate, saveOpenStore, useOpenStores, type OpenSection, type OpenStore } from '../lib/openStores';
 import { isOrderDone, ORDER_STEPS, type Company, type Order } from '../types';
 
 const dot = (s?: string) => (s ? s.slice(0, 10).replace(/-/g, '.') : '');
@@ -41,8 +41,9 @@ function ReleaseInfo({ openDate, lead }: { openDate?: string; lead?: number }) {
 
 export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
   const access = useAccess();
-  const { data } = useStore();
+  const { data, save: saveItem } = useStore();
   const team = access.viewTeam;
+  const [tplOpen, setTplOpen] = useState(false);
   // 업체 공유받은 조: 그 업체의 오픈 매장도 같이 (공유 기간 안)
   const shares = useCompanyShares().filter((s) => s.toTeam === team && isActive(s));
   const stores = useOpenStores(team, shares);
@@ -114,9 +115,14 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
           )}
         </span>
         {canEdit && (
-          <button className="primary" onClick={() => setCreating(true)}>
-            + 매장 생성
-          </button>
+          <span className="op-tool-btns">
+            <button onClick={() => setTplOpen(true)} title="업체마다 매장을 만들 때 들어갈 항목 · 지울 수 있는 항목">
+              ⚙ 업체별 항목 설정
+            </button>
+            <button className="primary" onClick={() => setCreating(true)}>
+              + 매장 생성
+            </button>
+          </span>
         )}
       </div>
       {stores === null ? (
@@ -136,6 +142,14 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
             ))}
           </div>
         )
+      )}
+      {tplOpen && (
+        <SectionTemplates
+          companies={(data.companies as (Company & { _src?: string })[]).filter((c) => !c.team && !c._src && c.kind !== 'other')}
+          first={shown[0]?.companyId}
+          onSave={(c) => saveItem('companies', c)}
+          onClose={() => setTplOpen(false)}
+        />
       )}
       {creating && (
         <CreateStore
@@ -201,7 +215,7 @@ function StoreCard({ s, all, lead, c, orders, orderById, linkCount, canEdit, sha
           <div key={sec.id} className="op-sec">
             <div className="op-sec-name">
               <b>{sec.label}</b>
-              {(sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
+              {canRemoveSec(sec, c) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
               <DueTag kind={sec.kind} openDate={s.openDate} lead={lead} linked={!!sec.orderIds.length} />
             </div>
             {/* 주문 칸: 칸 전체를 누르면 주문 고르기 창 */}
@@ -251,7 +265,7 @@ function StoreCard({ s, all, lead, c, orders, orderById, linkCount, canEdit, sha
               {canEdit && !!sec.orderIds.length && <span className="op-slot-more">+</span>}
             </div>
             <div className="op-sec-act">
-              {canEdit && (sec.optional || OPTIONAL_KINDS.includes(sec.kind)) && (
+              {canEdit && canRemoveSec(sec, c) && (
                 <button className="op-x" title="이 항목 지우기 (연결한 주문은 그대로)" onClick={() => confirm(`'${sec.label}' 항목을 지울까요? (연결한 주문은 그대로 있어요)`) && setSec(sec.id, () => null)}>
                   🗑
                 </button>
@@ -324,9 +338,12 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
   }, [branches, c]);
   const [q, setQ] = useState('');
   const [manual, setManual] = useState({ id: '', name: '' });
+  // 매장을 누르면 바로 만들지 않고 아래에서 한 번 더 확인
+  const [sel, setSel] = useState<{ sid: string; name: string; manual?: boolean } | null>(null);
+  const tpl = templateOf(c);
   const have = new Set(existing.filter((x) => x.companyId === cid).map((x) => x.storeId));
   const make = async (storeId: string, storeName: string, manual = false) => {
-    const s: OpenStore = { id: uid(), team, companyId: cid, storeId, storeName: storeName || storeId, ...(manual ? { manual: true } : {}), sections: newSections(), createdAt: new Date().toISOString(), by };
+    const s: OpenStore = { id: uid(), team, companyId: cid, storeId, storeName: storeName || storeId, ...(manual ? { manual: true } : {}), sections: newSections(tpl), createdAt: new Date().toISOString(), by };
     try {
       await saveOpenStore(s);
       onMade(s.id);
@@ -340,7 +357,7 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
       <div className="op-create">
         <label className="small">
           업체{' '}
-          <select value={cid} onChange={(e) => setCid(e.target.value)}>
+          <select value={cid} onChange={(e) => (setCid(e.target.value), setSel(null))}>
             {companies.map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}
@@ -355,7 +372,7 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
             list
               .filter(([sid, name]) => !nq || `${sid} ${name}`.toLowerCase().includes(nq))
               .map(([sid, name]) => (
-                <button key={sid} className="op-branch" disabled={have.has(sid)} onClick={() => void make(sid, name)}>
+                <button key={sid} className={`op-branch ${sel && !sel.manual && sel.sid === sid ? 'on' : ''}`} disabled={have.has(sid)} onClick={() => setSel({ sid, name })}>
                   <b>{name || sid}</b> <span className="muted small">{sid}</span>
                   {have.has(sid) && <span className="tag gray small">이미 있음</span>}
                 </button>
@@ -368,14 +385,34 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
           <span className="muted">ERP 에 아직 없는 매장은 임시로:</span>
           <input placeholder="매장 이름 (임시)" value={manual.name} onChange={(e) => setManual({ ...manual, name: e.target.value })} />
           <input placeholder="매장코드 (알면)" value={manual.id} onChange={(e) => setManual({ ...manual, id: e.target.value.trim() })} style={{ width: 110 }} />
-          <button className="small" disabled={!manual.name.trim() && !manual.id} onClick={() => void make(manual.id, manual.name.trim(), true)}>
-            임시 매장 만들기
+          <button className="small" disabled={!manual.name.trim() && !manual.id} onClick={() => setSel({ sid: manual.id, name: manual.name.trim(), manual: true })}>
+            임시 매장으로 고르기
           </button>
           <span className="muted">— 나중에 ERP 에 생기면 매장 이름 옆 🔗 ERP 매장과 연결 (ERP 코드 · 이름으로 바뀜)</span>
         </div>
-        <p className="muted small" style={{ margin: 0 }}>
-          만들면 기본 항목이 들어가요: 매장(초도) · 재고 · 비품 · 블라인드박스 아크릴장(선택) · 블라인드박스 샘플(선택) · 매대(선택) · 고리. 필요하면 항목을 더 넣을 수 있어요.
-        </p>
+        {sel ? (
+          <div className="op-confirm">
+            <div>
+              <b>이 매장을 만들까요?</b>
+              <div className="small">
+                {c?.name} · <b>{sel.name || sel.sid}</b> {sel.sid && <span className="muted">{sel.sid}</span>} {sel.manual && <span className="tag gray small">임시</span>}
+              </div>
+              <div className="small muted">들어갈 항목: {tpl.map((t) => `${t.label}${t.optional ? '(선택)' : ''}`).join(' · ')}</div>
+            </div>
+            <span className="op-confirm-btns">
+              <button className="link small" onClick={() => setSel(null)}>
+                취소
+              </button>
+              <button className="primary" onClick={() => void make(sel.sid, sel.name, !!sel.manual)}>
+                만들기
+              </button>
+            </span>
+          </div>
+        ) : (
+          <p className="muted small" style={{ margin: 0 }}>
+            매장을 누르면 아래에서 한 번 더 확인해요. 들어갈 항목: {tpl.map((t) => `${t.label}${t.optional ? '(선택)' : ''}`).join(' · ')} — 위 <b>⚙ 업체별 항목 설정</b>에서 바꿔요.
+          </p>
+        )}
       </div>
     </Modal>
   );
@@ -666,6 +703,126 @@ function ErpLinkModal({ st, c, all, onClose }: { st: OpenStore; c?: Company; all
           ) : (
             <p className="muted small">아직 ERP 에 이 업체 매장이 안 보여요. 설정 › 🏬 매장 설정에서 ↻ 다시 불러온 뒤 해 주세요.</p>
           )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** ⚙ 업체별 항목 설정: 매장을 만들 때 들어갈 항목 · 순서 · 지울 수 있는지(선택) */
+function SectionTemplates({ companies, first, onSave, onClose }: { companies: Company[]; first?: string; onSave: (c: Company) => void; onClose: () => void }) {
+  const [cid, setCid] = useState(first && companies.some((x) => x.id === first) ? first : companies[0]?.id ?? '');
+  const c = companies.find((x) => x.id === cid);
+  type Row = SectionTpl & { on: boolean };
+  // 기본 항목은 늘 목록에 (꺼 두면 안 들어감) · 직접 넣은 항목은 뒤에
+  const rowsOf = (co?: Company): Row[] => {
+    const cur = templateOf(co);
+    const rows: Row[] = cur.map((t) => ({ ...t, on: true }));
+    for (const d of DEFAULT_SECTIONS) if (!rows.some((r) => r.kind === d.kind)) rows.push({ ...d, on: false });
+    return rows;
+  };
+  const [rows, setRows] = useState<Row[]>(() => rowsOf(c));
+  const [add, setAdd] = useState('');
+  const pickCo = (id: string) => {
+    setCid(id);
+    setRows(rowsOf(companies.find((x) => x.id === id)));
+  };
+  const set = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)));
+  const move = (i: number, d: number) => {
+    const j = i + d;
+    if (j < 0 || j >= rows.length) return;
+    const n = [...rows];
+    [n[i], n[j]] = [n[j], n[i]];
+    setRows(n);
+  };
+  const isDefault = (k: string) => DEFAULT_SECTIONS.some((d) => d.kind === k);
+  const saveIt = () => {
+    if (!c) return;
+    const tpl = rows.filter((r) => r.on && r.label.trim()).map((r) => ({ kind: r.kind, label: r.label.trim(), ...(r.optional ? { optional: true } : {}) }));
+    if (!tpl.length) return alert('항목을 하나 이상 넣어 주세요.');
+    onSave({ ...c, openSections: tpl });
+    onClose();
+  };
+  return (
+    <Modal title="⚙ 업체별 항목 설정" onClose={onClose}>
+      <div className="op-create">
+        <label className="small">
+          업체{' '}
+          <select value={cid} onChange={(e) => pickCo(e.target.value)}>
+            {companies.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+                {x.openSections?.length ? ' ✓' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small" style={{ margin: 0 }}>
+          <b>넣기</b>: 이 업체 매장을 만들 때 들어가는 항목 · <b>지울 수 있음</b>: 매장 화면에 '선택'이 붙고 🗑 로 지울 수 있어요 (끄면 꼭 있어야 하는 항목). 지울 수 있는지는 이미 만든 매장에도 바로 적용돼요.
+        </p>
+        <table className="op-tpl">
+          <thead>
+            <tr>
+              <th>넣기</th>
+              <th>항목 이름</th>
+              <th>지울 수 있음</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.kind} className={r.on ? '' : 'off'}>
+                <td>
+                  <input type="checkbox" checked={r.on} onChange={(e) => set(i, { on: e.target.checked })} />
+                </td>
+                <td>
+                  <input value={r.label} onChange={(e) => set(i, { label: e.target.value })} />
+                </td>
+                <td>
+                  <input type="checkbox" checked={!!r.optional} disabled={!r.on} onChange={(e) => set(i, { optional: e.target.checked })} />
+                </td>
+                <td className="op-tpl-act">
+                  <button className="op-x" title="위로" onClick={() => move(i, -1)}>
+                    ▲
+                  </button>
+                  <button className="op-x" title="아래로" onClick={() => move(i, 1)}>
+                    ▼
+                  </button>
+                  {!isDefault(r.kind) && (
+                    <button className="op-x" title="이 항목 빼기" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                      🗑
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <span className="op-add-sec">
+          <input
+            placeholder="항목 더 넣기 (예: 포스터)"
+            value={add}
+            onChange={(e) => setAdd(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing && add.trim()) (setRows([...rows, { kind: `t-${uid()}`, label: add.trim(), on: true, optional: true }]), setAdd(''));
+            }}
+          />
+          <button className="small" disabled={!add.trim()} onClick={() => (setRows([...rows, { kind: `t-${uid()}`, label: add.trim(), on: true, optional: true }]), setAdd(''))}>
+            + 추가
+          </button>
+        </span>
+        <div className="op-confirm-btns" style={{ justifyContent: 'space-between' }}>
+          <button className="link small" onClick={() => setRows(rowsOf(undefined))} title="기본 항목으로 되돌리기 (저장해야 적용)">
+            기본으로 되돌리기
+          </button>
+          <span className="op-confirm-btns">
+            <button className="link small" onClick={onClose}>
+              닫기
+            </button>
+            <button className="primary" disabled={!c} onClick={saveIt}>
+              저장
+            </button>
+          </span>
         </div>
       </div>
     </Modal>

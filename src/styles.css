@@ -10995,3 +10995,14 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .pk-bundle { border-left: 3px solid #d9c9c3; padding-left: 8px; margin: 4px 0; }
 .pk-bundle-h { color: #6b5d58; }
 .pc-route { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* 오픈주문관리: 업체별 항목 설정 · 매장 생성 확인 */
+.op-tool-btns { display: inline-flex; gap: 8px; align-items: center; }
+.op-branch.on { outline: 2px solid var(--accent, #8b2c3a); background: #fbeeee; }
+.op-confirm { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid #e6c9c4; border-radius: 10px; background: #fff7f5; }
+.op-confirm-btns { display: inline-flex; gap: 8px; align-items: center; }
+.op-tpl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.op-tpl th { text-align: left; font-weight: 600; color: #8a7a76; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.op-tpl td { padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.op-tpl td input:not([type]) { width: 100%; }
+.op-tpl tr.off td input:not([type]) { color: #aaa; }
+.op-tpl-act { white-space: nowrap; }

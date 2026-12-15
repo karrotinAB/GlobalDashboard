@@ -44,6 +44,7 @@ export interface Company {
   memoUpdatedBy?: string;
   kind?: 'other'; // 구분: 없음 = 업체 (시계 · 수출 통화 · 판매/수출) · 'other' = 그외 (주문 관리 등에만, 시계 · 판매 · 수출 · 매장 설정엔 안 나옴)
   exportForm?: string; // 수출 형태 (거래처 정보 EXPORT_FORM_GUBN: 직수출 / 구매확인서) — 매장 설정에서 자동. 구매확인서면 수출 통화 기본 KRW
+  openSections?: { kind: string; label: string; optional?: boolean }[]; // 🏪 오픈주문관리: 이 업체 매장을 만들 때 들어갈 항목 · 순서 · 지울 수 있는지 (없으면 기본)
   coRequired?: boolean; // C/O (원산지증명서) 필요한 업체 — 출고 관리에 C/O 칸
   coType?: '특혜' | '비특혜'; // C/O 종류 — 출고 관리 C/O 칸에 마우스를 올리면 보임
   erpCurrency?: boolean; // 새 업체: 수출 통화를 ERP 거래처 정보 CURRENCY 에서 자동 (직접 고르면 꺼짐) — 예전 업체는 안 붙음 (설정해 둔 그대로)

@@ -52,7 +52,21 @@ export const orderDueOf = (kind: string, openDate?: string, lead?: number) => {
 };
 /** 지울 수 있는 항목 (이미 만든 매장도 같이) */
 export const OPTIONAL_KINDS = ['acrylic', 'sample', 'shelf', 'custom'];
-export const newSections = (): OpenSection[] => DEFAULT_SECTIONS.map((s, i) => ({ ...s, id: `${s.kind}-${i}`, orderIds: [] }));
+export type SectionTpl = { kind: string; label: string; optional?: boolean };
+type WithTpl = { openSections?: SectionTpl[] } | undefined;
+/** 업체별 항목 설정 (없으면 기본) */
+export const templateOf = (c: WithTpl): SectionTpl[] => (c?.openSections?.length ? c.openSections : DEFAULT_SECTIONS);
+export const newSections = (tpl: SectionTpl[] = DEFAULT_SECTIONS): OpenSection[] =>
+  tpl.map((s, i) => ({ kind: s.kind, label: s.label, ...(s.optional ? { optional: true } : {}), id: `${s.kind}-${i}`, orderIds: [] }));
+/** 이 항목을 지울 수 있나: 직접 넣은 항목은 늘 · 업체 항목 설정이 있으면 그 설정대로 (설정에 없는 항목은 지울 수 있음) · 없으면 예전 기준 */
+export const canRemoveSec = (sec: OpenSection, c: WithTpl) => {
+  if (sec.kind === 'custom') return true;
+  if (c?.openSections?.length) {
+    const t = c.openSections.find((x) => x.kind === sec.kind);
+    return t ? !!t.optional : true;
+  }
+  return !!sec.optional || OPTIONAL_KINDS.includes(sec.kind);
+};
 
 const LS = 'gd:openStores';
 const readLocal = (): OpenStore[] => {
