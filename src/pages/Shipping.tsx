@@ -10,7 +10,7 @@ import { DateCell } from '../components/OrderCells';
 import { Modal } from '../components/ui';
 import { fmtCur, useOrderUsd, useStoreBranches } from '../lib/sales';
 import { deleteRequestFile, uploadShipFile } from '../lib/trade';
-import { autoInvoiceOf, invoiceOf, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
+import { autoInvoiceOf, invoiceOf, stepSkipped, type Claim, type Company, type Order, type RequestFile, type ShipInfo } from '../types';
 import { useAccess } from '../components/AuthGate';
 import { isPersonal } from '../lib/team';
 import TradeShipping from './TradeShipping';
@@ -360,9 +360,15 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                                       <td className="r">{o.amountKRW !== undefined ? `₩${Math.round(o.amountKRW).toLocaleString()}` : '-'}</td>
                                       <td className="r">{o.amountForeign !== undefined && o.amountForeign !== null ? fmtCur(fgnCur(o), o.amountForeign) : '-'}</td>
                                       <td className="nowrap">
-                                        <span className={`tag ${o.outStatus === 'approved' ? 'green' : 'gray'}`}>
-                                          {o.outStatus === 'approved' ? `승인${o.outDate ? ` ${dot(o.outDate)}` : ''}` : o.outStatus === 'partial' ? '일부 승인' : '대기'}
-                                        </span>
+                                        {stepSkipped(o, 'erp') ? (
+                                          <span className="tag gray" title="주문 관리에서 ERP 등록을 ✕ (필요 없음) 로 둔 주문이라 승인 여부는 안 봐요">
+                                            ERP 등록 ✕
+                                          </span>
+                                        ) : (
+                                          <span className={`tag ${o.outStatus === 'approved' ? 'green' : 'gray'}`}>
+                                            {o.outStatus === 'approved' ? `승인${o.outDate ? ` ${dot(o.outDate)}` : ''}` : o.outStatus === 'partial' ? '일부 승인' : '대기'}
+                                          </span>
+                                        )}
                                       </td>
                                     </tr>
                                   ))}
