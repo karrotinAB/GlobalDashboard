@@ -102,6 +102,8 @@ const fmtTime = (iso?: string) => {
   return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 const BOOK_COLORS = ['#8f2d3c', '#2f5f9e', '#2e7d4f', '#c76a12', '#7b4aa8', '#3a6b73', '#a8840a', '#b8457a', '#5b4a42'];
+// 컬렉션 색: 서로 잘 구분되게 (파랑 · 초록 · 주황 · 보라 · 빨강 · 청록 · 겨자 · 분홍 · 갈색)
+const TAG_COLORS = ['#2f5f9e', '#2e7d4f', '#c76a12', '#7b4aa8', '#8f2d3c', '#3a6b73', '#a8840a', '#b8457a', '#5b4a42'];
 const bookColor = (id: string) => BOOK_COLORS[[...id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % BOOK_COLORS.length];
 const hashParam = (k: string) => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get(k);
 
@@ -410,8 +412,14 @@ export default function Manual() {
     [books, tagFilter, me],
   );
 
+  // 컬렉션(태그)마다 책 색 하나: 있는 태그를 가나다순으로 늘어놓고 색을 차례로 (첫 번째 태그 색 · 태그 없으면 예전처럼 책마다)
+  const tagColor = useMemo(() => {
+    const all = [...new Set(books.flatMap((b) => b.tags ?? []))].sort((a, b) => a.localeCompare(b, 'ko'));
+    return new Map(all.map((t, i) => [t, TAG_COLORS[i % TAG_COLORS.length]]));
+  }, [books]);
+  const colorOf = (b: ManualPage) => (b.tags?.[0] && tagColor.get(b.tags[0])) || bookColor(b.id);
   const bookCard = (b: ManualPage, onClick: () => void, lib = false) => (
-    <div key={b.id} role="button" tabIndex={0} className="mn-book" onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: bookColor(b.id) }}>
+    <div key={b.id} role="button" tabIndex={0} className="mn-book" onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: colorOf(b) }}>
       <span className="mn-book-cover">
         <span className="mn-book-ic">{b.icon || '📘'}</span>
         <span className="mn-book-t">{b.title || '제목 없음'}</span>
@@ -435,6 +443,7 @@ export default function Manual() {
               <button
                 key={t}
                 className={`mn-tag ${tagFilter === t ? 'on' : ''}`}
+                style={{ ['--tg' as string]: tagColor.get(t) }}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (lib) setTagFilter(t);
@@ -490,7 +499,7 @@ export default function Manual() {
               {results.map((g) => (
                 <section key={g.book.id} className="mn-res-book">
                   <h3>
-                    <span className="mn-res-cover" style={{ background: bookColor(g.book.id) }}>
+                    <span className="mn-res-cover" style={{ background: colorOf(g.book) }}>
                       {g.book.icon || '📘'}
                     </span>
                     {g.book.title || '제목 없음'}

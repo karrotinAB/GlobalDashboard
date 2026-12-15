@@ -11216,3 +11216,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .tl-flow-guess { font-size: 22px; text-align: center; padding: 28px 8px; background: #fff8e6; border-radius: 8px; }
 .gm-card { white-space: normal; text-align: center; }
 .gm-card .muted { white-space: normal; word-break: keep-all; }
+/* 매뉴얼: 컬렉션 칩도 책 색과 같은 색 점 */
+.mn-tag[style*='--tg']::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--tg); }
+.mn-tag.on[style*='--tg'] { background: var(--tg); border-color: var(--tg); }
+.mn-tag.on[style*='--tg']::before { background: #fff; }
