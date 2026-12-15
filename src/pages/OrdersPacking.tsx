@@ -86,6 +86,23 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
   })();
   const [from, setFrom] = useState(thisSun);
   const [pick, setPick] = useState<string | null>(null);
+  // 보기: 📅 달력 · 📋 주문별 상태 (마지막 본 것 기억)
+  const [view, setViewS] = useState<'cal' | 'list'>(() => {
+    try {
+      return localStorage.getItem('gd:packView') === 'list' ? 'list' : 'cal';
+    } catch {
+      return 'cal';
+    }
+  });
+  const setView = (v: 'cal' | 'list') => {
+    setViewS(v);
+    try {
+      localStorage.setItem('gd:packView', v);
+    } catch {
+      /* 무시 */
+    }
+  };
+  const [stage, setStage] = useState<'todo' | 'pack' | 'pal' | 'ship' | 'all'>('todo');
 
   // 줄: 시작(접수일 · 없으면 주문일자) ~ 끝(패킹완료일 · 없으면 주문일자 + 14일)
   //   묶음 주문은 같은 주문일(접수일)끼리 한 줄 (가장 늦은 패킹완료일까지) · 주문일이 다르면 따로 · 묶음 아닌 주문은 주문마다
@@ -289,6 +306,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
             ›
           </button>
         </span>
+        <span className="seg">
+          <button className={view === 'cal' ? 'on' : ''} onClick={() => setView('cal')}>
+            📅 달력
+          </button>
+          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} title="주문마다 패킹 · 팔렛트 · 출고가 됐는지 한 줄씩">
+            📋 주문별 상태
+          </button>
+        </span>
         <select value={teamF} onChange={(e) => setTeamF(e.target.value)}>
           <option value="">조 전체</option>
           {TEAMS.map((t) => (
@@ -317,6 +342,130 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       )}
       {loading ? (
         <p className="muted small">불러오는 중…</p>
+      ) : view === 'list' ? (
+        (() => {
+          // 팔렛트 토요일 (넘어온 건 이번 주 토요일)
+          const satOf = new Map<string, string>();
+          for (const [sat, byCo] of palletByDay) for (const g of byCo.values()) for (const b of g) satOf.set(b.key, sat);
+          const rows = bars.map((b) => {
+            const shipDays = b.os.map((o) => shipOf(o).slice(0, 10));
+            const shippedAll = b.os.every((o) => o.shipped || !!shipOf(o));
+            const shippedSome = !shippedAll && b.os.some((o) => o.shipped || !!shipOf(o));
+            const shipDay = shippedAll ? shipDays.filter(Boolean).sort().at(-1) : undefined;
+            const palDone = b.box || b.approved;
+            const st = shippedAll ? 'ship-done' : !b.done ? 'pack' : !palDone ? 'pal' : 'ship';
+            return { b, shippedAll, shippedSome, shipDay, palDone, st, sat: satOf.get(b.key) };
+          });
+          const order = { pack: 0, pal: 1, ship: 2, 'ship-done': 3 } as const;
+          const shownRows = rows
+            .filter((r) => (stage === 'all' ? true : stage === 'todo' ? r.st !== 'ship-done' : r.st === stage))
+            .sort((a, z) => order[a.st as keyof typeof order] - order[z.st as keyof typeof order] || (a.b.doneAt ?? a.b.end).localeCompare(z.b.doneAt ?? z.b.end) || a.b.o.team.localeCompare(z.b.o.team));
+          const cnt = (k: string) => rows.filter((r) => (k === 'todo' ? r.st !== 'ship-done' : r.st === k)).length;
+          const byKey = new Map(rows.map((r) => [r.b.key, r]));
+          const cell = (r: (typeof rows)[number]) => {
+            const b = r.b;
+            const fin = b.os.map((o) => o.palletDoneOn || (o.finalApproved ? o.finalApprovedAt : '') || '').filter(Boolean).sort().at(-1);
+            return (
+              <>
+                <td>
+                  {b.done ? (
+                    <span className="ps ok">✓ 완료{b.doneAt ? ` ${md(b.doneAt)}` : ''}</span>
+                  ) : b.delay ? (
+                    <span className="ps bad">⚠ {b.delay}일 늦음 (예정 {md(b.end)})</span>
+                  ) : (
+                    <span className={`ps wait ${b.guess ? 'guess' : ''}`}>
+                      ⏳ {md(b.end)} 예정{b.guess ? ' (주문일+14)' : ''}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {b.box ? (
+                    <span className="ps na">박스 포장 · 없음</span>
+                  ) : b.approved ? (
+                    <span className="ps ok">✓ 완료{fin ? ` ${md(String(fin).slice(0, 10))}` : ''}</span>
+                  ) : (
+                    <span className={`ps ${b.done ? 'now' : 'wait'}`}>
+                      ○ {r.sat ? `${md(r.sat)}(토)` : '대기'}
+                      {carried.has(b.key) ? ' ↪ 넘어옴' : ''}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {r.shippedAll ? <span className="ps ok">★ {r.shipDay ? md(r.shipDay) : '출고'}</span> : r.shippedSome ? <span className="ps now">일부 출고</span> : <span className="ps na">-</span>}
+                </td>
+              </>
+            );
+          };
+          return (
+            <section className="card ps-card">
+              <div className="ps-tabs seg">
+                {(
+                  [
+                    ['todo', '아직 안 끝난 것'],
+                    ['pack', '📦 패킹 전'],
+                    ['pal', '○ 팔렛트 전'],
+                    ['ship', '★ 출고 전'],
+                    ['all', '전체 (출고 끝난 것도)'],
+                  ] as const
+                ).map(([k, l]) => (
+                  <button key={k} className={stage === k ? 'on' : ''} onClick={() => setStage(k)}>
+                    {l}
+                    {k !== 'all' && <small> {cnt(k)}</small>}
+                  </button>
+                ))}
+              </div>
+              <p className="muted small" style={{ margin: '6px 0' }}>
+                업체 + 실주문 일자마다 한 줄 · 묶음은 상자로 모아요 · 줄을 누르면 주문 상세. 위 검색칸으로 주문 · 업체 · 매장코드 · 수출번호를 찾으면 그 줄만 나와요.
+              </p>
+              <table className="ps-table">
+                <thead>
+                  <tr>
+                    <th>주문</th>
+                    <th>패킹</th>
+                    <th>팔렛트</th>
+                    <th>출고</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {byBundle(shownRows.map((r) => r.b)).map((grp, gi) => {
+                    const line = (b: (typeof grp.items)[number], inB: boolean) => {
+                      const r = byKey.get(b.key)!;
+                      return (
+                        <tr key={b.key} className={`ps-row ${inB ? 'in-b' : ''} ${r.st === 'ship-done' ? 'fin' : ''}`} onClick={() => setPick(b.key)} style={{ '--c': b.color } as CSSProperties}>
+                          <td>
+                            <span className="ps-name">
+                              <i className="ps-dot" />
+                              <b>{inB ? `${md(b.start)} 주문 ${b.os.length}건` : `${b.o.team}조 · ${b.coName} · ${md(b.start)} 주문 ${b.os.length}건`}</b>
+                            </span>
+                            <span className="muted small ps-os">{b.os.map((o) => o.name).join(' · ')}</span>
+                          </td>
+                          {cell(r)}
+                        </tr>
+                      );
+                    };
+                    if (!grp.b) return line(grp.items[0], false);
+                    const f = grp.items[0];
+                    return [
+                      <tr key={`bh-${gi}-${f.key}`} className="ps-bhead" style={{ '--c': f.color } as CSSProperties}>
+                        <td colSpan={4}>
+                          📦 <b>{grp.b.name}</b> <span className="muted small">· {f.o.team}조 · {f.coName} · 묶음 {grp.b.n}건 중 {grp.b.has}건</span>
+                        </td>
+                      </tr>,
+                      ...grp.items.map((b) => line(b, true)),
+                    ];
+                  })}
+                  {!shownRows.length && (
+                    <tr>
+                      <td colSpan={4} className="muted small">
+                        {nq ? '찾는 주문이 없어요.' : '해당하는 주문이 없어요.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </section>
+          );
+        })()
       ) : (
         <>
           {/* 위: 2주 보드 */}

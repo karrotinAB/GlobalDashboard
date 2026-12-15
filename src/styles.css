@@ -11012,3 +11012,31 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .pk-bundle-top { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-bottom: 4px; }
 .pk-bundle-items { margin: 0; padding: 0; }
 .pk-bundle-items > li.pk-in-bundle { background: #fff; border-radius: 8px; padding: 6px 8px; margin: 0 0 6px; }
+/* 관리부 패킹 › 📋 주문별 상태 */
+.ps-card { padding: 12px 14px; }
+.ps-tabs { flex-wrap: wrap; }
+.ps-tabs small { opacity: .7; }
+.ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ps-table th { text-align: left; color: #8a7a76; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ps-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ps-table th:not(:first-child), .ps-table td:not(:first-child) { width: 170px; white-space: nowrap; }
+.ps-row { cursor: pointer; }
+.ps-row:hover td { background: #fff6ef; }
+.ps-row.fin td { opacity: .6; }
+.ps-name { display: flex; align-items: center; gap: 6px; }
+.ps-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c); flex: none; }
+.ps-os { display: block; margin-left: 15px; line-height: 1.4; }
+.ps-bhead td { background: #fbf3ee; border-left: 4px solid var(--c); padding-top: 8px; }
+.ps-row.in-b td:first-child { border-left: 4px solid var(--c); padding-left: 18px; }
+.ps-row.in-b td { background: #fffaf7; }
+.ps { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.ps.ok { background: #e3f2e6; color: #2e7d45; }
+.ps.bad { background: #fde3e3; color: #b3261e; }
+.ps.wait { background: #f3eeec; color: #7a6a66; }
+.ps.wait.guess { font-weight: 400; }
+.ps.now { background: #fff1d6; color: #9a6400; }
+.ps.na { color: #b0a5a2; font-weight: 400; padding-left: 0; }
+@media (max-width: 720px) { .ps-table th:not(:first-child), .ps-table td:not(:first-child) { width: auto; white-space: normal; } }
+.ps-table { border: 0; }
+.ps-table th, .ps-table td { border-top: 0; border-left: 0; border-right: 0; }
+.ps-row.in-b td:first-child, .ps-bhead td { border-left: 4px solid var(--c); }
