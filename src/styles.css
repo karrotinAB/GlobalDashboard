@@ -11087,3 +11087,5 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .psc-pills { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
 .psc-p { display: inline-flex; align-items: center; gap: 4px; }
 .psc-p small { color: #a0928e; font-size: 11px; }
+.nbell-open { background: none; border: 0; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.nbell-open:hover .nbell-name { text-decoration: underline; }

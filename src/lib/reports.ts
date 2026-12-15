@@ -266,6 +266,10 @@ export function isUnseenLeader(r: Report, role: CheckRole, myEmail?: string) {
 
 /** 탭 위 빨간 점: (조) 내 조 보고에 안 본 팀장님·이사님 답변·확인 / (팀장님·이사님 leaderRole) 새 보고·답글 */
 export function useReportAlert(team: string | null, enabled: boolean, myEmail?: string, leaderRole?: CheckRole | null) {
+  return useReportAlertList(team, enabled, myEmail, leaderRole).length > 0;
+}
+/** 🔔 알림용: 아직 안 본 보고 목록 (빨간 점과 같은 기준) + 무슨 일인지 · 언제 */
+export function useReportAlertList(team: string | null, enabled: boolean, myEmail?: string, leaderRole?: CheckRole | null) {
   const list = useReports(enabled ? team : undefined);
   const [, bump] = useState(0);
   useEffect(() => {
@@ -273,7 +277,27 @@ export function useReportAlert(team: string | null, enabled: boolean, myEmail?: 
     window.addEventListener('gd-reports-seen', h);
     return () => window.removeEventListener('gd-reports-seen', h);
   }, []);
-  return enabled && !!list?.some((r) => (leaderRole ? isUnseenLeader(r, leaderRole, myEmail) : isUnseen(r, myEmail)));
+  if (!enabled || !list) return [];
+  const me = (myEmail ?? '').toLowerCase();
+  return list
+    .filter((r) => (leaderRole ? isUnseenLeader(r, leaderRole, myEmail) : isUnseen(r, myEmail)))
+    .map((r) => {
+      let what: string;
+      let at: string;
+      if (leaderRole && needsCheck(r, leaderRole)) {
+        const rep = (r.replies ?? []).filter((x) => (x.email ?? '').toLowerCase() !== me).map((x) => x.at).sort().pop() ?? '';
+        const base = [r.createdAt, r.updatedAt ?? ''].sort().pop() ?? '';
+        what = rep > base ? '새 답글' : r.updatedAt && r.updatedAt > r.createdAt ? '보고 고침' : '새 보고';
+        at = rep > base ? rep : base;
+      } else {
+        const lead = lastLeaderEvent(r, myEmail) ?? '';
+        const toMe = lastReplyToMe(r, myEmail) ?? '';
+        what = toMe > lead ? '내 답글에 대댓글' : '팀장님 · 이사님 답변 · 확인';
+        at = toMe > lead ? toMe : lead;
+      }
+      return { r, what, at };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
 }
 
 /** 보고 하나의 확인 체크 켜기/끄기 (주간 할일의 '보고 확인하기' 체크에서) */

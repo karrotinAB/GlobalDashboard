@@ -1,14 +1,23 @@
-/** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (지금은 🧾 인보이스 완료 · 실험 · 관리자만) */
+/** 🔔 왼쪽 아래 알림: 누르면 아직 확인 안 한 최근 알림 (🧾 인보이스 완료 · 📑 보고방) */
 import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
 import { usePeople } from './AddressBook';
 import { isPersonal } from '../lib/team';
+import { markSeen as markReportSeen, useReportAlertList, type CheckRole } from '../lib/reports';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
 
-export default function InvoiceAlertBell() {
+/** 보고방 알림을 볼 곳: 조 보고방 · 무역사무 보고방 (App 의 보고방 빨간 점과 같은 값) */
+export type ReportSrc = { team: string | null; on: boolean; leaderRole?: CheckRole | null; page: 'reports' | 'treports' };
+
+export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: ReportSrc[] }) {
   const access = useAccess();
-  const on = canSeeInvoiceAlerts(access) && !isPersonal(access.viewTeam);
-  const rows = useInvoiceAlerts(access.viewTeam, on);
+  const invOn = canSeeInvoiceAlerts(access) && !isPersonal(access.viewTeam);
+  const rows = useInvoiceAlerts(access.viewTeam, invOn);
+  const [s0, s1] = [reportSrc[0], reportSrc[1]];
+  const rep0 = useReportAlertList(s0?.team ?? null, !!s0?.on, access.email || undefined, s0?.leaderRole);
+  const rep1 = useReportAlertList(s1?.team ?? null, !!s1?.on, access.email || undefined, s1?.leaderRole);
+  const reps = [...rep0.map((x) => ({ ...x, page: s0!.page })), ...rep1.map((x) => ({ ...x, page: s1!.page }))].filter((x, i, a) => a.findIndex((y) => y.r.id === x.r.id) === i);
+  const on = invOn || !!s0?.on || !!s1?.on;
   const { roles, contacts } = usePeople(on);
   // 누른 사람: 이메일이면 이름으로 (예전 알림은 이메일 앞부분)
   const who = (by: string) => {
@@ -27,6 +36,12 @@ export default function InvoiceAlertBell() {
   }, [open]);
   if (!on) return null;
   const unread = rows.filter((a) => !isSeen(a.id));
+  const total = unread.length + reps.length;
+  const openReport = (x: (typeof reps)[number]) => {
+    setOpen(false);
+    markReportSeen(x.r); // 열어 보면 확인한 걸로 (보고방 빨간 점도 꺼짐)
+    window.location.hash = `/${x.page}?r=${encodeURIComponent(x.r.id)}`;
+  };
   const test = async () => {
     setSending(true);
     const ok = await sendInvoiceAlert({ team: access.viewTeam, name: '시험 묶음', invoiceNo: 'TEST.001', orders: [{ id: 'test', name: '시험 주문' }], by: access.email || '관리자', test: true });
@@ -35,9 +50,9 @@ export default function InvoiceAlertBell() {
   };
   return (
     <>
-      <button className={`nbell-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} title="알림" aria-label={`알림 ${unread.length}개`}>
+      <button className={`nbell-btn ${open ? 'on' : ''}`} onClick={() => setOpen(!open)} title="알림" aria-label={`알림 ${total}개`}>
         🔔
-        {unread.length > 0 && <span className="nbell-n">{unread.length > 9 ? '9+' : unread.length}</span>}
+        {total > 0 && <span className="nbell-n">{total > 9 ? '9+' : total}</span>}
       </button>
       {open && (
         <>
@@ -45,16 +60,32 @@ export default function InvoiceAlertBell() {
           <div className="nbell-pop" role="dialog" aria-label="알림">
             <div className="nbell-head">
               <b>🔔 알림</b>
-              {unread.length > 1 && (
-                <button className="link small" onClick={() => markSeen(unread.map((a) => a.id))}>
+              {total > 1 && (
+                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)))}>
                   모두 확인
                 </button>
               )}
             </div>
-            {unread.length === 0 ? (
+            {total === 0 ? (
               <p className="muted small nbell-empty">확인 안 한 알림이 없어요</p>
             ) : (
               <ul className="nbell-list">
+                {reps.map((x) => (
+                  <li key={`r-${x.r.id}`}>
+                    <span className="nbell-ic">📑</span>
+                    <button className="nbell-t nbell-open" onClick={() => openReport(x)} title="보고방에서 열기">
+                      <span className="nbell-kind">보고방 · {x.what}</span>
+                      <b className="nbell-name">{x.r.title || '(제목 없음)'}</b>
+                      <span className="nbell-no">{who(x.r.authorEmail || x.r.authorName || '')}</span>
+                    </button>
+                    <span className="nbell-side">
+                      <button className="small" onClick={() => markReportSeen(x.r)}>
+                        확인
+                      </button>
+                      <span className="muted small nbell-sub">{x.at ? alertTime(Date.parse(x.at)) : ''}</span>
+                    </span>
+                  </li>
+                ))}
                 {unread.map((a) => (
                   <li key={a.id}>
                     <span className="nbell-ic">🧾</span>

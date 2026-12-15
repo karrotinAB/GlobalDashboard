@@ -453,7 +453,12 @@ export default function App() {
         </main>
         <footer className="site-footer">© 2026 Karrot in AB</footer>
         <MiniCal />
-        <InvoiceAlertBell />
+        <InvoiceAlertBell
+          reportSrc={[
+            { team: isPersonal(viewTeam) ? null : viewTeam, on: !tradeOnly && (!isPersonal(viewTeam) || !!leaderRole), leaderRole: isPersonal(viewTeam) ? leaderRole : null, page: 'reports' },
+            { team: 'trade', on: canTrade && !leader, page: 'treports' },
+          ]}
+        />
       </div>
     </div>
   );
