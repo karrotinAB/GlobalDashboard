@@ -320,6 +320,43 @@ service cloud.firestore {
     }
     // 생일 한마디: 누구나 읽고, 내 이름으로만 25자까지 남김 · 지우기는 쓴 사람 · 관리자
     // 광장 그림 쪽지: 보낸 사람 = 나 · 받은 사람만 읽고 읽음 표시 · 지우기 (관리자는 모두)
+    // 🎨 텔레스트레이션: 진행 중엔 내 차례일 때 바로 앞 그림만 · 단어는 만든 사람만 · 끝나면 모두 공개
+    match /teleGames/{gid} {
+      function tg() { return get(/databases/$(database)/documents/teleGames/$(gid)).data; }
+      function tgPath() { return /databases/$(database)/documents/teleGames/$(gid); }
+      allow read: if isAny();
+      allow create: if isAny()
+        && request.resource.data.creator == myEmail()
+        && request.resource.data.chain is list
+        && request.resource.data.chain.size() >= 2 && request.resource.data.chain.size() <= 12
+        && request.resource.data.chain[0] == myEmail()
+        && request.resource.data.turn == 1
+        && request.resource.data.status == 'play'
+        && existsAfter(/databases/$(database)/documents/teleGames/$(gid)/steps/0);
+      allow update: if isAny()
+        && resource.data.status == 'play'
+        && resource.data.chain[resource.data.turn] == myEmail()
+        && request.resource.data.turn == resource.data.turn + 1
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['turn', 'status', 'guess', 'updatedAt', 'doneAt'])
+        && (request.resource.data.status == 'play' || (request.resource.data.status == 'done' && request.resource.data.turn == resource.data.chain.size()))
+        && existsAfter(/databases/$(database)/documents/teleGames/$(gid)/steps/$(string(resource.data.turn)));
+      allow delete: if isAny() && (resource.data.creator == myEmail() || isAdmin());
+
+      match /steps/{n} {
+        allow read: if isAny() && (resource.data.by == myEmail() || tg().status == 'done'
+          || (tg().status == 'play' && tg().chain[tg().turn] == myEmail() && resource.data.n == tg().turn - 1));
+        allow create: if isAny() && request.resource.data.by == myEmail()
+          && (!request.resource.data.keys().hasAny(['img']) || (request.resource.data.img is string && request.resource.data.img.size() < 900000))
+          && ((n == '0' && request.resource.data.n == 0 && !exists(tgPath()) && getAfter(tgPath()).data.creator == myEmail())
+            || (exists(tgPath()) && tg().status == 'play' && tg().chain[tg().turn] == myEmail() && request.resource.data.n == tg().turn && n == string(tg().turn)));
+        allow delete: if isAny() && (tg().creator == myEmail() || isAdmin());
+      }
+      match /secret/{d} {
+        allow read: if isAny() && (tg().creator == myEmail() || tg().status == 'done');
+        allow create: if isAny() && !exists(tgPath()) && getAfter(tgPath()).data.creator == myEmail();
+        allow delete: if isAny() && (tg().creator == myEmail() || isAdmin());
+      }
+    }
     match /plazaNotes/{id} {
       allow read: if isAny() && (resource.data.to == myEmail() || resource.data.from == myEmail() || isAdmin());
       allow create: if isAny()
