@@ -459,6 +459,16 @@ export default function Plaza() {
   const boxSize = (krw: number) => Math.round(34 + 52 * Math.sqrt(krw / maxKrw));
   const [truckOpen, setTruckOpen] = useState(false);
   const [pickBox, setPickBox] = useState<(typeof boxes)[number] | null>(null);
+  // 상자 오른쪽 클릭 → 🖐 손(던지기) · 🔥 불씨 · 🔨 망치 (이 화면에서만 · 나갔다 오면 상자 다시 정돈)
+  const [tool, setTool] = useState<BoxTool>('hand');
+  const [toolMenu, setToolMenu] = useState<{ x: number; y: number } | null>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && (setTool('hand'), setToolMenu(null));
+    const onMove = (e: PointerEvent) => ((PTR.x = e.clientX), (PTR.y = e.clientY));
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointermove', onMove);
+    return () => (window.removeEventListener('keydown', onKey), window.removeEventListener('pointermove', onMove));
+  }, []);
   // 가운데 게시판 → 공지사항 · 투표 · 게임 (주간 할일 · 알림에서 '#/plaza?board=notice&id=…' 로 바로 열림)
   const [boardOpen, setBoardOpen] = useState(() => /[?&](board|game)=/.test(window.location.hash));
   const readGo = () => {
@@ -502,7 +512,7 @@ export default function Plaza() {
   };
 
   return (
-    <div className={`pz pz-${sky} ${cloudy ? 'pz-cloudy' : ''} ${wx?.mode === 'snow' && wx.level >= 2 ? 'pz-snowy' : ''}`} style={{ '--dark': dark.toFixed(3), '--dusk': Math.max(0, dusk).toFixed(3) } as CSSProperties}>
+    <div className={`pz pz-${sky} pz-tool-${tool} ${cloudy ? 'pz-cloudy' : ''} ${wx?.mode === 'snow' && wx.level >= 2 ? 'pz-snowy' : ''}`} style={{ '--dark': dark.toFixed(3), '--dusk': Math.max(0, dusk).toFixed(3) } as CSSProperties}>
       {wx && <PlazaWeather mode={wx.mode} level={wx.level} />}
       <div className="pz-top">
         <button className="pz-back" onClick={back}>
@@ -675,7 +685,9 @@ export default function Plaza() {
                     alt={b.name}
                     size={boxSize(b.krw)}
                     style={{ width: `calc(${boxSize(b.krw)}px * var(--box-k, 1))` }}
+                    tool={tool}
                     onTap={() => setPickBox((cur) => (cur?.id === b.id ? null : b))}
+                    onMenu={(x, y) => setToolMenu({ x, y })}
                   />
                 ))
               )}
@@ -727,6 +739,32 @@ export default function Plaza() {
         </section>
       </div>
 
+      {toolMenu && (
+        <>
+          <div className="pz-tool-bg" onClick={() => setToolMenu(null)} onContextMenu={(e) => (e.preventDefault(), setToolMenu(null))} />
+          <div className="pz-tool-menu" style={{ left: toolMenu.x, top: toolMenu.y }}>
+            {(
+              [
+                ['hand', '🖐', '손 · 던지기'],
+                ['fire', '🔥', '불씨 · 가까이 대면 타요'],
+                ['hammer', '🔨', '망치 · 누르면 찌그러져요'],
+              ] as const
+            ).map(([k, ic, l]) => (
+              <button key={k} className={tool === k ? 'on' : ''} onClick={() => (setTool(k), setToolMenu(null))}>
+                <span>{ic}</span> {l}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {tool !== 'hand' && (
+        <div className="pz-tool-chip">
+          {tool === 'fire' ? '🔥 불씨' : '🔨 망치'} 들고 있어요 ·{' '}
+          <button className="link small" onClick={() => setTool('hand')}>
+            내려놓기 (Esc)
+          </button>
+        </div>
+      )}
       {drawTo && <DrawNote to={drawTo} fromEmail={me} fromName={myName} onClose={() => setDrawTo(null)} />}
       {inboxOpen && <Inbox notes={inbox} sent={sent} nameOf={(e) => nameOf(e) || e.split('@')[0]} onClose={() => setInboxOpen(false)} />}
     </div>
@@ -1331,19 +1369,98 @@ function StatueModal({ onClose, people }: { onClose: () => void; people: KingPer
 
 /** 📦 관리부 마당 상자: 눌러서 끌다 놓으면 던져짐 → 통통 튀다 멈춤 (큰 상자일수록 무겁게 · 덜 튐)
  *  자리는 이 화면에서만 (나갔다 오면 다시 정돈) · 살짝 누르기만 하면 그 상자 정보 */
-function ThrowBox({ on, alt, size, style, onTap }: { on: boolean; alt: string; size: number; style: CSSProperties; onTap: () => void }) {
+type BoxTool = 'hand' | 'fire' | 'hammer';
+const PTR = { x: -1e4, y: -1e4 }; // 마지막 마우스 자리 (불씨가 가까운지)
+function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: boolean; alt: string; size: number; style: CSSProperties; tool?: BoxTool; onTap: () => void; onMenu?: (x: number, y: number) => void }) {
   const el = useRef<HTMLImageElement>(null);
+  const flame = useRef<HTMLSpanElement>(null);
+  // 🔨 몇 번 맞았나 · 🔥 얼마나 탔나 (0~1)
+  const hit = useRef({ n: 0, sx: 1, sy: 1, tilt: 0 });
+  const burn = useRef({ p: 0, raf: 0, gone: false });
+  const [gone, setGone] = useState(false);
   const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
   // 무게: 34px(작은 상자) → 0 · 86px(큰 상자) → 1
   const heavy = Math.min(1, Math.max(0, (size - 34) / 52));
   const bounce = 0.42 - 0.24 * heavy; // 튀는 정도
   const grav = 2300 + 900 * heavy;
+  const need = 3 + Math.round(heavy * 4); // 큰 상자일수록 여러 번 (3 ~ 7번)
   const paint = () => {
     const s = st.current;
-    if (el.current) el.current.style.transform = `translate(${s.x}px, ${s.y}px) rotate(${s.r}deg)`;
+    const h = hit.current;
+    if (el.current) el.current.style.transform = `translate(${s.x}px, ${s.y}px) rotate(${s.r + h.tilt}deg) scale(${h.sx}, ${h.sy})`;
   };
-  useEffect(() => () => cancelAnimationFrame(st.current.raf), []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(st.current.raf);
+      cancelAnimationFrame(burn.current.raf);
+    },
+    [],
+  );
+  // 🔥 불씨를 들고 있으면: 마우스가 상자 가까이 오면 불이 붙고, 붙으면 혼자 끝까지 타서 사라짐
+  useEffect(() => {
+    if (tool !== 'fire' && burn.current.p === 0) return;
+    const b = burn.current;
+    let last = performance.now();
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const img = el.current;
+      if (!img || b.gone) return;
+      const r = img.getBoundingClientRect();
+      const near = Math.hypot(PTR.x - (r.left + r.width / 2), PTR.y - (r.top + r.height / 2)) < r.width * 0.55 + 22;
+      if (b.p === 0 && !(tool === 'fire' && near)) {
+        b.raf = requestAnimationFrame(loop);
+        return;
+      }
+      // 큰 상자는 오래 탐 (2.5 ~ 5초) · 불씨를 대고 있으면 더 빨리
+      b.p = Math.min(1, b.p + (dt / (2.5 + 2.5 * heavy)) * (tool === 'fire' && near ? 1.6 : 1));
+      const p = b.p;
+      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 ${4 + p * 12}px rgba(255, ${140 - p * 80}, 0, ${0.5 + p * 0.4}))`;
+      img.style.opacity = String(p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1);
+      const f = flame.current;
+      if (f) {
+        f.style.display = 'block';
+        f.style.left = `${r.left + r.width / 2}px`;
+        f.style.top = `${r.top + r.height * 0.55}px`;
+        f.style.fontSize = `${Math.max(16, r.width * (0.35 + p * 0.5))}px`;
+        f.style.opacity = String(p > 0.85 ? Math.max(0, 1 - (p - 0.85) / 0.15) : Math.min(1, p * 4));
+      }
+      if (p >= 1) {
+        b.gone = true;
+        setGone(true);
+        return;
+      }
+      b.raf = requestAnimationFrame(loop);
+    };
+    b.raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(b.raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tool]);
+  // 🔨 한 대: 점점 찌그러지고 납작하게 (need 번이면 완전히 납작)
+  const smash = () => {
+    const h = hit.current;
+    if (h.n >= need) return;
+    h.n += 1;
+    const k = h.n / need;
+    h.sy = 1 - 0.8 * k;
+    h.sx = 1 + 0.3 * k;
+    h.tilt = h.n >= need ? 0 : (Math.random() - 0.5) * 10 * (1 - k * 0.5);
+    const img = el.current;
+    if (!img) return;
+    // 맞는 순간 꾹 눌렸다 올라오기
+    img.style.transition = 'transform 0.09s ease-out';
+    const keep = h.sy;
+    h.sy = keep * 0.82;
+    paint();
+    window.setTimeout(() => {
+      h.sy = keep;
+      paint();
+      window.setTimeout(() => img && (img.style.transition = ''), 100);
+    }, 90);
+    img.style.filter = `saturate(${1 - k * 0.3}) brightness(${1 - k * 0.12}) contrast(${1 + k * 0.15})`;
+  };
+  if (gone) return <img className="pz-box pz-box-gone" src="./plaza/box.png" alt="" draggable={false} style={{ ...style, visibility: 'hidden' }} />;
   const bounds = () => {
     const img = el.current;
     // 벽: 광장 화면 (없으면 보이는 창) · 바닥: 상자 마당 바닥
@@ -1396,9 +1513,18 @@ function ThrowBox({ on, alt, size, style, onTap }: { on: boolean; alt: string; s
     s.raf = requestAnimationFrame(step(now));
   };
   return (
+    <>
+    <span ref={flame} className="pz-flame" aria-hidden="true">
+      🔥
+    </span>
     <img
       ref={el}
       className={`pz-box ${on ? 'on' : ''} ${st.current.flying || drag.current ? 'fly' : ''}`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onMenu?.(e.clientX, e.clientY);
+      }}
       src="./plaza/box.png"
       alt={alt}
       draggable={false}
@@ -1406,6 +1532,9 @@ function ThrowBox({ on, alt, size, style, onTap }: { on: boolean; alt: string; s
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
         e.stopPropagation();
+        if (e.button !== 0) return; // 오른쪽 클릭은 도구 고르기
+        if (tool === 'hammer') return smash();
+        if (tool === 'fire') return; // 불씨는 가까이 대기만
         const s = st.current;
         cancelAnimationFrame(s.raf);
         bounds();
@@ -1455,5 +1584,6 @@ function ThrowBox({ on, alt, size, style, onTap }: { on: boolean; alt: string; s
         st.current.raf = requestAnimationFrame(step(performance.now()));
       }}
     />
+    </>
   );
 }
