@@ -11256,3 +11256,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-addtag { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; width: 220px; padding: 8px; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(60, 30, 20, 0.2); }
 .mn-addtag input { width: 100%; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid #e3d6d2; border-radius: 8px; }
 .mn-book.adding { overflow: visible; z-index: 30; }
+/* 출고 관리 실제 입금: 📝 메모 버튼은 늘 금액 칸 바로 옆 (메모 글자 · 칸만 아래 줄) */
+.sh-recv { min-width: 196px; }
+.sh-money-row { display: grid; grid-template-columns: auto 30px; align-items: center; justify-content: start; column-gap: 4px; row-gap: 2px; }
+.sh-money-row .sh-memo, .sh-money-row .sh-memo-view { grid-column: 1 / -1; }
