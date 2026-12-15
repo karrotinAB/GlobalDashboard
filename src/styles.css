@@ -11058,3 +11058,6 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .mk-tools button:hover { background: #fbf1ec; }
 .mk-tools .muted { margin-left: 6px; }
 mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius: 3px; }
+.mk-edit { border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 8px 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; outline: none; font: inherit; overflow: auto; max-height: 360px; }
+.mk-edit:focus { border-color: #c9a59c; box-shadow: 0 0 0 3px rgba(140, 47, 60, .08); }
+.mk-edit:empty::before { content: attr(data-ph); color: #b3a7a3; }
