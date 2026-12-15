@@ -11230,3 +11230,5 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-save-btns { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: middle; }
 .mn-save-btns button { padding: 4px 12px; font-size: 13px; border-radius: 8px; }
 .mn-draft-note { margin: 6px 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff4d6; color: #6b4e12; font-size: 13px; }
+/* 📎 파일 · 드라이브 칸: 안쪽 여백만큼 왼쪽으로 당겨서 📎 가 옆 줄 글자와 같은 자리에서 시작 */
+.mn-body a.mn-file { margin-left: -13px; }
