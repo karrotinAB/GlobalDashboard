@@ -404,6 +404,12 @@ export default function Manual() {
   // ★ 별표 (사람마다) · 컬렉션 태그
   const starred = (b: ManualPage) => (b.starredBy ?? []).includes(me);
   const toggleStar = (b: ManualPage) => void patchManual(b.id, { starredBy: starred(b) ? (b.starredBy ?? []).filter((x) => x !== me) : [...(b.starredBy ?? []), me] });
+  // 책 카드 '＋ 컬렉션 넣기' (태그 없는 책)
+  const [addTag, setAddTag] = useState<string | null>(null);
+  const putTag = async (b: ManualPage, t: string) => {
+    setAddTag(null);
+    await patchManual(b.id, { tags: [...(b.tags ?? []).filter((x) => x !== t), t] });
+  };
   const allTags = useMemo(() => {
     const m = new Map<string, number>();
     for (const b of kids.get('') ?? []) for (const t of b.tags ?? []) m.set(t, (m.get(t) ?? 0) + 1);
@@ -460,7 +466,7 @@ export default function Manual() {
   }, [books, pickedColors]);
   const colorOf = (b: ManualPage) => (b.tags?.[0] && tagColor.get(b.tags[0])) || bookColor(b.id);
   const bookCard = (b: ManualPage, onClick: () => void, lib = false) => (
-    <div key={b.id} role="button" tabIndex={0} className="mn-book" onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: colorOf(b) }}>
+    <div key={b.id} role="button" tabIndex={0} className={`mn-book ${addTag === b.id ? 'adding' : ''}`} onClick={onClick} onKeyDown={(e) => e.key === 'Enter' && onClick()} style={{ ['--bk' as string]: colorOf(b) }}>
       <span className="mn-book-cover">
         <span className="mn-book-ic">{b.icon || '📘'}</span>
         <span className="mn-book-t">{b.title || '제목 없음'}</span>
@@ -493,8 +499,33 @@ export default function Manual() {
                 # {t}
               </button>
             ))
-          ) : (
+          ) : readOnly ? (
             <span className="mn-tag none">컬렉션 없음</span>
+          ) : (
+            <span className="mn-addtag-wrap" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+              <button className="mn-tag none add" title="이 매뉴얼을 컬렉션에 넣기" onClick={() => setAddTag(addTag === b.id ? null : b.id)}>
+                ＋ 컬렉션 넣기
+              </button>
+              {addTag === b.id && (
+                <span className="mn-addtag">
+                  {allTags.map(([t]) => (
+                    <button key={t} style={{ ['--tg' as string]: tagColor.get(t) }} className="mn-tag" onClick={() => void putTag(b, t)}>
+                      # {t}
+                    </button>
+                  ))}
+                  <input
+                    autoFocus
+                    placeholder="새 컬렉션 이름 + Enter"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setAddTag(null);
+                      if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+                      const t = (e.target as HTMLInputElement).value.trim().replace(/^#/, '');
+                      if (t) void putTag(b, t);
+                    }}
+                  />
+                </span>
+              )}
+            </span>
           )}
         </span>
         {(() => {

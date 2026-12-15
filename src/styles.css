@@ -11249,3 +11249,10 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mn-body:not(.mn-read) p:has(> br:only-child) { position: relative; }
 .mn-body:not(.mn-read) p:has(> a.mn-file) + p:has(> br:only-child)::after,
 .mn-body:not(.mn-read) div.mn-indent:has(> p > a.mn-file) + p:has(> br:only-child)::after { content: '빈 줄'; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); font-size: 11px; color: #c4b3ad; border: 1px dashed #e0d2cd; border-radius: 6px; padding: 0 6px; pointer-events: none; }
+/* 매뉴얼 책 카드: ＋ 컬렉션 넣기 */
+.mn-addtag-wrap { position: relative; display: inline-flex; }
+.mn-tag.none.add { border-style: dashed; color: #8a6d64; cursor: pointer; }
+.mn-tag.none.add:hover { background: #fff; border-color: #b9a39c; }
+.mn-addtag { position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; display: flex; flex-wrap: wrap; gap: 6px; width: 220px; padding: 8px; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(60, 30, 20, 0.2); }
+.mn-addtag input { width: 100%; font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid #e3d6d2; border-radius: 8px; }
+.mn-book.adding { overflow: visible; z-index: 30; }
