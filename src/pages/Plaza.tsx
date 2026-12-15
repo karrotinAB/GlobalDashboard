@@ -742,7 +742,19 @@ export default function Plaza() {
       {toolMenu && (
         <>
           <div className="pz-tool-bg" onClick={() => setToolMenu(null)} onContextMenu={(e) => (e.preventDefault(), setToolMenu(null))} />
-          <div className="pz-tool-menu" style={{ left: toolMenu.x, top: toolMenu.y }}>
+          <div
+            className="pz-tool-menu"
+            style={{ left: toolMenu.x, top: toolMenu.y }}
+            ref={(m) => {
+              // 화면 밖으로 안 나가게: 넘치면 마우스 왼쪽 · 위로
+              if (!m) return;
+              const r = m.getBoundingClientRect();
+              const x = toolMenu.x + r.width > window.innerWidth - 8 ? Math.max(8, toolMenu.x - r.width) : toolMenu.x;
+              const y = toolMenu.y + r.height > window.innerHeight - 8 ? Math.max(8, toolMenu.y - r.height) : toolMenu.y;
+              m.style.left = `${x}px`;
+              m.style.top = `${y}px`;
+            }}
+          >
             {(
               [
                 ['hand', '🖐', '손 · 던지기'],
@@ -1414,7 +1426,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
   const el = useRef<HTMLImageElement>(null);
   // 🔨 몇 번 맞았나 · 🔥 얼마나 탔나 (0~1)
   const hit = useRef({ n: 0, lx: 1, ly: 1, dip: 1, tilt: 0 }); // lx · ly: 상자 자체 가로 · 세로 면이 얼마나 찌그러졌나
-  const burn = useRef({ p: 0, raf: 0, gone: false, lit: false, acc: 0 });
+  const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; aura: HTMLDivElement | null }>({ p: 0, raf: 0, gone: false, acc: 0, aura: null });
   const [gone, setGone] = useState(false);
   const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
@@ -1436,6 +1448,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
     () => () => {
       cancelAnimationFrame(st.current.raf);
       cancelAnimationFrame(burn.current.raf);
+      burn.current.aura?.remove();
     },
     [],
   );
@@ -1459,34 +1472,47 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       b.p = Math.min(1, b.p + (dt / (2.5 + 2.5 * heavy)) * (tool === 'fire' && near ? 1.6 : 1));
       const p = b.p;
       const W = r.width;
-      // 처음 붙는 순간: 화르륵 (불티가 확 튐)
-      if (!b.lit) {
-        b.lit = true;
-        for (let i = 0; i < 14; i++) puff('spark', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.7, W);
-        for (let i = 0; i < 6; i++) puff('flame', r.left + W * (0.15 + Math.random() * 0.7), r.top + r.height * 0.8, W);
+      // 처음 붙는 순간: 화르륵 (불티가 확 튐) + 상자를 감싸는 불꽃
+      if (!b.aura) {
+        for (let i = 0; i < 12; i++) puff('spark', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.7, W);
+        const a = document.createElement('div');
+        a.className = 'pz-burn';
+        // 불꽃 혀: 아래 · 양옆 · 위 가장자리에 빙 둘러서 (x, y 는 상자 안 비율)
+        const spots: [number, number, number][] = [
+          [0.1, 1, 1], [0.35, 1, 1.15], [0.62, 1, 1.1], [0.9, 1, 1],
+          [0, 0.72, 0.85], [1, 0.72, 0.85], [0.02, 0.4, 0.75], [0.98, 0.4, 0.75],
+          [0.22, 0.12, 0.8], [0.5, 0.05, 0.95], [0.78, 0.12, 0.8],
+        ];
+        for (const [x, y, k] of spots) {
+          const t = document.createElement('i');
+          t.style.cssText = `left:${x * 100}%;top:${y * 100}%;--t:${k};animation-duration:${0.22 + Math.random() * 0.18}s;animation-delay:${-Math.random()}s`;
+          a.appendChild(t);
+        }
+        fxLayer().appendChild(a);
+        b.aura = a;
       }
-      // 위에서부터 타 들어감: 남은 부분(아래)만 보이고 경계는 그을린 색
-      const eat = Math.max(0, (p - 0.3) / 0.7) * 100;
-      const edge = 100 - eat;
-      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.7}) drop-shadow(0 0 ${6 + p * 16}px rgba(255, ${150 - p * 90}, 0, ${0.6 + p * 0.35}))`;
-      const m = eat > 0 ? `linear-gradient(to top, #000 ${Math.max(0, edge - 6)}%, rgba(0,0,0,.5) ${edge}%, transparent ${Math.min(100, edge + 4)}%)` : '';
-      img.style.maskImage = m;
-      img.style.webkitMaskImage = m;
-      // 불꽃 혀 · 불티 · 연기: 타는 만큼 많이 (큰 상자는 더 크게)
-      const top = r.top + r.height * (eat / 100); // 지금 타고 있는 줄
-      const rate = (8 + 46 * Math.min(1, p * 2.2)) * (0.7 + heavy * 0.6) * dt;
-      b.acc += rate;
+      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 ${6 + p * 14}px rgba(255, ${140 - p * 80}, 0, ${0.6 + p * 0.35}))`;
+      const fade = p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
+      img.style.opacity = String(fade);
+      // 불꽃은 상자를 따라다니고, 타는 만큼 커짐 (처음엔 화르륵 확 커졌다가)
+      const au = b.aura;
+      au.style.left = `${r.left}px`;
+      au.style.top = `${r.top}px`;
+      au.style.width = `${W}px`;
+      au.style.height = `${r.height}px`;
+      au.style.setProperty('--w', `${Math.max(12, W * 0.3)}px`);
+      au.style.setProperty('--k', String((0.5 + 0.6 * Math.min(1, p * 2.5)) * (p > 0.85 ? Math.max(0.2, 1 - (p - 0.85) / 0.15) : 1)));
+      au.style.opacity = String(p > 0.85 ? Math.max(0, 1 - (p - 0.85) / 0.15) : Math.min(1, p * 10));
+      // 가끔 불티 · 연기
+      b.acc += (3 + 8 * p) * dt;
       while (b.acc >= 1) {
         b.acc -= 1;
         const x = r.left + W * (0.1 + Math.random() * 0.8);
-        puff('flame', x, top + r.height * (0.05 + Math.random() * 0.25), W * (0.8 + p * 0.6));
-        if (Math.random() < 0.45) puff('spark', x, top, W);
-        if (p > 0.25 && Math.random() < 0.18) puff('smoke', x, top - W * 0.2, W);
+        puff('spark', x, r.top + r.height * 0.3, W);
+        if (p > 0.3 && Math.random() < 0.35) puff('smoke', x, r.top - W * 0.1, W);
       }
       if (p >= 1) {
-        // 다 타면: 재가 흩날리고 연기 한 번
-        for (let i = 0; i < 12; i++) puff('ash', r.left + W * Math.random(), r.bottom - 4, W);
-        for (let i = 0; i < 4; i++) puff('smoke', r.left + W * (0.2 + Math.random() * 0.6), r.bottom - W * 0.3, W);
+        au.remove();
         b.gone = true;
         setGone(true);
         return;
