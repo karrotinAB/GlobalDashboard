@@ -1394,15 +1394,6 @@ function fxLayer() {
   }
   return l;
 }
-/** 🔨 "쾅!" 글자 */
-function bang(x: number, y: number, text: string, big: boolean) {
-  const d = document.createElement('b');
-  d.className = `pz-fx pz-fx-bang ${big ? 'big' : ''}`;
-  d.textContent = text;
-  d.style.cssText = `left:${x}px;top:${y}px;--rot:${(Math.random() - 0.5) * 24}deg`;
-  d.addEventListener('animationend', () => d.remove());
-  fxLayer().appendChild(d);
-}
 function puff(kind: Fx, x: number, y: number, size: number) {
   const d = document.createElement('i');
   d.className = `pz-fx pz-fx-${kind}`;
@@ -1426,7 +1417,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
   const el = useRef<HTMLImageElement>(null);
   // 🔨 몇 번 맞았나 · 🔥 얼마나 탔나 (0~1)
   const hit = useRef({ n: 0, lx: 1, ly: 1, dip: 1, tilt: 0 }); // lx · ly: 상자 자체 가로 · 세로 면이 얼마나 찌그러졌나
-  const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; aura: HTMLDivElement | null }>({ p: 0, raf: 0, gone: false, acc: 0, aura: null });
+  const burn = useRef({ p: 0, raf: 0, gone: false, acc: 0 });
   const [gone, setGone] = useState(false);
   const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
@@ -1448,7 +1439,6 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
     () => () => {
       cancelAnimationFrame(st.current.raf);
       cancelAnimationFrame(burn.current.raf);
-      burn.current.aura?.remove();
     },
     [],
   );
@@ -1472,47 +1462,16 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       b.p = Math.min(1, b.p + (dt / (2.5 + 2.5 * heavy)) * (tool === 'fire' && near ? 1.6 : 1));
       const p = b.p;
       const W = r.width;
-      // 처음 붙는 순간: 화르륵 (불티가 확 튐) + 상자를 감싸는 불꽃
-      if (!b.aura) {
-        for (let i = 0; i < 12; i++) puff('spark', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.7, W);
-        const a = document.createElement('div');
-        a.className = 'pz-burn';
-        // 불꽃 혀: 아래 · 양옆 · 위 가장자리에 빙 둘러서 (x, y 는 상자 안 비율)
-        const spots: [number, number, number][] = [
-          [0.1, 1, 1], [0.35, 1, 1.15], [0.62, 1, 1.1], [0.9, 1, 1],
-          [0, 0.72, 0.85], [1, 0.72, 0.85], [0.02, 0.4, 0.75], [0.98, 0.4, 0.75],
-          [0.22, 0.12, 0.8], [0.5, 0.05, 0.95], [0.78, 0.12, 0.8],
-        ];
-        for (const [x, y, k] of spots) {
-          const t = document.createElement('i');
-          t.style.cssText = `left:${x * 100}%;top:${y * 100}%;--t:${k};animation-duration:${0.22 + Math.random() * 0.18}s;animation-delay:${-Math.random()}s`;
-          a.appendChild(t);
-        }
-        fxLayer().appendChild(a);
-        b.aura = a;
-      }
-      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 ${6 + p * 14}px rgba(255, ${140 - p * 80}, 0, ${0.6 + p * 0.35}))`;
+      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 ${6 + p * 14}px rgba(255, ${90 - p * 60}, 20, ${0.65 + p * 0.3}))`;
       const fade = p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
       img.style.opacity = String(fade);
-      // 불꽃은 상자를 따라다니고, 타는 만큼 커짐 (처음엔 화르륵 확 커졌다가)
-      const au = b.aura;
-      au.style.left = `${r.left}px`;
-      au.style.top = `${r.top}px`;
-      au.style.width = `${W}px`;
-      au.style.height = `${r.height}px`;
-      au.style.setProperty('--w', `${Math.max(12, W * 0.3)}px`);
-      au.style.setProperty('--k', String((0.5 + 0.6 * Math.min(1, p * 2.5)) * (p > 0.85 ? Math.max(0.2, 1 - (p - 0.85) / 0.15) : 1)));
-      au.style.opacity = String(p > 0.85 ? Math.max(0, 1 - (p - 0.85) / 0.15) : Math.min(1, p * 10));
-      // 가끔 불티 · 연기
-      b.acc += (3 + 8 * p) * dt;
+      // 연기만 조금씩 (탈수록 많이)
+      b.acc += (1.5 + 7 * p) * (0.7 + heavy * 0.6) * dt;
       while (b.acc >= 1) {
         b.acc -= 1;
-        const x = r.left + W * (0.1 + Math.random() * 0.8);
-        puff('spark', x, r.top + r.height * 0.3, W);
-        if (p > 0.3 && Math.random() < 0.35) puff('smoke', x, r.top - W * 0.1, W);
+        puff('smoke', r.left + W * (0.2 + Math.random() * 0.6), r.top + r.height * 0.2, W);
       }
       if (p >= 1) {
-        au.remove();
         b.gone = true;
         setGone(true);
         return;
@@ -1569,7 +1528,6 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
     );
     const n = flat ? 3 : last ? 14 : 7;
     for (let i = 0; i < n; i++) puff('dust', r.left + r.width * Math.random(), r.bottom - 3, r.width);
-    if (!flat) bang(r.left + r.width / 2 + (Math.random() - 0.5) * r.width * 0.5, r.top - 6, last ? '콰앙!' : Math.random() < 0.5 ? '쾅!' : '꽝!', last || heavy > 0.6);
   };
   if (gone) return <img className="pz-box pz-box-gone" src="./plaza/box.png" alt="" draggable={false} style={{ ...style, visibility: 'hidden' }} />;
   const bounds = () => {
@@ -1592,6 +1550,25 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       minY: T - r.top + s.y,
       floor: Math.min(yard ? yard.bottom : B, B) - r.bottom + s.y,
     };
+  };
+  // 화면 밖으로 안 나가게: 돌아가거나 찌그러져 크기가 바뀌어도 지금 보이는 모양 그대로 재서 밀어 넣음
+  const keepIn = () => {
+    const img = el.current;
+    if (!img) return false;
+    const s = st.current;
+    const r = img.getBoundingClientRect();
+    const fr = img.closest('.pz-field')?.getBoundingClientRect();
+    const L = Math.max(fr?.left ?? 0, 0) + 2;
+    const R = Math.min(fr?.right ?? window.innerWidth, window.innerWidth) - 2;
+    const T = Math.max(fr?.top ?? 0, 0) + 2;
+    const B = Math.min(fr?.bottom ?? window.innerHeight, window.innerHeight) - 2;
+    let hitWall = false;
+    if (r.left < L) (s.x += L - r.left), (s.vx = Math.abs(s.vx) * bounce), (hitWall = true);
+    else if (r.right > R) (s.x -= r.right - R), (s.vx = -Math.abs(s.vx) * bounce), (hitWall = true);
+    if (r.top < T) (s.y += T - r.top), (s.vy = Math.abs(s.vy) * bounce), (hitWall = true);
+    else if (r.bottom > B) (s.y -= r.bottom - B), (s.vy = s.vy > 140 ? -s.vy * bounce : 0), (hitWall = true);
+    if (hitWall) paint();
+    return hitWall;
   };
   const step = (last: number) => (now: number) => {
     const s = st.current;
@@ -1622,6 +1599,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       s.r += (target - s.r) * Math.min(1, dt * 10);
     }
     paint();
+    keepIn();
     if (ground && s.vy === 0 && Math.abs(s.vx) < 4 && Math.abs(s.vr) < 4 && Math.abs(Math.round(s.r / 90) * 90 - s.r) < 0.5) {
       s.flying = false;
       return;
@@ -1670,6 +1648,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
         d.hist.push({ t, x: s.x, y: s.y });
         while (d.hist.length > 2 && t - d.hist[0].t > 90) d.hist.shift();
         paint();
+        keepIn();
       }}
       onPointerUp={(e) => {
         const d = drag.current;
