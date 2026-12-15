@@ -1643,11 +1643,12 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       draggable={false}
       style={{ ...style, touchAction: 'none' }}
       onClick={(e) => e.stopPropagation()}
+      onMouseDown={(e) => e.preventDefault()} // 끌 때 주변 글자가 파랗게 긁히지 않게
       onPointerDown={(e) => {
         e.stopPropagation();
         if (e.button !== 0) return; // 오른쪽 클릭은 도구 고르기
-        if (tool === 'hammer') return smash();
-        if (tool === 'fire') return; // 불씨는 가까이 대기만
+        e.preventDefault();
+        // 망치 · 불씨를 들고 있어도 끌면 던져짐 (망치는 끌지 않고 누르기만 하면 쾅)
         const s = st.current;
         cancelAnimationFrame(s.raf);
         bounds();
@@ -1678,7 +1679,8 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
         const s = st.current;
         if (!d.moved) {
           if (!s.flying) el.current?.classList.remove('fly');
-          onTap();
+          if (tool === 'hammer') smash();
+          else if (tool === 'hand') onTap();
           return;
         }
         // 던지는 속도: 마지막 0.09초 움직임 · 무거우면 덜 날아감

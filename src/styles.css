@@ -11150,3 +11150,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
   50% { transform: translate(-50%, -92%) scale(calc(var(--k) * 1.05), calc(var(--k) * 1.15)) skewX(4deg); }
   100% { transform: translate(-50%, -90%) scale(calc(var(--k) * 0.92), calc(var(--k) * 1.3)) skewX(-3deg); }
 }
+/* 광장: 상자 끌기 · 망치질 때 글자가 파랗게 선택되지 않게 */
+.pz-field, .pz-field * { -webkit-user-select: none; user-select: none; }
+.pz-field input, .pz-field textarea, .pz-field [contenteditable] { -webkit-user-select: text; user-select: text; }
+.pz-box { -webkit-user-drag: none; }
