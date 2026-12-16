@@ -123,6 +123,19 @@ export async function prevStep(g: TeleGame): Promise<TeleStep | null> {
   return s.exists() ? (s.data() as TeleStep) : null;
 }
 /** 끝난 게임: 모든 그림 · 답 · 단어 */
+/** 끝난 게임의 처음 단어만 (목록에 보여주기 · 한 번 읽으면 기억) */
+const wordCache = new Map<string, Promise<string>>();
+export function doneWord(id: string): Promise<string> {
+  if (!wordCache.has(id))
+    wordCache.set(
+      id,
+      getDoc(doc(db, 'teleGames', id, 'secret', 'word')).then(
+        (w) => (w.data()?.word as string) ?? '',
+        () => '',
+      ),
+    );
+  return wordCache.get(id)!;
+}
 export async function fullGame(g: TeleGame): Promise<{ steps: TeleStep[]; word: string }> {
   const [ss, w] = await Promise.all([getDocs(collection(db, 'teleGames', g.id, 'steps')), getDoc(doc(db, 'teleGames', g.id, 'secret', 'word'))]);
   return { steps: ss.docs.map((d) => d.data() as TeleStep).sort((a, b) => a.n - b.n), word: (w.data()?.word as string) ?? '' };

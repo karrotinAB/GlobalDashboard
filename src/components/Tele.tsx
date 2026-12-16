@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DrawPad from './DrawPad';
 import { isPlazaPerson, usePeople, useNameOf } from './AddressBook';
 import { useAccess } from './AuthGate';
-import { deleteTele, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
+import { deleteTele, doneWord, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
 
 type View = { k: 'lobby' } | { k: 'new' } | { k: 'play'; id: string } | { k: 'see'; id: string };
 const shuffle = <T,>(a: T[]) => {
@@ -73,6 +73,31 @@ function TodayWord({ me, madeToday, onStart }: { me: string; madeToday: boolean;
   );
 }
 
+/** 끝난 게임: 처음 단어 → 마지막 답 (맞혔는지) */
+function DoneWord({ g }: { g: TeleGame }) {
+  const [word, setWord] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    void doneWord(g.id).then((w) => live && setWord(w));
+    return () => {
+      live = false;
+    };
+  }, [g.id]);
+  if (word === null) return null;
+  const ok = sameWord(word, g.guess);
+  return (
+    <span className={`tl-li-word ${ok ? 'ok' : 'no'}`}>
+      단어 <b>{word || '?'}</b>
+      {g.guess && (
+        <>
+          {' '}
+          → 답 <b>{g.guess}</b> {ok ? '⭕' : '❌'}
+        </>
+      )}
+    </span>
+  );
+}
+
 function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { title: string; empty: string; list: TeleGame[]; me: string; nameOf: (e?: string, f?: string) => string; action?: (g: TeleGame) => string; onOpen: (g: TeleGame) => void; hot?: boolean }) {
   if (!list.length && !empty) return null;
   return (
@@ -94,6 +119,7 @@ function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { tit
                     <span className="muted small">
                       {md(x.createdAt)} · {x.chain.length}명
                     </span>
+                    {x.status === 'done' && <DoneWord g={x} />}
                     {x.status === 'play' && (
                       <span className="tl-li-state">
                         {x.turn}/{x.chain.length} · {x.chain[x.turn] === me ? '내 차례' : `${who} 차례`}
