@@ -4,9 +4,16 @@
 //   teleGames/{id}/secret/word = { word }   ← 만든 사람만 · 끝나면 모두 (진행 중에 단어가 새지 않게)
 //   보안 규칙: 내 차례일 때 바로 앞 그림만 볼 수 있음 · 끝나면 모두 다 보임
 import { useEffect, useState } from 'react';
-import { collection, doc, getDoc, getDocs, limit, onSnapshot, query, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, limit, onSnapshot, query, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
+
+/** ⭐ 끝난 게임 즐겨찾기 켜기/끄기 (나만의 표시) */
+export async function toggleTeleStar(g: TeleGame, me: string) {
+  if (DATA_MODE === 'local') return;
+  const on = g.stars?.includes(me);
+  await updateDoc(doc(db, 'teleGames', g.id), { stars: on ? arrayRemove(me) : arrayUnion(me) });
+}
 
 export interface TeleGame {
   id: string;
@@ -21,6 +28,7 @@ export interface TeleGame {
   createdAt: string;
   updatedAt?: string;
   doneAt?: string;
+  stars?: string[]; // ⭐ 즐겨찾기한 사람 이메일
 }
 export interface TeleStep {
   n: number;

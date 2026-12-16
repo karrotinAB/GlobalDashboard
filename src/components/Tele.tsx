@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import DrawPad from './DrawPad';
 import { isPlazaPerson, usePeople, useNameOf } from './AddressBook';
 import { useAccess } from './AuthGate';
-import { deleteTele, doneWord, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
+import { deleteTele, doneWord, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, toggleTeleStar, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
 
 type View = { k: 'lobby' } | { k: 'new' } | { k: 'play'; id: string } | { k: 'see'; id: string };
 const shuffle = <T,>(a: T[]) => {
@@ -46,6 +46,8 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   // 끝난 게임: 방금 끝난 게 맨 위 (끝난 시각 순)
   const endOf = (x: TeleGame) => x.doneAt || x.updatedAt || x.createdAt || '';
   const done = list.filter((x) => x.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)));
+  const [starOnly, setStarOnly] = useState(false);
+  const starred = done.filter((x) => x.stars?.includes(me));
   // 시작은 몇 번이든 · 오늘 만든 게임 수만큼 다음 단어로 (하루 안에 같은 단어 안 나옴)
   const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
   return (
@@ -54,7 +56,23 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
       {games === null && <p className="muted small">불러오는 중…</p>}
       <TeleList title="✏️ 내 차례" empty="지금 내 차례인 게임이 없어요" list={mine} me={me} nameOf={nameOf} action={(x) => (isLastTurn(x) ? '맞히기' : '그리기')} onOpen={(x) => setView({ k: 'play', id: x.id })} hot />
       <TeleList title="⏳ 진행 중 (내가 낀 게임)" empty="" list={waiting} me={me} nameOf={nameOf} onOpen={() => {}} />
-      <TeleList title="🖼 끝난 게임" empty="아직 끝난 게임이 없어요" list={done} me={me} nameOf={nameOf} action={() => '흐름 보기'} onOpen={(x) => setView({ k: 'see', id: x.id })} />
+      <TeleList
+        title={
+          <>
+            🖼 끝난 게임{' '}
+            <button className={`tl-staronly ${starOnly ? 'on' : ''}`} onClick={() => setStarOnly((v) => !v)}>
+              ⭐ 즐겨찾기만 {starred.length > 0 && starred.length}
+            </button>
+          </>
+        }
+        empty={starOnly ? '⭐ 누른 게임이 없어요 — 게임 오른쪽 ☆을 눌러 보세요' : '아직 끝난 게임이 없어요'}
+        list={starOnly ? starred : done}
+        me={me}
+        nameOf={nameOf}
+        action={() => '흐름 보기'}
+        onOpen={(x) => setView({ k: 'see', id: x.id })}
+        star
+      />
     </div>
   );
 }
@@ -101,7 +119,7 @@ function DoneWord({ g }: { g: TeleGame }) {
   );
 }
 
-function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { title: string; empty: string; list: TeleGame[]; me: string; nameOf: (e?: string, f?: string) => string; action?: (g: TeleGame) => string; onOpen: (g: TeleGame) => void; hot?: boolean }) {
+function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot, star }: { title: React.ReactNode; star?: boolean; empty: string; list: TeleGame[]; me: string; nameOf: (e?: string, f?: string) => string; action?: (g: TeleGame) => string; onOpen: (g: TeleGame) => void; hot?: boolean }) {
   if (!list.length && !empty) return null;
   return (
     <section className={`tl-sec ${hot && list.length ? 'hot' : ''}`}>
@@ -146,6 +164,15 @@ function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { tit
                     })}
                   </div>
                 </div>
+                {star && (
+                  <button
+                    className={`tl-star ${x.stars?.includes(me) ? 'on' : ''}`}
+                    title={x.stars?.includes(me) ? '즐겨찾기 빼기' : '즐겨찾기 (나만 보여요)'}
+                    onClick={() => void toggleTeleStar(x, me).catch((e) => alert('즐겨찾기 실패: ' + (e as Error).message))}
+                  >
+                    {x.stars?.includes(me) ? '★' : '☆'}
+                  </button>
+                )}
                 {action && (
                   <button className={hot ? 'primary small' : 'small'} onClick={() => onOpen(x)}>
                     {action(x)}

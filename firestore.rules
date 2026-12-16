@@ -361,6 +361,15 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['turn', 'status', 'guess', 'updatedAt', 'doneAt'])
         && (request.resource.data.status == 'play' || (request.resource.data.status == 'done' && request.resource.data.turn == resource.data.chain.size()))
         && existsAfter(/databases/$(database)/documents/teleGames/$(gid)/steps/$(string(resource.data.turn)));
+      // ⭐ 즐겨찾기: 끝난 게임에서 낀 사람이 자기 이메일만 넣고 빼기
+      allow update: if isAny()
+        && resource.data.status == 'done'
+        && myEmail() in resource.data.chain
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stars'])
+        && request.resource.data.stars is list
+        && request.resource.data.stars.toSet().difference(resource.data.get('stars', []).toSet())
+             .union(resource.data.get('stars', []).toSet().difference(request.resource.data.stars.toSet()))
+             .hasOnly([myEmail()]);
       allow delete: if isAny() && (resource.data.creator == myEmail() || isAdmin());
 
       match /steps/{n} {
