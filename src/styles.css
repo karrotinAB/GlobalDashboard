@@ -11532,3 +11532,11 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mkt-ib { min-height: 32px; padding: 3px 12px; font-size: 12.5px; border-radius: 8px; white-space: nowrap; }
 .mkt-msg { color: #23703a; white-space: nowrap; }
 @media (max-width: 760px) { .mkt-bar { flex-wrap: wrap; } }
+/* 마케팅 달력: 예전 기록 CSV 넣기 (관리자) */
+.mkci-open { display: flex; justify-content: flex-end; margin: -8px 0 4px; }
+.mkci { width: min(640px, 94vw); }
+.mkci-h { margin: 14px 0 6px; font-weight: 700; }
+.mkci-map { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.mkci-map .mk-f { grid-template-columns: 78px 1fr; }
+.mkci-prev { margin: 6px 0; padding-left: 18px; max-height: 160px; overflow: auto; }
+@media (max-width: 600px) { .mkci-map { grid-template-columns: 1fr; } }

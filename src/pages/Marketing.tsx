@@ -7,6 +7,7 @@ import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, tagO
 import { useNameOf } from '../components/AddressBook';
 import MktInsights, { CREATOR_TABLES } from '../components/MktInsights';
 import MktBrand from '../components/MktBrand';
+import MktCalImport from '../components/MktCalImport';
 import { MarkArea, MarkView } from '../components/MarkText';
 import { MktTableBox } from '../components/MktTable';
 
@@ -78,7 +79,7 @@ export default function Marketing() {
       </aside>
 
       <section className="mk-main">
-        {sec === 'pipeline' && <Pipeline posts={of('post')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} />}
+        {sec === 'pipeline' && <Pipeline posts={of('post')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} canImport={admin && !acc.auditor} me={acc.email} />}
         {sec === 'projects' && (
           <Table
             title="Projects"
@@ -108,7 +109,8 @@ export default function Marketing() {
 }
 
 /* ---------- 📅 콘텐츠 달력 ---------- */
-function Pipeline({ posts, month, setMonth, canEdit, onEdit }: { posts: MktItem[]; month: string; setMonth: (m: string) => void; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void }) {
+function Pipeline({ posts, month, setMonth, canEdit, onEdit, canImport, me }: { posts: MktItem[]; month: string; setMonth: (m: string) => void; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void; canImport: boolean; me: string }) {
+  const [importing, setImporting] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<string | null>(null);
   const today = isoOf(new Date());
@@ -135,6 +137,14 @@ function Pipeline({ posts, month, setMonth, canEdit, onEdit }: { posts: MktItem[
   return (
     <>
       <h2 className="mk-h">Marketing Schedule</h2>
+      {canImport && (
+        <div className="mkci-open">
+          <button className="link small" onClick={() => setImporting(true)} title="관리자에게만 보여요">
+            📥 예전 기록 CSV로 넣기
+          </button>
+        </div>
+      )}
+      {importing && <MktCalImport me={me} onClose={() => setImporting(false)} />}
       <div className="mk-month">
         <b>
           {y}년 {m}월
