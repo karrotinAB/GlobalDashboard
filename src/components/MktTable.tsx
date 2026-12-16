@@ -145,7 +145,22 @@ const statusTone = (v: string) => {
   if (/interest|inbound|contact|관심|문의/.test(t)) return TONE.warm;
   return TONE.plain;
 };
-const tagColor = (v: string, status = false) => (status ? statusTone(v) : TONE.plain);
+// 나라 · 언어 · 플랫폼 같은 태그는 값마다 다른 연한 색 (노션처럼)
+const TAG_COLORS = [
+  ['#fbe1ea', '#a32a5c'],
+  ['#e1edfa', '#1f5d99'],
+  ['#e3f2e6', '#23703a'],
+  ['#fbf0d0', '#8a6510'],
+  ['#fde8d7', '#a5520f'],
+  ['#ece6f7', '#5a3e9a'],
+  ['#eeeae8', '#5b4a42'],
+] as const;
+const hashColor = (v: string) => {
+  let h = 0;
+  for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return TAG_COLORS[h % TAG_COLORS.length];
+};
+const tagColor = (v: string, status = false) => (status ? statusTone(v) : hashColor(v));
 const isStatusHead = (h: string) => /status|상태/i.test(h);
 const numOf = (v: string) => {
   const m = /^(-?[\d,.]+)\s*([kKmM만천]?)$/.exec(v.trim());
@@ -207,7 +222,7 @@ function Cell({ kind, v, onTag, status }: { kind: ColKind; v: string; onTag: (t:
 }
 
 /** 표 보기 (검색 · 칸 눌러 정렬 · 태그 눌러 거르기 · 줄 눌러 자세히) */
-export function TableView({ head, rows }: { head: string[]; rows: string[][] }) {
+export function TableView({ head, rows, tools }: { head: string[]; rows: string[][]; tools?: React.ReactNode }) {
   const kinds = useMemo(() => head.map((h, i) => kindOf(h, rows.map((r) => r[i]))), [head, rows]);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<{ i: number; dir: 1 | -1 } | null>(null);
@@ -244,19 +259,16 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
     <div className="mkt">
       <div className="mkt-bar">
         <input className="mkt-q" placeholder="🔍 검색 (아이디 · 이메일 · 메모 …)" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span className="muted small">
-          {shown.length === rows.length ? `${rows.length}명` : `${shown.length} / ${rows.length}명`}
-        </span>
-        {summary &&
-          summary.list.map(([v, n]) => {
-            const [bg, ink] = tagColor(v, true);
-            const on = tag?.i === summary.i && tag.v === v;
-            return (
-              <button key={v} className={`mkt-sum ${on ? 'on' : ''}`} style={{ background: bg, color: ink }} onClick={() => setTag(on ? null : { i: summary.i, v })}>
-                {v} {n}
-              </button>
-            );
-          })}
+        {summary && (
+          <select className="mkt-st" value={tag?.i === summary.i ? tag.v : ''} onChange={(e) => setTag(e.target.value ? { i: summary.i, v: e.target.value } : null)}>
+            <option value="">{head[summary.i]} 전체</option>
+            {summary.list.map(([v, n]) => (
+              <option key={v} value={v}>
+                {v} ({n})
+              </option>
+            ))}
+          </select>
+        )}
         {tag && (!summary || tag.i !== summary.i) && (
           <span className="mkt-filter">
             {head[tag.i]}: {tag.v}
@@ -265,6 +277,8 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
             </button>
           </span>
         )}
+        <span className="muted small mkt-count">{shown.length === rows.length ? `${rows.length}명` : `${shown.length} / ${rows.length}명`}</span>
+        {tools && <span className="mkt-right">{tools}</span>}
       </div>
       <div className="mkt-scroll">
         <table className="mkt-table">
@@ -333,6 +347,7 @@ export function MktTableBox({ id, name, canEdit, by }: { id: string; name: strin
       if (t?.csv && !confirm(`지금 표를 '${f.name}' (${p.rows.length}줄) 로 바꿀까요?`)) return;
       await saveMktTable(id, { name, csv, rows: p.rows.length, cols: p.head.length, by });
       setMsg(`✓ ${p.rows.length}줄 올렸어요`);
+      window.setTimeout(() => setMsg(''), 3000);
     } catch (e) {
       setMsg((e as Error).message || '못 올렸어요 — deploy.bat 를 돌린 뒤 다시 해 주세요');
     }
@@ -345,23 +360,31 @@ export function MktTableBox({ id, name, canEdit, by }: { id: string; name: strin
     a.download = `${name}.csv`;
     a.click();
   };
+  const tools = (
+    <>
+      {msg && <span className="small mkt-msg">{msg}</span>}
+      {canEdit && (
+        <>
+          <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={(e) => void upload(e.target.files?.[0])} />
+          <button className="mkt-ib" onClick={() => input.current?.click()} title={t?.updatedAt ? `${t.updatedAt.slice(5, 10).replace('-', '.')}에 올림 · 새 CSV로 바꾸기` : 'CSV 올리기'}>
+            ⬆ {t?.csv ? '다시 올리기' : 'CSV 올리기'}
+          </button>
+        </>
+      )}
+      {parsed && (
+        <button className="mkt-ib" onClick={download} title="CSV로 받기">
+          ⬇ 받기
+        </button>
+      )}
+    </>
+  );
   return (
     <div className="mkt-box">
-      <div className="mkt-tools">
-        <span className="muted small">{t?.updatedAt ? `${t.updatedAt.slice(5, 10).replace('-', '.')} 올림` : ''}</span>
-        {canEdit && (
-          <>
-            <input ref={input} type="file" accept=".csv,text/csv" hidden onChange={(e) => void upload(e.target.files?.[0])} />
-            <button onClick={() => input.current?.click()}>⬆ CSV {t?.csv ? '다시 올리기' : '올리기'}</button>
-          </>
-        )}
-        {parsed && <button onClick={download}>⬇ CSV 받기</button>}
-      </div>
-      {msg && <p className="small">{msg}</p>}
+      {!parsed && t !== undefined && <div className="mkt-tools">{tools}</div>}
       {t === undefined ? (
         <p className="muted small">불러오는 중…</p>
       ) : parsed ? (
-        <TableView head={parsed.head} rows={parsed.rows} />
+        <TableView head={parsed.head} rows={parsed.rows} tools={tools} />
       ) : (
         <div className="mkt-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => (e.preventDefault(), canEdit && void upload(e.dataTransfer.files[0]))}>
           <b>아직 표가 없어요</b>

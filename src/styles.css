@@ -11523,3 +11523,12 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mkt-tag { border: 0; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 500; }
 .mkt-tag.st { border-radius: 999px; font-weight: 600; padding: 2px 10px; }
 .mkt-sum { font-weight: 600; padding: 4px 11px; }
+/* 마케팅 표: 위 도구 한 줄로 (검색 · 상태 고르기 · 명수 · 올리기/받기) */
+.mkt-bar { flex-wrap: nowrap; gap: 8px; }
+.mkt-bar .mkt-q { flex: 0 1 300px; min-width: 160px; }
+.mkt-st { min-height: 34px; padding: 4px 10px; border-radius: 8px; border: 1px solid #e2d3cf; background: #fff; font-size: 13px; max-width: 220px; }
+.mkt-count { white-space: nowrap; }
+.mkt-right { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.mkt-ib { min-height: 32px; padding: 3px 12px; font-size: 12.5px; border-radius: 8px; white-space: nowrap; }
+.mkt-msg { color: #23703a; white-space: nowrap; }
+@media (max-width: 760px) { .mkt-bar { flex-wrap: wrap; } }
