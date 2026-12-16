@@ -11437,3 +11437,31 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mki-file { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 900px) { .mkc-tabs { grid-template-columns: 1fr; } }
 .mk { margin-top: 18px; }
+/* 📣 마케팅 다듬기: 꽉 찬 빨간 띠 → 세리프 제목 + 가는 선, 흰 카드 위 달력 */
+.mk { grid-template-columns: 240px minmax(0, 1fr); gap: 32px; font-variant-numeric: lining-nums; }
+.mk .mk-h { background: none; color: #2b1d1b; padding: 0 0 10px; margin: 0 0 16px; border-radius: 0; font-size: 30px; font-weight: 600; letter-spacing: 0.01em; border-bottom: 1px solid #e2d3cf; position: relative; }
+.mk .mk-h::after { content: ''; position: absolute; left: 0; bottom: -1px; width: 44px; height: 2px; background: #8f2d3c; }
+.mk-side .mk-h { font-size: 13px; font-family: inherit; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #9a8984; padding-bottom: 8px; margin-bottom: 10px; }
+.mk-side .mk-h::after { width: 24px; }
+.mk-nav { gap: 1px; }
+.mk-nav button { font-size: 17px; padding: 8px 12px; border-radius: 8px; color: #4a3b37; border-left: 2px solid transparent; }
+.mk-nav button u { border-bottom: 0; }
+.mk-nav button:hover { background: rgba(255, 255, 255, 0.6); }
+.mk-nav button.on { background: #fff; color: #8f2d3c; border-left-color: #8f2d3c; border-radius: 0 8px 8px 0; box-shadow: 0 1px 3px rgba(80, 40, 30, 0.06); }
+.mk-month { margin: 0 0 12px; }
+.mk-month b { font-size: 24px; font-weight: 600; color: #2b1d1b; }
+.mk-month > span:last-child { gap: 4px; }
+.mk-month > span:last-child .link { min-width: 30px; height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid #e2d3cf; background: #fff; color: #4a3b37; text-decoration: none; font-size: 13px; }
+.mk-month > span:last-child .link:hover { border-color: #8f2d3c; color: #8f2d3c; }
+.mk-legend { color: #7a6b66; }
+.mk-cal { background: #fff; border: 1px solid #eadfdb; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(80, 40, 30, 0.05); }
+.mk-dow { background: #fff; font-family: inherit !important; font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; color: #a39490; padding: 10px 0 8px; border-bottom: 1px solid #f0e7e4; margin: 0; }
+.mk-day { min-height: 118px; padding: 6px 7px; border: 0; border-right: 1px solid #f3ecea; border-bottom: 1px solid #f3ecea; }
+.mk-day:nth-child(7n) { border-right: 0; }
+.mk-day.wk { background: #fdfaf9; }
+.mk-day:hover { background: #fcf6f5; }
+.mk-day.over { background: #f9eced; }
+.mk-dnum { align-self: flex-start; font-size: 15px; font-weight: 600; color: #4a3b37; min-width: 26px; height: 26px; display: inline-grid; place-items: center; padding: 0 6px; }
+.mk-day.out .mk-dnum { color: #cbbfbb; }
+.mk-dnum.today { background: #8f2d3c; color: #fff; }
+.mk-plus { left: auto; right: 8px; top: 8px; }
