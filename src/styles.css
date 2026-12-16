@@ -11615,3 +11615,21 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-rich mark { background: #fff2a8; padding: 0 2px; border-radius: 2px; }
 .mk-rich a { color: #2f6fb5; }
 .mk-rich-view { padding: 2px 0; }
+/* 📎 파일 칸: 한 줄에 하나씩 (두 칸이 붙어 겹치던 것) */
+.mn-body a.mn-file { display: flex; width: fit-content; max-width: 100%; margin-top: 2px; margin-bottom: 2px; }
+/* 매뉴얼 쓰기: 파일 칸 간격 조절 버튼 */
+.fgt { position: fixed; z-index: 60; transform: translateY(-50%); display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; background: #fff; border: 1px solid #e6dcd8; border-radius: 10px; box-shadow: 0 6px 18px rgba(60, 30, 20, 0.14); font-size: 12px; }
+.fgt-row { display: flex; align-items: center; gap: 5px; }
+.fgt-l { color: #8a7a75; min-width: 70px; }
+.fgt-row button { width: 22px; height: 22px; padding: 0; border: 1px solid #e3d6d2; border-radius: 6px; background: #faf7f6; cursor: pointer; font-size: 13px; line-height: 1; }
+.fgt-row button:hover:not(:disabled) { border-color: #8f2d3c; color: #8f2d3c; }
+.fgt-row button:disabled { opacity: 0.35; cursor: default; }
+.fgt-row b { min-width: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+/* 쓰기 화면: 파일 칸 위 · 아래 빈 줄을 점선 칸으로 보이게 */
+.mn-body:not(.mn-read) p:has(> br:only-child):has(+ p > a.mn-file),
+.mn-body:not(.mn-read) p:has(> br:only-child):has(+ div.mn-indent > p > a.mn-file),
+.mn-body:not(.mn-read) p:has(> a.mn-file) + p:has(> br:only-child),
+.mn-body:not(.mn-read) div.mn-indent:has(> p > a.mn-file) + p:has(> br:only-child) { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(201, 165, 156, 0.13) 6px 12px); border-radius: 6px; }
+/* 파일 칸 위아래 간격: 같은 줄에 있든 다른 줄에 있든 똑같이 */
+.mn-body p:has(> a.mn-file) { margin-top: 0; margin-bottom: 0; padding: 0 2px; }
+.mn-body a.mn-file { margin-top: 4px; margin-bottom: 4px; }

@@ -2,6 +2,7 @@
 //   글 꾸미기: 제목 1·2·3 · 굵게 · 기울임 · 밑줄 · 취소선 · 글자색 · 형광펜 · 목록 · 체크리스트 · 인용 · 💡 콜아웃 · 코드 · 구분선 · 링크 · 사진
 //   '/' 를 치면 블록 메뉴 · '# ' '## ' '- ' '1. ' '[] ' '> ' 로 바로 바꾸기 · 사진은 붙여넣기 · 끌어다 놓기도
 //   모두 보고 고침 (IT 검토용 계정은 보기만) · 지우기는 만든 사람 · 관리자
+import FileGapTool from '../components/FileGapTool';
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent, type ReactNode } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { uid } from '../lib/date';
@@ -1861,6 +1862,7 @@ function PageEditor({ page, trail, readOnly, me, myName, subPages, onOpen, onAdd
           }
         }}
       />
+      <FileGapTool ed={ed} off={readOnly} />
 
       {slash && slashItems.length > 0 && (
         <div className="mn-slash" style={{ left: slash.x, top: slash.y }}>
