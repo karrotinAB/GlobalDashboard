@@ -20,6 +20,7 @@ export interface TeleGame {
   date: string;
   createdAt: string;
   updatedAt?: string;
+  doneAt?: string;
 }
 export interface TeleStep {
   n: number;

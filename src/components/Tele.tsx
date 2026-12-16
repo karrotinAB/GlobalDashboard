@@ -43,7 +43,9 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const list = games ?? [];
   const mine = list.filter((x) => myTurn(x, me));
   const waiting = list.filter((x) => x.status === 'play' && x.chain.includes(me) && !myTurn(x, me));
-  const done = list.filter((x) => x.status === 'done');
+  // 끝난 게임: 방금 끝난 게 맨 위 (끝난 시각 순)
+  const endOf = (x: TeleGame) => x.doneAt || x.updatedAt || x.createdAt || '';
+  const done = list.filter((x) => x.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)));
   // 시작은 몇 번이든 · 오늘 만든 게임 수만큼 다음 단어로 (하루 안에 같은 단어 안 나옴)
   const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
   return (
@@ -121,6 +123,7 @@ function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { tit
                       {md(x.createdAt)} · {x.chain.length}명
                     </span>
                     {x.status === 'done' && <DoneWord g={x} />}
+                    {x.status === 'done' && Date.now() - Date.parse(x.doneAt || x.updatedAt || '') < 3 * 3600e3 && <span className="tl-new">방금 끝남</span>}
                     {x.status === 'play' && (
                       <span className="tl-li-state">
                         {x.turn}/{x.chain.length} · {x.chain[x.turn] === me ? '내 차례' : `${who} 차례`}
