@@ -1495,12 +1495,13 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
   const hit = useRef({ n: 0, lx: 1, ly: 1, dip: 1, tilt: 0 }); // lx · ly: 상자 자체 가로 · 세로 면이 얼마나 찌그러졌나
   const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; fl?: number; sc?: Scorch[]; drawn?: number }>({ p: 0, raf: 0, gone: false, acc: 0 });
   const [gone, setGone] = useState(false);
-  const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
+  const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0, floorY: 1e5 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
   // 무게: 34px(작은 상자) → 0 · 86px(큰 상자) → 1
   const heavy = Math.min(1, Math.max(0, (size - 34) / 52));
   const bounce = 0.42 - 0.24 * heavy; // 튀는 정도
   const grav = 2300 + 900 * heavy;
+  const wallB = bounce * 0.55; // 벽은 종이 상자가 푹 박히듯 덜 튕김
   const need = 3 + Math.round(heavy * 4); // 큰 상자일수록 여러 번 (3 ~ 7번)
   const paint = () => {
     const s = st.current;
@@ -1639,6 +1640,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       maxX: R - r.right + s.x,
       minY: T - r.top + s.y,
       floor: Math.min(yard ? yard.bottom : B, B) - r.bottom + s.y,
+      floorY: Math.min(yard ? yard.bottom : B, B), // 바닥 줄 (화면 좌표) — 돌아가 있어도 지금 보이는 모양으로 닿았는지 봄
     };
   };
   // 화면 밖으로 안 나가게: 돌아가거나 찌그러져 크기가 바뀌어도 지금 보이는 모양 그대로 재서 밀어 넣음
@@ -1653,9 +1655,14 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
     const T = Math.max(fr?.top ?? 0, 0) + 2;
     const B = Math.min(fr?.bottom ?? window.innerHeight, window.innerHeight) - 2;
     let hitWall = false;
-    if (r.left < L) (s.x += L - r.left), (s.vx = Math.abs(s.vx) * bounce), (hitWall = true);
-    else if (r.right > R) (s.x -= r.right - R), (s.vx = -Math.abs(s.vx) * bounce), (hitWall = true);
-    if (r.top < T) (s.y += T - r.top), (s.vy = Math.abs(s.vy) * bounce), (hitWall = true);
+    if (r.left < L) {
+      if (s.vx < 0) (s.vr = -s.vr * 0.3 + s.vy * 0.05), (s.vy *= 0.8);
+      (s.x += L - r.left), (s.vx = Math.abs(s.vx) * wallB), (hitWall = true);
+    } else if (r.right > R) {
+      if (s.vx > 0) (s.vr = -s.vr * 0.3 - s.vy * 0.05), (s.vy *= 0.8);
+      (s.x -= r.right - R), (s.vx = -Math.abs(s.vx) * wallB), (hitWall = true);
+    }
+    if (r.top < T) (s.y += T - r.top), (s.vy = Math.abs(s.vy) * wallB), (s.vr *= 0.5), (hitWall = true);
     else if (r.bottom > B) (s.y -= r.bottom - B), (s.vy = s.vy > 140 ? -s.vy * bounce : 0), (hitWall = true);
     if (hitWall) paint();
     return hitWall;
@@ -1667,26 +1674,35 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
     s.x += s.vx * dt;
     s.y += s.vy * dt;
     s.r += s.vr * dt;
-    const { minX, maxX, minY, floor } = s.b;
-    if (s.x < minX) (s.x = minX), (s.vx = Math.abs(s.vx) * bounce), (s.vr *= -0.6);
-    if (s.x > maxX) (s.x = maxX), (s.vx = -Math.abs(s.vx) * bounce), (s.vr *= -0.6);
-    if (s.y < minY) (s.y = minY), (s.vy = Math.abs(s.vy) * bounce);
+    s.vr *= Math.pow(0.7, dt); // 공기 저항 (조금씩만)
+    const { minX, maxX, minY, floorY } = s.b;
+    if (s.x < minX) (s.x = minX), (s.vx = Math.abs(s.vx) * wallB), (s.vr = -s.vr * 0.3 + s.vy * 0.05), (s.vy *= 0.8);
+    if (s.x > maxX) (s.x = maxX), (s.vx = -Math.abs(s.vx) * wallB), (s.vr = -s.vr * 0.3 - s.vy * 0.05), (s.vy *= 0.8);
+    if (s.y < minY) (s.y = minY), (s.vy = Math.abs(s.vy) * wallB), (s.vr *= 0.5);
+    // 바닥: 지금 보이는 모양(돌아간 모서리 포함)이 바닥 줄에 닿았는지
+    paint();
     let ground = false;
-    if (s.y >= floor) {
-      s.y = floor;
+    const rb = el.current?.getBoundingClientRect();
+    if (rb && rb.bottom >= floorY - 0.5) {
+      s.y -= rb.bottom - floorY;
       ground = true;
       if (s.vy > 140) {
-        s.vy = -s.vy * bounce; // 통 — 땅에 닿을 때마다 덜 튐
+        // 쿵 — 모서리로 떨어지면 기울어진 쪽으로 넘어가고 (돌던 힘은 땅에 닿으며 많이 빠짐), 평평하게 떨어지면 거의 안 돎
+        const off = s.r - Math.round(s.r / 90) * 90; // -45 ~ 45 (바닥과 얼마나 비뚤어졌는지)
+        s.vy = -s.vy * bounce * (1 - Math.abs(off) / 90); // 모서리로 떨어지면 덜 튐
         s.vx *= 0.72 - 0.15 * heavy;
-        s.vr = s.vr * 0.5 + s.vx * 0.15;
-      } else s.vy = 0;
+        s.vr = s.vr * 0.35 + off * 4;
+      } else if (s.vy > 0) s.vy = 0;
     }
     if (ground && s.vy === 0) {
       s.vx *= Math.pow(0.004 + 0.02 * (1 - heavy), dt); // 바닥 마찰 (무거우면 빨리 멈춤)
-      s.vr *= Math.pow(0.01, dt);
-      // 바닥에선 납작하게 (90° 단위로) 눕기
-      const target = Math.round(s.r / 90) * 90;
-      s.r += (target - s.r) * Math.min(1, dt * 10);
+      // 바닥에 닿은 채 비뚤어져 있으면 무게 때문에 가까운 면 쪽으로 넘어감
+      const off = s.r - Math.round(s.r / 90) * 90;
+      s.vr += -Math.sign(off) * (300 + Math.abs(off) * 40) * dt;
+      s.vr *= Math.pow(0.02, dt);
+      // 면이 바닥에 닿으면 툭 멈춤
+      if (Math.abs(off) < 2 && Math.abs(s.vr) < 120) (s.r -= off), (s.vr = 0);
+      else if (Math.sign(off) !== Math.sign(off + s.vr * dt) && Math.abs(off) < 6) (s.r -= off), (s.vr *= -0.15);
     }
     paint();
     keepIn();
@@ -1759,7 +1775,7 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
         const k = 1 - 0.45 * heavy;
         s.vx = Math.max(-2600, Math.min(2600, ((z.x - a.x) / dt) * k));
         s.vy = Math.max(-2600, Math.min(2600, ((z.y - a.y) / dt) * k));
-        s.vr = s.vx * 0.35;
+        s.vr = s.vx * 0.25;
         s.flying = true;
         s.raf = requestAnimationFrame(step(performance.now()));
       }}
