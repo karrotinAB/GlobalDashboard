@@ -326,6 +326,17 @@ service cloud.firestore {
     // 생일 한마디: 누구나 읽고, 내 이름으로만 25자까지 남김 · 지우기는 쓴 사람 · 관리자
     // 광장 그림 쪽지: 보낸 사람 = 나 · 받은 사람만 읽고 읽음 표시 · 지우기 (관리자는 모두)
     // 🎨 텔레스트레이션: 진행 중엔 내 차례일 때 바로 앞 그림만 · 단어는 만든 사람만 · 끝나면 모두 공개
+    // 📣 마케팅: 관리자 + 마케팅 담당자 (mktConfig/members.emails) — IT 검토용은 보기만
+    function isMarketer() { return isAny() && exists(/databases/$(database)/documents/mktConfig/members) && myEmail() in get(/databases/$(database)/documents/mktConfig/members).data.emails; }
+    function mktWrite() { return signedIn() && (role() == 'admin' || isMarketer()); }
+    match /mkt/{id} {
+      allow read: if isAdmin() || isMarketer();
+      allow write: if mktWrite();
+    }
+    match /mktConfig/{id} {
+      allow read: if isAdmin() || isMarketer();
+      allow write: if id == 'members' ? (signedIn() && role() == 'admin') : mktWrite();
+    }
     match /teleGames/{gid} {
       function tg() { return get(/databases/$(database)/documents/teleGames/$(gid)).data; }
       function tgPath() { return /databases/$(database)/documents/teleGames/$(gid); }

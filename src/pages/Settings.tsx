@@ -1,4 +1,5 @@
 import CompanyShareSection from '../components/CompanyShareSection';
+import MarketingMembers from '../components/MarketingMembers';
 import GuidePicker from '../components/GuidePicker';
 import { useLsTab } from '../lib/lsTab';
 import { startPresent } from '../components/PresentMode';
@@ -337,6 +338,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       {showGen && side !== 'trade' && DATA_MODE !== 'local' && (TEAMS as readonly string[]).includes(access.viewTeam) && <CompanyShareSection />}
       {showGen && side !== 'trade' && <StoreAreaSection />}
       {admIn('users') && access.role === 'admin' && <AccessAdmin />}
+      {admIn('users') && access.role === 'admin' && <MarketingMembers />}
       {admIn('erp') && access.role === 'admin' && <SalesApiAdmin />}
       {admIn('erp') && access.role === 'admin' && <OrderNameAdmin />}
       {admIn('link') && access.role === 'admin' && <MemAutoSection />}

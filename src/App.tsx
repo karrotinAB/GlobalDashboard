@@ -10,6 +10,7 @@ const Translate = lazyPage(() => import('./pages/Translate'));
 const Trip = lazyPage(() => import('./pages/Trip'));
 const Contracts = lazyPage(() => import('./pages/Contracts'));
 const Manual = lazyPage(() => import('./pages/Manual'));
+const Marketing = lazyPage(() => import('./pages/Marketing'));
 const Calendar = lazyPage(() => import('./pages/Calendar'));
 const Shipping = lazyPage(() => import('./pages/Shipping'));
 const TradeShipping = lazyPage(() => import('./pages/TradeShipping'));
@@ -70,6 +71,7 @@ const PAGES = [
   { key: 'contract', label: '계약서', icon: '✍️' },
   { key: 'coop', label: '업무협조전', icon: '🤝' },
   { key: 'manual', label: '매뉴얼', icon: '📕' },
+  { key: 'marketing', label: '마케팅', icon: '📣' },
   { key: 'petty', label: '전도금', icon: '💰' },
   { key: 'overview', label: '조 현황', icon: '🔭' },
   { key: 'calendar', label: '달력', icon: '📅' },
@@ -101,7 +103,7 @@ export default function App() {
   // '조 현황' 탭: 팀장님·이사님 대시보드에만 (관리자는 팀장님·이사님 대시보드를 볼 때만)
   const canOverview = leader || ((role === 'admin' || role === null) && isPersonal(viewTeam));
   const page: PageKey = tradeOnly
-    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'plaza' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop' || hashPage === 'manual'
+    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'plaza' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop' || hashPage === 'manual' || hashPage === 'marketing'
       ? hashPage
       : 'thome'
     : isTradePage(hashPage) && !canTrade
@@ -443,6 +445,8 @@ export default function App() {
             <Coop />
           ) : page === 'manual' ? (
             <Manual />
+          ) : page === 'marketing' ? (
+            <Marketing />
           ) : page === 'treports' ? (
             <Reports key="trade" space="trade" />
           ) : (
