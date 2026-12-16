@@ -36,7 +36,7 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const myName = nameOf(me) || me.split('@')[0];
   const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
 
-  if (view.k === 'new') return <NewGame me={me} myName={myName} onDone={() => setView({ k: 'lobby' })} />;
+  if (view.k === 'new') return <NewGame me={me} myName={myName} start={(games ?? []).filter((x) => x.creator === me && x.date === todayKey()).length} onDone={() => setView({ k: 'lobby' })} />;
   if (view.k === 'play' && g) return <Play g={g} me={me} onDone={() => setView({ k: 'lobby' })} />;
   if (view.k === 'see' && g) return <See g={g} canDelete={g.creator === me || role === 'admin'} onBack={() => setView({ k: 'lobby' })} />;
 
@@ -44,7 +44,8 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const mine = list.filter((x) => myTurn(x, me));
   const waiting = list.filter((x) => x.status === 'play' && x.chain.includes(me) && !myTurn(x, me));
   const done = list.filter((x) => x.status === 'done');
-  const madeToday = list.some((x) => x.creator === me && x.date === todayKey());
+  // 시작은 몇 번이든 · 오늘 만든 게임 수만큼 다음 단어로 (하루 안에 같은 단어 안 나옴)
+  const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
   return (
     <div className="tl">
       <TodayWord me={me} madeToday={madeToday} onStart={() => setView({ k: 'new' })} />
@@ -56,18 +57,18 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   );
 }
 
-function TodayWord({ me, madeToday, onStart }: { me: string; madeToday: boolean; onStart: () => void }) {
+function TodayWord({ me, madeToday, onStart }: { me: string; madeToday: number; onStart: () => void }) {
   const [show, setShow] = useState(false);
   return (
     <div className="tl-today">
       <div>
-        <span className="muted small">오늘 내 단어 (매일 바뀌어요)</span>
+        <span className="muted small">{madeToday ? `다음 게임 단어 · 오늘 ${madeToday + 1}번째` : '오늘 내 단어 (매일 바뀌어요)'}</span>
         <button className={`tl-word ${show ? 'on' : ''}`} onClick={() => setShow((v) => !v)} title="눌러서 보기 / 가리기">
-          {show ? wordOf(me) : '👀 눌러서 보기'}
+          {show ? wordOf(me, todayKey(), madeToday) : '👀 눌러서 보기'}
         </button>
       </div>
-      <button className="primary" onClick={onStart} disabled={madeToday} title={madeToday ? '오늘 단어로는 이미 게임을 시작했어요 (내일 새 단어)' : ''}>
-        {madeToday ? '오늘은 시작했어요 ✓' : '🎨 새 게임 시작'}
+      <button className="primary" onClick={onStart}>
+        🎨 새 게임 시작
       </button>
     </div>
   );
@@ -156,10 +157,12 @@ function TeleList({ title, empty, list, me, nameOf, action, onOpen, hot }: { tit
   );
 }
 
-function NewGame({ me, myName, onDone }: { me: string; myName: string; onDone: () => void }) {
+function NewGame({ me, myName, start, onDone }: { me: string; myName: string; start: number; onDone: () => void }) {
   const { roles } = usePeople();
   const nameOf = useNameOf();
-  const word = wordOf(me);
+  // 🔄 다른 단어: 오늘 순서에서 다음 걸로 (뒤로 넘긴 단어는 다음 게임에 안 나와도 괜찮음)
+  const [skip, setSkip] = useState(0);
+  const word = wordOf(me, todayKey(), start + skip);
   const people = useMemo(
     () =>
       (roles ?? [])
@@ -199,6 +202,9 @@ function NewGame({ me, myName, onDone }: { me: string; myName: string; onDone: (
       <div className="tl-word-big">
         <span className="muted small">이 단어를 그려요</span>
         <b>{word}</b>
+        <button className="link small" onClick={() => setSkip((v) => v + 1)} title="다른 단어로 바꾸기">
+          🔄 다른 단어
+        </button>
       </div>
       <section className="tl-sec">
         <b className="tl-sec-h">순서 정하기 · 마지막 사람이 맞혀요</b>
