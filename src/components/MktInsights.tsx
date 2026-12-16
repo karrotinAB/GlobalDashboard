@@ -346,7 +346,6 @@ export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Part
           {v.src === 'text' && f('내용', <MarkArea value={v.body ?? ''} onChange={(body) => set({ body })} rows={10} placeholder="글자를 고르고 굵게 · 기울임 · 형광펜" />)}
           {f('제목', <input value={v.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder={editing ? '' : '비워 두면 노션 페이지 · 파일 제목으로'} />)}
           {f('아이콘', <input value={v.icon ?? ''} onChange={(e) => set({ icon: e.target.value })} placeholder="📈 (이모지 하나)" maxLength={4} />)}
-          {!guide && f('기간', <input value={v.period ?? ''} onChange={(e) => set({ period: e.target.value })} placeholder="예) 2026.04.10 ~ 05.08 (분석 보고서면 꼭)" />)}
           {!guide && f('한 줄 요약', <textarea rows={2} value={v.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="카드에 보일 요약 — 비워 두면 본문 앞부분" />)}
         </div>
         {busy && <p className="small">⏳ {busy}</p>}
