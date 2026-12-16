@@ -233,11 +233,14 @@ function Tags({ list }: { list?: string[] }) {
   );
 }
 /** 카드 아래 한 줄: 업로드 = 올림/예정 · 미팅 = 장소 · 촬영 = 장소 · 이벤트 = ~끝날 */
+// 업로드: 날짜가 오늘보다 앞이면 올린 걸로 봄 (체크 안 했어도)
+const pastDay = (d?: string) => !!d && d < isoOf(new Date());
+const uploaded = (p: Partial<MktItem>) => !!p.done || pastDay(p.date);
 function Sub({ p }: { p: MktItem }) {
   const t = etypeOf(p.etype);
-  const txt = p.etype === 'upload' ? (p.done ? '✓ 완료' : '예정') : p.etype === 'event' ? (p.end && p.end !== p.date ? `~${md(p.end)}` : '') : p.place || '';
+  const txt = p.etype === 'upload' ? (uploaded(p) ? '✓ 완료' : '예정') : p.etype === 'event' ? (p.end && p.end !== p.date ? `~${md(p.end)}` : '') : p.place || '';
   return (
-    <span className={`mk-pill ${p.etype === 'upload' && p.done ? 'ok' : ''}`} style={{ '--t': t.color } as CSSProperties}>
+    <span className={`mk-pill ${p.etype === 'upload' && uploaded(p) ? 'ok' : ''}`} style={{ '--t': t.color } as CSSProperties}>
       <i />
       {t.label}
       {txt && ` · ${txt}`}
@@ -247,7 +250,7 @@ function Sub({ p }: { p: MktItem }) {
 function PostCard({ p, project, draggable, onDrag, onOpen }: { p: MktItem; project?: string; draggable: boolean; onDrag: (id: string | null) => void; onOpen: () => void }) {
   return (
     <div
-      className={`mk-card ${p.etype === 'upload' && p.done ? 'done' : ''}`}
+      className={`mk-card ${p.etype === 'upload' && uploaded(p) ? 'done' : ''}`}
       draggable={draggable}
       onDragStart={() => onDrag(p.id)}
       onDragEnd={() => onDrag(null)}
@@ -511,7 +514,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
                   {f(
                     '업로드 여부',
                     <label className="mk-check">
-                      <input type="checkbox" checked={!!it.done} onChange={(e) => set({ done: e.target.checked })} /> {it.done ? '올렸어요' : '아직 안 올림'}
+                      <input type="checkbox" checked={uploaded(it)} disabled={pastDay(it.date)} onChange={(e) => set({ done: e.target.checked })} /> {pastDay(it.date) ? '올렸어요 (지난 날짜라 자동 완료)' : it.done ? '올렸어요' : '아직 안 올림'}
                     </label>,
                   )}
                   {f('플랫폼', <Pick opts={PLATFORMS} value={it.platforms} onChange={(v) => set({ platforms: v })} />)}
@@ -573,7 +576,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
                           <li key={x.id} style={{ '--t': etypeOf(x.etype).color } as CSSProperties}>
                             <i />
                             <span className="mono">{md(x.date)}</span> {x.title}
-                            {x.etype === 'upload' && x.done ? ' ✓' : ''}
+                            {x.etype === 'upload' && uploaded(x) ? ' ✓' : ''}
                           </li>
                         ))}
                       </ul>
