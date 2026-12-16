@@ -50,7 +50,7 @@ export default function Marketing() {
   const [month, setMonth] = useState(() => isoOf(new Date()).slice(0, 7));
   const [edit, setEdit] = useState<(Partial<MktItem> & { kind: MktKind }) | null>(null);
 
-  if (!canSee) return <div className="empty">마케팅 페이지는 아직 관리자만 볼 수 있어요.</div>;
+  if (!canSee) return <div className="empty">마케팅 페이지는 관리자와 마케팅 담당자만 볼 수 있어요.</div>;
   const list = items ?? [];
   const of = (k: MktKind) => list.filter((x) => x.kind === k);
   const save = async (it: Partial<MktItem> & { kind: MktKind }) => {

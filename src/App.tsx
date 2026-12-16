@@ -33,6 +33,7 @@ import { useReportAlert } from './lib/reports';
 import { useStore } from './data/store';
 import { Cover } from './components/ui';
 import { isLeader, logout, useAccess } from './components/AuthGate';
+import { MKT_OPEN, useMktConfig } from './lib/marketing';
 import { seedData } from './data/seed';
 import { COLLECTIONS } from './data/backend';
 import Home from './pages/Home';
@@ -96,7 +97,9 @@ export default function App() {
   // 탭을 누르면 바로 위에 로딩 막대 (새 페이지를 그리는 동안)
   const [navPending, startNav] = useTransition();
   const { loading, error, mode, data, saveMany } = useStore();
-  const { role, realRole, viewTeam, viewLabel, auditor } = useAccess();
+  const { role, realRole, viewTeam, viewLabel, auditor, email: accEmail } = useAccess();
+  const mktMembers = useMktConfig<{ emails?: string[] }>('members', !!accEmail && role !== 'office');
+  const canMkt = isToolAdmin({ role, realRole, auditor }) || (MKT_OPEN && !!accEmail && !!mktMembers?.emails?.includes(accEmail));
   const leader = isLeader(role); // 팀장님·이사님
   const tradeOnly = role === 'trade'; // 무역사무 계정: 무역사무 페이지 + 설정만
   const canTrade = role === null || role === 'admin' || role === 'trade'; // 무역사무 페이지를 볼 수 있음 (무역사무·관리자·로컬)
@@ -118,8 +121,9 @@ export default function App() {
   }, [page, tradeOnly]);
   // 조 현황은 홈 바로 옆에
   const teamTabs = canOverview ? ['home' as PageKey, 'overview' as PageKey, ...TEAM_TABS.filter((t) => t !== 'home')] : TEAM_TABS;
-  // 📣 마케팅: 클레임 옆 (지금은 관리자만 — lib/marketing MKT_OPEN)
-  const tabs = side === 'trade' ? TRADE_TABS : isToolAdmin({ role, realRole, auditor }) ? [...teamTabs, 'marketing' as PageKey] : teamTabs;
+  // 📣 마케팅: 클레임 옆 — 관리자 + 마케팅 담당자 (설정 › 사용자·권한 › 마케팅 담당자)
+  const baseTabs = side === 'trade' ? TRADE_TABS : teamTabs;
+  const tabs = canMkt ? [...baseTabs, 'marketing' as PageKey] : baseTabs;
   const firstRun = !loading && !tradeOnly && mode === 'firestore' && data.members.length === 0 && page !== 'import';
   const isMainTeam = viewTeam === DEFAULT_TEAM; // 기본 담당자(유정·민지·가영)는 2조에만
   const loadSample = async () => {

@@ -25,7 +25,7 @@ export default function MarketingMembers() {
     <section className="card">
       <h2>📣 마케팅 담당자</h2>
       <p className="muted small">
-        고른 사람에게 도구함 › 마케팅 페이지가 열려요. {MKT_OPEN ? '' : '지금은 확정 전이라 관리자만 보여요 — 담당자만 미리 골라 둘 수 있어요.'}
+        고른 사람에게 위쪽 탭 줄에 📣 마케팅 탭이 생겨요. {MKT_OPEN ? '' : '지금은 확정 전이라 관리자만 보여요 — 담당자만 미리 골라 둘 수 있어요.'}
       </p>
       <div className="mkm-list">
         {people.map((p) => (

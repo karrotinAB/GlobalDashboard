@@ -2,14 +2,14 @@
 //   mkt/{id}            = { kind: 'post'(달력 일정) | 'project' | 'creator' | 'meeting' | 'goal', title, … , createdBy, at, updatedAt }
 //   mktConfig/members   = { emails: [마케팅 담당자 이메일…] }   ← 관리자 설정 › 사용자 · 권한
 //   mktConfig/brand     = { text }                              ← 브랜드 가이드 (자유 글)
-//   지금은 관리자만 볼 수 있음 (MKT_OPEN 을 true 로 바꾸면 마케팅 담당자에게도 열림)
+//   관리자 + 마케팅 담당자 (MKT_OPEN 을 false 로 바꾸면 다시 관리자만)
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
 /** 마케팅 담당자에게도 페이지를 열지 (확정 전에는 관리자만) */
-export const MKT_OPEN = false;
+export const MKT_OPEN = true;
 
 export type MktKind = 'post' | 'project' | 'creator' | 'meeting' | 'goal' | 'insight' | 'guide';
 export interface MktItem {
