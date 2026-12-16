@@ -98,9 +98,19 @@ export async function deleteMktTable(id: string) {
 export const readCsvFile = (f: File) => f.text();
 
 // ---------- 칸 종류 알아보기 ----------
-type ColKind = 'url' | 'email' | 'num' | 'tags' | 'text';
+type ColKind = 'url' | 'email' | 'num' | 'date' | 'tags' | 'text';
 const isUrl = (v: string) => /^https?:\/\//i.test(v) || /^[\w-]+\.(com|kr|net|io|me|co)(\/|$)/i.test(v);
 const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v);
+const MON: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+/** 날짜 글 → 'yyyy-mm-dd' (못 알아보면 '') */
+export const dateKey = (v: string) => {
+  const t = v.trim();
+  let m = /^(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(t) || /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(t);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = /^([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/.exec(t);
+  if (m && MON[m[1].toLowerCase()]) return `${m[3]}-${String(MON[m[1].toLowerCase()]).padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  return '';
+};
 const isNum = (v: string) => /^-?[\d,]+(\.\d+)?\s*[kKmM만천]?$/.test(v);
 function kindOf(head: string, vals: string[]): ColKind {
   const f = vals.filter(Boolean);
@@ -108,6 +118,7 @@ function kindOf(head: string, vals: string[]): ColKind {
   const share = (fn: (v: string) => boolean) => f.filter(fn).length / f.length;
   if (share(isUrl) > 0.8 || (/url|link|링크|주소/i.test(head) && share(isUrl) > 0.3)) return 'url';
   if (share(isEmail) > 0.8 || (/e-?mail|이메일/i.test(head) && share(isEmail) > 0.3)) return 'email';
+  if (share((v) => !!dateKey(v)) > 0.8) return 'date';
   if (share(isNum) > 0.9 && !/id|number|번호|no\.?$/i.test(head)) return 'num';
   const parts = f.flatMap((v) => v.split(/,\s*/));
   const distinct = new Set(parts).size;
@@ -116,21 +127,26 @@ function kindOf(head: string, vals: string[]): ColKind {
   if (distinct <= Math.max(6, f.length * 0.25) && avg < 20 && f.length >= 3) return 'tags';
   return 'text';
 }
-const TAG_COLORS = [
-  ['#fbd9e6', '#a32a5c'],
-  ['#d3e7fb', '#1f5d99'],
-  ['#d8f0dc', '#23703a'],
-  ['#fdf0c4', '#8a6510'],
-  ['#fde3cc', '#a5520f'],
-  ['#e8e0f7', '#5a3e9a'],
-  ['#e9e6e4', '#5b4a42'],
-  ['#f6dfe2', '#8f2d3c'],
-];
-const tagColor = (v: string) => {
-  let h = 0;
-  for (const ch of v) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return TAG_COLORS[h % TAG_COLORS.length];
+// 상태 값은 뜻에 맞는 색, 나머지 태그는 차분한 한 가지 색
+const TONE = {
+  good: ['#e3f2e6', '#23703a'],
+  warm: ['#e4eefa', '#1f5d99'],
+  wait: ['#fbf0d6', '#8a6510'],
+  bad: ['#f6e3e5', '#8f2d3c'],
+  off: ['#eeeae8', '#7a6b66'],
+  plain: ['#f4efec', '#5b4a42'],
+} as const;
+const statusTone = (v: string) => {
+  const t = v.toLowerCase();
+  if (/no reply|pending|대기|답 ?없/.test(t)) return TONE.wait;
+  if (/no interest|declin|reject|거절|취소|cancel/.test(t)) return TONE.bad;
+  if (/can'?t|unreach|못/.test(t)) return TONE.off;
+  if (/confirm|done|complete|확정|완료|진행/.test(t)) return TONE.good;
+  if (/interest|inbound|contact|관심|문의/.test(t)) return TONE.warm;
+  return TONE.plain;
 };
+const tagColor = (v: string, status = false) => (status ? statusTone(v) : TONE.plain);
+const isStatusHead = (h: string) => /status|상태/i.test(h);
 const numOf = (v: string) => {
   const m = /^(-?[\d,.]+)\s*([kKmM만천]?)$/.exec(v.trim());
   if (!m) return NaN;
@@ -139,8 +155,12 @@ const numOf = (v: string) => {
 };
 const short = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, '')}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, '')}k` : n.toLocaleString());
 
-function Cell({ kind, v, onTag }: { kind: ColKind; v: string; onTag: (t: string) => void }) {
+function Cell({ kind, v, onTag, status }: { kind: ColKind; v: string; onTag: (t: string) => void; status?: boolean }) {
   if (!v) return null;
+  if (kind === 'date') {
+    const k = dateKey(v);
+    return <span className="mkt-date" title={v}>{k ? k.slice(2).replace(/-/g, '.') : v}</span>;
+  }
   if (kind === 'url') {
     const href = /^https?:/i.test(v) ? v : `https://${v}`;
     const txt = v.replace(/^https?:\/\/(www\.)?/i, '');
@@ -164,12 +184,12 @@ function Cell({ kind, v, onTag }: { kind: ColKind; v: string; onTag: (t: string)
     return (
       <span className="mkt-tags">
         {v.split(/,\s*/).filter(Boolean).map((t) => {
-          const [bg, ink] = tagColor(t);
+          const [bg, ink] = tagColor(t, status);
           return (
             <button
               key={t}
               type="button"
-              className="mkt-tag"
+              className={`mkt-tag ${status ? 'st' : ''}`}
               style={{ background: bg, color: ink }}
               title="누르면 이 값만 보기"
               onClick={(e) => {
@@ -202,6 +222,7 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
         const x = a[sort.i];
         const y = b[sort.i];
         if (k === 'num') return ((numOf(x) || 0) - (numOf(y) || 0)) * sort.dir;
+        if (k === 'date') return dateKey(x).localeCompare(dateKey(y)) * sort.dir;
         const nx = Number(x);
         const ny = Number(y);
         if (x && y && !Number.isNaN(nx) && !Number.isNaN(ny)) return (nx - ny) * sort.dir;
@@ -212,13 +233,13 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
   }, [rows, q, tag, sort, kinds]);
   // 태그 칸별 개수 (위에 요약 칩)
   const summary = useMemo(() => {
-    const i = kinds.findIndex((k, j) => k === 'tags' && /status|상태/i.test(head[j]));
+    const i = kinds.findIndex((k, j) => k === 'tags' && isStatusHead(head[j]));
     if (i < 0) return null;
     const m = new Map<string, number>();
     for (const r of rows) for (const t of r[i].split(/,\s*/).filter(Boolean)) m.set(t, (m.get(t) ?? 0) + 1);
     return { i, list: [...m.entries()].sort((a, b) => b[1] - a[1]) };
   }, [rows, kinds, head]);
-  const icon = (k: ColKind) => ({ url: '🔗', email: '✉️', num: '#', tags: '🏷', text: '' })[k];
+
   return (
     <div className="mkt">
       <div className="mkt-bar">
@@ -228,7 +249,7 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
         </span>
         {summary &&
           summary.list.map(([v, n]) => {
-            const [bg, ink] = tagColor(v);
+            const [bg, ink] = tagColor(v, true);
             const on = tag?.i === summary.i && tag.v === v;
             return (
               <button key={v} className={`mkt-sum ${on ? 'on' : ''}`} style={{ background: bg, color: ink }} onClick={() => setTag(on ? null : { i: summary.i, v })}>
@@ -251,7 +272,7 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
             <tr>
               {head.map((h, i) => (
                 <th key={i} onClick={() => setSort(sort?.i === i ? (sort.dir === 1 ? { i, dir: -1 } : null) : { i, dir: 1 })} title="누르면 정렬">
-                  <span className="mkt-hk">{icon(kinds[i])}</span> {h} {sort?.i === i ? (sort.dir === 1 ? '▲' : '▼') : ''}
+                  {h} {sort?.i === i ? (sort.dir === 1 ? '▲' : '▼') : ''}
                 </th>
               ))}
             </tr>
@@ -260,8 +281,8 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
             {shown.map((r, ri) => (
               <tr key={ri} onClick={() => setOpen(r)}>
                 {r.map((v, i) => (
-                  <td key={i} className={`k-${kinds[i]} ${i === 0 ? 'first' : ''}`}>
-                    <Cell kind={kinds[i]} v={v} onTag={(t) => setTag({ i, v: t })} />
+                  <td key={i} className={`k-${kinds[i]} ${i === 0 ? 'first' : ''} ${i === 0 && /^(no\.?|number|#|번호|순번)$/i.test(head[0].trim()) ? 'idx' : ''}`}>
+                    <Cell kind={kinds[i]} v={v} status={isStatusHead(head[i])} onTag={(t) => setTag({ i, v: t })} />
                   </td>
                 ))}
               </tr>
@@ -280,7 +301,7 @@ export function TableView({ head, rows }: { head: string[]; rows: string[][] }) 
                   <div key={i}>
                     <dt>{h}</dt>
                     <dd>
-                      <Cell kind={kinds[i] === 'text' && open[i].length > 40 ? 'text' : kinds[i]} v={open[i]} onTag={(t) => (setTag({ i, v: t }), setOpen(null))} />
+                      <Cell kind={kinds[i] === 'text' && open[i].length > 40 ? 'text' : kinds[i]} status={isStatusHead(head[i])} v={open[i]} onTag={(t) => (setTag({ i, v: t }), setOpen(null))} />
                     </dd>
                   </div>
                 ) : null,

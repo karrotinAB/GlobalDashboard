@@ -11507,3 +11507,19 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mkm2-meta input { padding: 4px 8px; min-height: 30px; }
 .mkm2-doc .mk-edit { min-height: 300px; max-height: none; }
 .mkm2-foot { display: flex; align-items: center; gap: 8px; }
+/* 마케팅 › CSV 표 다듬기: 차분한 색, 날짜는 글자, 상태만 뜻 색 */
+.mkt-scroll { border-color: #eadfdb; border-radius: 14px; box-shadow: 0 2px 10px rgba(80, 40, 30, 0.05); }
+.mkt-table { font-size: 13.5px; }
+.mkt-table th { background: #fff; color: #9a8984; font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 11px 14px 9px; border-bottom: 1px solid #eadfdb; }
+.mkt-table td { padding: 10px 14px; border-bottom: 1px solid #f5efed; color: #2b1d1b; }
+.mkt-table tbody tr:last-child td { border-bottom: 0; }
+.mkt-table tbody tr:hover td { background: #fcf7f6; }
+.mkt-table td.first { font-weight: 600; }
+.mkt-table td.idx { color: #b3a5a0; font-weight: 500; font-variant-numeric: tabular-nums; width: 1%; }
+.mkt-date { color: #6b5d58; font-variant-numeric: tabular-nums; letter-spacing: 0.01em; }
+.mkt-table a { color: #2b1d1b; text-decoration: none; border-bottom: 1px solid #e2d3cf; }
+.mkt-table a:hover { color: #8f2d3c; border-bottom-color: #8f2d3c; text-decoration: none; }
+.mkt-num { color: #3b2f2b; }
+.mkt-tag { border: 0; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 500; }
+.mkt-tag.st { border-radius: 999px; font-weight: 600; padding: 2px 10px; }
+.mkt-sum { font-weight: 600; padding: 4px 11px; }
