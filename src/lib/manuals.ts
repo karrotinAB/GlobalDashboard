@@ -214,6 +214,7 @@ function cleanNode(n: Node, out: Document): Node | null {
       .join('; ');
     if (keep) e.setAttribute('style', keep);
   }
+  if (tag === 'OL' && /^\d{1,4}$/.test(el.getAttribute('start') ?? '')) e.setAttribute('start', el.getAttribute('start')!);
   if (tag === 'A') {
     const h = el.getAttribute('href') ?? '';
     if (okUrl(h)) {

@@ -11589,3 +11589,29 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-view-t { font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; }
 .mk-view-note { position: relative; }
 .mk-view-copy { position: sticky; float: right; top: 0; margin: -6px -8px 0 8px; text-decoration: none; }
+/* 마케팅 회의록: 서식 있는 글 (노션 붙여넣기) */
+.mk-rich-wrap { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.mk-rich-tools { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.mk-rich-tools button { min-height: 28px; padding: 2px 9px; border: 1px solid #e6dcd9; background: #fff; border-radius: 6px; font-size: 12.5px; cursor: pointer; }
+.mk-rich-tools button:hover { border-color: #8f2d3c; }
+.mk-rich-tools .muted { margin-left: 6px; }
+.mk-rich { font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; font-size: 14.5px; line-height: 1.7; color: #2b1d1b; word-break: break-word; }
+.mk-rich-edit { min-height: 340px; border: 1px solid #e6dcd9; border-radius: 10px; padding: 14px 18px; background: #fff; outline: none; }
+.mk-rich-edit:focus { border-color: #c9a59c; box-shadow: 0 0 0 3px rgba(140, 47, 60, 0.08); }
+.mk-rich-edit:empty::before { content: attr(data-ph); color: #b3a7a3; }
+.mk-rich p, .mk-rich div { margin: 0 0 4px; }
+.mk-rich h1, .mk-rich h2, .mk-rich h3 { margin: 14px 0 6px; line-height: 1.35; }
+.mk-rich h1 { font-size: 22px; } .mk-rich h2 { font-size: 18.5px; } .mk-rich h3 { font-size: 16px; }
+.mk-rich ol, .mk-rich ul { margin: 2px 0 6px; padding-left: 26px; }
+.mk-rich li { margin: 3px 0; padding-left: 2px; }
+.mk-rich li > p { margin: 0; }
+.mk-rich ol { list-style: decimal; }
+.mk-rich ol ol { list-style: lower-alpha; }
+.mk-rich ol ol ol { list-style: lower-roman; }
+.mk-rich ul { list-style: disc; }
+.mk-rich ul ul { list-style: circle; }
+.mk-rich blockquote { margin: 6px 0; padding: 2px 0 2px 12px; border-left: 3px solid #e2d3cf; color: #5b4c48; }
+.mk-rich b, .mk-rich strong { font-weight: 700; }
+.mk-rich mark { background: #fff2a8; padding: 0 2px; border-radius: 2px; }
+.mk-rich a { color: #2f6fb5; }
+.mk-rich-view { padding: 2px 0; }

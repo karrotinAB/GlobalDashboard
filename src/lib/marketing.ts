@@ -39,6 +39,7 @@ export interface MktItem {
   src?: 'page' | 'table' | 'link' | 'text'; // insight · guide: 노션 페이지 · 표 · 링크 · 직접 쓰기
   group?: string; // guide: 브랜드 가이드의 어느 구분(소제목) 아래
   body?: string; // src 'text': 직접 쓴 본문
+  bodyHtml?: string; // 회의록: 서식 있는 본문 (HTML)
   order?: number;
   pageId?: string; // 매뉴얼 저장소(scope 'mkt')의 페이지
   tableId?: string; // mktTables

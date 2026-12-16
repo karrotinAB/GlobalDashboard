@@ -8,7 +8,7 @@ import { useNameOf } from '../components/AddressBook';
 import MktInsights, { CREATOR_TABLES } from '../components/MktInsights';
 import MktBrand from '../components/MktBrand';
 import MktCalImport from '../components/MktCalImport';
-import { MarkArea, MarkView } from '../components/MarkText';
+import { htmlOf, RichEdit, RichView, textOfHtml } from '../components/MktRich';
 import { MktTableBox } from '../components/MktTable';
 
 type Sec = 'pipeline' | 'projects' | 'creators' | 'insights' | 'brand' | 'meetings';
@@ -307,9 +307,10 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
   const [sel, setSel] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<MktItem> | null>(null);
   const [q, setQ] = useState('');
+  const [resetN, setResetN] = useState(0); // 되돌리기 · 새 회의록이면 편집기 내용을 다시 넣음
   const cur = draft ?? list.find((r) => r.id === (sel ?? list[0]?.id)) ?? null;
   const ql = q.trim().toLowerCase();
-  const shown = ql ? list.filter((r) => `${r.title} ${r.attendees ?? ''} ${r.place ?? ''} ${r.body ?? ''} ${r.note ?? ''}`.toLowerCase().includes(ql)) : list;
+  const shown = ql ? list.filter((r) => `${r.title} ${r.attendees ?? ''} ${r.place ?? ''} ${r.body ?? ''} ${textOfHtml(r.bodyHtml)} ${r.note ?? ''}`.toLowerCase().includes(ql)) : list;
   const dirty = !!draft;
   const pick = (id: string) => {
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
@@ -325,7 +326,8 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
   };
   const add = () => {
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
-    setDraft({ kind: 'post', etype: 'meeting', date: new Date().toLocaleDateString('sv-SE'), title: '', body: '' });
+    setDraft({ kind: 'post', etype: 'meeting', date: new Date().toLocaleDateString('sv-SE'), title: '', bodyHtml: '' });
+    setResetN((n) => n + 1);
   };
   return (
     <>
@@ -344,7 +346,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
             <button key={r.id} className={`mkm2-item ${cur?.id === r.id && !(draft && !draft.id) ? 'on' : ''}`} onClick={() => pick(r.id)}>
               <span className="mkm2-d">{md(r.date)}</span>
               <b>{r.title || '제목 없음'}</b>
-              <small className="muted">{[r.attendees, r.place].filter(Boolean).join(' · ') || (r.body?.trim() ? '' : '아직 내용 없음')}</small>
+              <small className="muted">{[r.attendees, r.place].filter(Boolean).join(' · ') || (r.body?.trim() || textOfHtml(r.bodyHtml).trim() ? '' : '아직 내용 없음')}</small>
             </button>
           ))}
           {!shown.length && <p className="muted small">{ql ? '찾는 회의록이 없어요' : '아직 회의록이 없어요'}</p>}
@@ -369,12 +371,11 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
                   <input value={cur.place ?? ''} onChange={(e) => set({ place: e.target.value })} placeholder="회의실 · 온라인" />
                 </label>
               </div>
-              {cur.note && !cur.body && <p className="muted small">달력 메모: {cur.note}</p>}
-              <MarkArea value={cur.body ?? ''} onChange={(body) => set({ body })} rows={16} placeholder={'회의 내용을 적어 주세요\n· 결정된 것\n· 할 일 / 담당자'} />
+              <RichEdit docKey={`${cur.id ?? 'new'}-${resetN}`} value={htmlOf(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="회의 내용을 적거나 노션에서 복사해 붙여 주세요" />
               <div className="mkm2-foot">
                 <span className="muted small">{cur.id ? `${nameOf(cur.createdBy) || ''} · 달력에도 보여요` : '저장하면 달력에도 미팅으로 들어가요'}</span>
                 <span style={{ flex: 1 }} />
-                {dirty && <button onClick={() => setDraft(null)}>되돌리기</button>}
+                {dirty && <button onClick={() => (setDraft(null), setResetN((n) => n + 1))}>되돌리기</button>}
                 <button className="primary mk-new" disabled={!dirty} onClick={() => void save()}>
                   💾 저장
                 </button>
@@ -386,9 +387,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
               <p className="muted small">
                 {md(cur.date)} {cur.attendees && `· ${cur.attendees}`} {cur.place && `· ${cur.place}`}
               </p>
-              <div className="mki-text">
-                <MarkView text={cur.body || cur.note || ''} />
-              </div>
+              <RichView html={htmlOf(cur)} />
             </>
           )}
         </article>
