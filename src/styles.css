@@ -11633,3 +11633,22 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 /* 파일 칸 위아래 간격: 같은 줄에 있든 다른 줄에 있든 똑같이 */
 .mn-body p:has(> a.mn-file) { margin-top: 0; margin-bottom: 0; padding: 0 2px; }
 .mn-body a.mn-file { margin-top: 4px; margin-bottom: 4px; }
+/* 마케팅 회의록 v2: 노션처럼 — 테두리 없는 글, 고르면 뜨는 서식 막대, 촘촘하지만 읽기 좋은 줄 간격 */
+.mk-rich { font-size: 15px; line-height: 1.6; color: #37352f; }
+.mk-rich p, .mk-rich div { margin: 0; padding: 3px 0; }
+.mk-rich p:has(> br:only-child) { padding: 0; min-height: 0.9em; }
+.mk-rich ol, .mk-rich ul { margin: 0; padding-left: 1.65em; }
+.mk-rich li { margin: 0; padding: 3px 0 3px 2px; }
+.mk-rich li::marker { color: #37352f; }
+.mk-rich li > p { padding: 6px 0 2px; }
+.mk-rich li > ol, .mk-rich li > ul { margin-top: 2px; }
+.mk-rich-edit { border: 0; border-radius: 0; padding: 6px 2px 40px; background: transparent; box-shadow: none !important; min-height: 360px; }
+.mk-rich-edit:focus { box-shadow: none; }
+.mk-rich-hint { margin: 0; padding-top: 6px; border-top: 1px dashed #ece3e0; }
+.mk-rich-tools { display: none; }
+.mk-bubble { position: fixed; z-index: 80; transform: translate(-50%, calc(-100% - 8px)); display: flex; align-items: center; gap: 1px; padding: 3px; background: #fff; border-radius: 8px; box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 4px 14px rgba(15, 15, 15, 0.16); }
+.mk-bubble button { min-width: 30px; height: 28px; padding: 0 7px; border: 0; background: none; border-radius: 5px; font-size: 14px; color: #37352f; cursor: pointer; }
+.mk-bubble button:hover { background: #f1efec; }
+.mk-bubble-sep { width: 1px; height: 18px; background: #e9e5e2; margin: 0 3px; }
+.mk-hl { background: #fff2a8; padding: 0 3px; border-radius: 3px; font-size: 12.5px; }
+.mkm2-doc { padding: 26px 34px; }

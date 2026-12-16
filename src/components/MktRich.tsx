@@ -1,7 +1,8 @@
 // ✍️ 마케팅 회의록 편집기: 노션에서 복사해 붙여도 굵게 · 기울임 · 목록(1. a. i.) · 줄 간격이 그대로
 //   저장은 HTML (sanitizeHtml 로 걸러서) — 예전 글(**굵게** 표시 글)은 처음 열 때 HTML 로 바꿔 보여줌
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sanitizeHtml } from '../lib/manuals';
+import { applyBold, boldTexts, looksLikeMdList, mdToHtml } from './mdPaste';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 /** 예전 글 (**굵게** · *기울임* · ==형광펜== · 줄바꿈) → HTML */
@@ -22,14 +23,31 @@ export function RichView({ html }: { html: string }) {
 
 export function RichEdit({ value, onChange, placeholder, docKey }: { value: string; onChange: (html: string) => void; placeholder?: string; docKey: string }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
   // 다른 회의록으로 바뀔 때만 내용을 새로 넣음 (쓰는 중에는 커서 그대로)
   useEffect(() => {
     if (ref.current) ref.current.innerHTML = sanitizeHtml(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey]);
+  // 노션처럼: 글자를 고르면 바로 위에 서식 막대
+  useEffect(() => {
+    const on = () => {
+      const s = window.getSelection();
+      const el = ref.current;
+      if (!s || !el || s.isCollapsed || !s.rangeCount || !el.contains(s.anchorNode)) return setBubble(null);
+      const r = s.getRangeAt(0).getBoundingClientRect();
+      if (!r.width) return setBubble(null);
+      setBubble({ x: Math.max(8, Math.min(r.left + r.width / 2, window.innerWidth - 8)), y: r.top });
+    };
+    document.addEventListener('selectionchange', on);
+    window.addEventListener('scroll', on, true);
+    return () => {
+      document.removeEventListener('selectionchange', on);
+      window.removeEventListener('scroll', on, true);
+    };
+  }, []);
   const emit = () => ref.current && onChange(ref.current.innerHTML);
   const cmd = (c: string, v?: string) => {
-    ref.current?.focus();
     document.execCommand(c, false, v);
     emit();
   };
@@ -37,30 +55,42 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
     const html = e.clipboardData.getData('text/html');
     const text = e.clipboardData.getData('text/plain');
     e.preventDefault();
-    if (html) document.execCommand('insertHTML', false, sanitizeHtml(html));
-    else document.execCommand('insertHTML', false, markToHtml(text));
+    let out: string;
+    // 노션 목록(들여쓰기 단계)은 글 쪽이 정확 → 목록으로 만들고 굵게는 HTML 에서 가져옴
+    if (looksLikeMdList(text)) out = applyBold(mdToHtml(text), html ? boldTexts(html) : []);
+    else if (html) out = html;
+    else out = mdToHtml(text);
+    document.execCommand('insertHTML', false, sanitizeHtml(out));
     emit();
   };
+  // 줄 맨 앞에서 '1. ' · '- ' · '* ' 를 치면 목록으로 (노션처럼)
+  const shortcut = (e: React.KeyboardEvent) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      cmd(e.shiftKey ? 'outdent' : 'indent');
+      return;
+    }
+    if (e.key !== ' ') return;
+    const s = window.getSelection();
+    const n = s?.anchorNode;
+    if (!s || !n || n.nodeType !== Node.TEXT_NODE || n.parentElement?.closest('li')) return;
+    const before = (n.textContent ?? '').slice(0, s.anchorOffset);
+    const kind = /^\d+\.$/.test(before) ? 'insertOrderedList' : /^[-*]$/.test(before) ? 'insertUnorderedList' : '';
+    if (!kind) return;
+    e.preventDefault();
+    const r = document.createRange();
+    r.setStart(n, 0);
+    r.setEnd(n, s.anchorOffset);
+    r.deleteContents();
+    cmd(kind);
+  };
+  const B = ({ c, v, t, children }: { c: string; v?: string; t: string; children: React.ReactNode }) => (
+    <button type="button" title={t} onMouseDown={(e) => (e.preventDefault(), cmd(c, v))}>
+      {children}
+    </button>
+  );
   return (
     <div className="mk-rich-wrap">
-      <div className="mk-rich-tools">
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('bold')} title="굵게 (Ctrl+B)">
-          <b>B</b>
-        </button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('italic')} title="기울임 (Ctrl+I)">
-          <i>I</i>
-        </button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('hiliteColor', '#fff2a8')} title="형광펜">
-          <mark>형광펜</mark>
-        </button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('insertOrderedList')} title="번호 목록">
-          1.
-        </button>
-        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('insertUnorderedList')} title="글머리 목록">
-          •
-        </button>
-        <span className="muted small">노션에서 복사해 붙여도 서식이 그대로 · Tab 으로 들여쓰기</span>
-      </div>
       <div
         ref={ref}
         className="mk-rich mk-rich-edit"
@@ -69,14 +99,35 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
         data-ph={placeholder}
         onInput={emit}
         onPaste={paste}
-        onKeyDown={(e) => {
-          if (e.key === 'Tab') {
-            e.preventDefault();
-            document.execCommand(e.shiftKey ? 'outdent' : 'indent');
-            emit();
-          }
-        }}
+        onKeyDown={shortcut}
       />
+      {bubble && (
+        <div className="mk-bubble" style={{ left: bubble.x, top: bubble.y }} onMouseDown={(e) => e.preventDefault()}>
+          <B c="bold" t="굵게 (Ctrl+B)">
+            <b>B</b>
+          </B>
+          <B c="italic" t="기울임 (Ctrl+I)">
+            <i>i</i>
+          </B>
+          <B c="underline" t="밑줄 (Ctrl+U)">
+            <u>U</u>
+          </B>
+          <B c="strikeThrough" t="취소선">
+            <s>S</s>
+          </B>
+          <span className="mk-bubble-sep" />
+          <B c="hiliteColor" v="#fff2a8" t="형광펜">
+            <span className="mk-hl">형광펜</span>
+          </B>
+          <B c="foreColor" v="#c0392b" t="빨간 글씨">
+            <span style={{ color: '#c0392b', fontWeight: 700 }}>A</span>
+          </B>
+          <B c="removeFormat" t="서식 지우기">
+            ⌫
+          </B>
+        </div>
+      )}
+      <p className="mk-rich-hint muted small">글자를 고르면 서식 막대가 떠요 · 줄 앞에 1. 이나 - 를 치면 목록 · Tab 들여쓰기 · 노션에서 붙여넣어도 그대로</p>
     </div>
   );
 }
