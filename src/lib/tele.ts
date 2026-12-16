@@ -78,7 +78,7 @@ export function useTeleGames(me: string | undefined): TeleGame[] | null {
   }, [me]);
   return list;
 }
-/** 🔔 알림용: 내가 낀 게임 중 지금 내 차례인 것만 (내가 낀 게임만 읽어서 가볍게) */
+/** 🔔 알림용: 내가 낀 진행 중 게임 (초대 · 내 차례) — 내가 낀 게임만 읽어서 가볍게 */
 export function useMyTeleTurns(me: string | undefined, on: boolean): TeleGame[] {
   const [list, setList] = useState<TeleGame[]>([]);
   useEffect(() => {
@@ -88,7 +88,7 @@ export function useMyTeleTurns(me: string | undefined, on: boolean): TeleGame[] 
     }
     return onSnapshot(
       query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(40)),
-      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).filter((g) => myTurn(g, me))),
+      (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).filter((g) => g.status === 'play')),
       () => setList([]),
     );
   }, [me, on]);
