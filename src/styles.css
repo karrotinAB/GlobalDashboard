@@ -11562,3 +11562,5 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-card-t { font-weight: 600; letter-spacing: -0.01em; }
 .mk-month > span:last-child .link { border-color: #ebe1de; height: 28px; min-width: 28px; font-size: 12.5px; }
 .mkc-tabs b, .mki-sec-h b, .mki-read-h, .mki-t { letter-spacing: -0.02em; }
+.mk-main > .mk-h, .mk-main .mk-h { border-bottom: 1px solid #e2d6d2; padding-bottom: 12px; }
+.mk-side .mk-h { border-bottom: 0; padding-bottom: 0; }
