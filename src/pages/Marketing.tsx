@@ -308,6 +308,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
   const [draft, setDraft] = useState<Partial<MktItem> | null>(null);
   const [q, setQ] = useState('');
   const [resetN, setResetN] = useState(0); // 되돌리기 · 새 회의록이면 편집기 내용을 다시 넣음
+  const [editing, setEditing] = useState(false); // 저장된 회의록은 읽기 화면 · ✏️ 수정을 눌러야 편집
   const cur = draft ?? list.find((r) => r.id === (sel ?? list[0]?.id)) ?? null;
   const ql = q.trim().toLowerCase();
   const shown = ql ? list.filter((r) => `${r.title} ${r.attendees ?? ''} ${r.place ?? ''} ${r.body ?? ''} ${textOfHtml(r.bodyHtml)} ${r.note ?? ''}`.toLowerCase().includes(ql)) : list;
@@ -316,6 +317,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
     setDraft(null);
     setSel(id);
+    setEditing(false);
   };
   const set = (p: Partial<MktItem>) => setDraft({ ...(cur ?? {}), ...p });
   const save = async () => {
@@ -323,12 +325,22 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
     const id = await saveMkt({ ...draft, kind: 'post', etype: 'meeting', title: (draft.title ?? '').trim() || '제목 없는 미팅' } as MktItem, me);
     setDraft(null);
     setSel(id);
+    setEditing(false);
+    setResetN((n) => n + 1);
   };
   const add = () => {
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
     setDraft({ kind: 'post', etype: 'meeting', date: new Date().toLocaleDateString('sv-SE'), title: '', bodyHtml: '' });
     setResetN((n) => n + 1);
+    setEditing(true);
   };
+  const cancel = () => {
+    if (dirty && !confirm('고친 내용을 버릴까요?')) return;
+    setDraft(null);
+    setResetN((n) => n + 1);
+    setEditing(false);
+  };
+  const isEdit = canEdit && !!cur && (editing || !cur.id);
   return (
     <>
       <h2 className="mk-h">Meetings</h2>
@@ -354,7 +366,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
         <article className="mkm2-doc">
           {!cur ? (
             <p className="muted">왼쪽에서 미팅을 고르거나 ＋ 회의록으로 새로 써 주세요. 달력에 '미팅'으로 넣은 일정도 여기 모여요.</p>
-          ) : canEdit ? (
+          ) : isEdit ? (
             <>
               <input className="mkm2-title" value={cur.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="미팅 제목" />
               <div className="mkm2-meta">
@@ -375,20 +387,49 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
               <div className="mkm2-foot">
                 <span className="muted small">{cur.id ? `${nameOf(cur.createdBy) || ''} · 달력에도 보여요` : '저장하면 달력에도 미팅으로 들어가요'}</span>
                 <span style={{ flex: 1 }} />
-                {dirty && <button onClick={() => (setDraft(null), setResetN((n) => n + 1))}>되돌리기</button>}
+                <button onClick={cancel}>{cur.id ? '취소' : '안 쓰기'}</button>
                 <button className="primary mk-new" disabled={!dirty} onClick={() => void save()}>
                   💾 저장
                 </button>
               </div>
             </>
           ) : (
-            <>
-              <h3 className="mkm2-title">{cur.title}</h3>
-              <p className="muted small">
-                {md(cur.date)} {cur.attendees && `· ${cur.attendees}`} {cur.place && `· ${cur.place}`}
-              </p>
-              <RichView html={htmlOf(cur)} />
-            </>
+            <div className="mkp">
+              <div className="mkp-top">
+                <span className="mkp-kicker">Meeting Notes</span>
+                {canEdit && (
+                  <button className="mkp-edit" onClick={() => (setEditing(true), setResetN((n) => n + 1))}>
+                    ✏️ 수정
+                  </button>
+                )}
+              </div>
+              <h1 className="mkp-title">{cur.title || '제목 없는 미팅'}</h1>
+              <dl className="mkp-meta">
+                <div>
+                  <dt>날짜</dt>
+                  <dd>{cur.date ? `${cur.date.replace(/-/g, '. ')} (${'일월화수목금토'[new Date(cur.date + 'T00:00').getDay()]})` : '—'}</dd>
+                </div>
+                {cur.attendees && (
+                  <div>
+                    <dt>참석자</dt>
+                    <dd>{cur.attendees}</dd>
+                  </div>
+                )}
+                {cur.place && (
+                  <div>
+                    <dt>장소</dt>
+                    <dd>{cur.place}</dd>
+                  </div>
+                )}
+                {cur.createdBy && (
+                  <div>
+                    <dt>쓴 사람</dt>
+                    <dd>{nameOf(cur.createdBy)}</dd>
+                  </div>
+                )}
+              </dl>
+              {textOfHtml(htmlOf(cur)).trim() ? <RichView html={htmlOf(cur)} /> : <p className="muted">아직 내용이 없어요{canEdit ? ' — ✏️ 수정을 눌러 적어 주세요' : ''}</p>}
+            </div>
           )}
         </article>
       </div>
@@ -486,8 +527,8 @@ function Pick({ opts, value, onChange }: { opts: readonly { key: string; color: 
 
 function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: { it: Partial<MktItem> & { kind: MktKind }; posts: MktItem[]; onChange: (v: Partial<MktItem> & { kind: MktKind }) => void; onSave: () => void; onDelete: () => void; onClose: () => void; canEdit: boolean }) {
   const set = (p: Partial<MktItem>) => onChange({ ...it, ...p });
-  // 이미 올린 업로드는 읽기 좋은 보기부터 — ✏️ 수정을 눌러야 고침
-  const [viewOnly, setViewOnly] = useState(() => it.kind === 'post' && !!it.id && (it.etype ?? 'upload') === 'upload' && uploaded(it));
+  // 저장된 일정은 읽기 좋은 보기부터 — ✏️ 수정을 눌러야 고침
+  const [viewOnly, setViewOnly] = useState(() => it.kind === 'post' && !!it.id);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -508,14 +549,40 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
         <div className="modal mk-modal mk-view" onClick={(e) => e.stopPropagation()}>
           <div className="mk-view-top">
             <Sub p={it as MktItem} />
-            <span className="mk-view-date">{it.date?.replace(/-/g, '.')}</span>
+            <span className="mk-view-date">
+              {it.date?.replace(/-/g, '.')}
+              {it.end && it.end !== it.date ? ` ~ ${it.end.replace(/-/g, '.')}` : ''}
+            </span>
           </div>
           <h3 className="mk-view-t">{it.title}</h3>
           <div className="mk-view-tags">
             {!!it.platforms?.length && <Tags list={it.platforms} />}
             {!!it.formats?.length && <Tags list={it.formats} />}
             {pj && <span className="mk-proj">▦ {pj.title}</span>}
+            {(it.etype ?? 'upload') === 'upload' && <span className={`mk-view-st ${uploaded(it as MktItem) ? 'on' : ''}`}>{uploaded(it as MktItem) ? '✓ 업로드 완료' : '아직 안 올림'}</span>}
           </div>
+          {(it.attendees || it.place || it.prep) && (
+            <dl className="mk-view-meta">
+              {it.attendees && (
+                <div>
+                  <dt>참석자</dt>
+                  <dd>{it.attendees}</dd>
+                </div>
+              )}
+              {it.place && (
+                <div>
+                  <dt>장소</dt>
+                  <dd>{it.place}</dd>
+                </div>
+              )}
+              {it.prep && (
+                <div>
+                  <dt>준비물</dt>
+                  <dd>{it.prep}</dd>
+                </div>
+              )}
+            </dl>
+          )}
           {it.link && (
             <a className="mk-view-link" href={it.link} target="_blank" rel="noreferrer">
               🔗 {it.link.replace(/^https?:\/\/(www\.)?/, '')}
