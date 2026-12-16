@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { deleteMkt, saveMkt, type EType, type MktItem } from '../lib/marketing';
 import { dateKey, parseCsv, readCsvFile } from './MktTable';
 
-type Field = 'title' | 'date' | 'etype' | 'platforms' | 'formats' | 'done' | 'link' | 'attendees' | 'place' | 'owner' | 'note';
+type Field = 'title' | 'date' | 'etype' | 'platforms' | 'formats' | 'done' | 'link' | 'attendees' | 'place' | 'owner' | 'project' | 'note';
 const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
   { key: 'title', label: '제목 *', guess: /^(name|title|제목|이름|콘텐츠|content)$/i },
   { key: 'date', label: '날짜 *', guess: /date|날짜|일자|업로드일|게시일/i },
@@ -16,6 +16,7 @@ const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
   { key: 'attendees', label: '참석자', guess: /참석|attendee/i },
   { key: 'place', label: '장소', guess: /장소|place|location/i },
   { key: 'owner', label: '담당자', guess: /assignee|담당|owner/i },
+  { key: 'project', label: '프로젝트', guess: /프로젝트|project/i },
   { key: 'note', label: '메모', guess: /note|memo|메모|비고|설명/i },
 ];
 const typeOf = (v: string): EType => {
@@ -34,7 +35,11 @@ const endOf = (v: string) => {
   return m.length > 1 ? dateKey(m[1]) : '';
 };
 
-export default function MktCalImport({ me, onClose }: { me: string; onClose: () => void }) {
+// 노션 관계 칸: "이름 (https://www.notion.so/…)" 여러 개면 쉼표로 → 앞 이름만
+const relNames = (v: string) => v.split(/,(?![^(]*\))/).map((x) => x.replace(/\s*\(https?:[^)]*\)\s*$/, '').trim()).filter(Boolean);
+const norm = (v: string) => v.replace(/\s+/g, '').toLowerCase();
+
+export default function MktCalImport({ me, onClose, projects }: { me: string; onClose: () => void; projects: MktItem[] }) {
   const input = useRef<HTMLInputElement>(null);
   const [csv, setCsv] = useState<{ head: string[]; rows: string[][]; name: string } | null>(null);
   const [map, setMap] = useState<Partial<Record<Field, number>>>({});
@@ -65,6 +70,7 @@ export default function MktCalImport({ me, onClose }: { me: string; onClose: () 
         if (!date || !title) return null;
         const etype = map.etype !== undefined ? typeOf(g(r, 'etype')) : 'upload';
         const end = endOf(g(r, 'date'));
+        const pj = relNames(g(r, 'project')).map((n) => projects.find((x) => norm(x.title) === norm(n))).find(Boolean);
         return {
           kind: 'post',
           etype,
@@ -74,6 +80,7 @@ export default function MktCalImport({ me, onClose }: { me: string; onClose: () 
           ...(g(r, 'platforms') ? { platforms: platOf(g(r, 'platforms')) } : {}),
           ...(g(r, 'formats') ? { formats: fmtOf(g(r, 'formats')) } : {}),
           ...(map.done !== undefined ? { done: doneOf(g(r, 'done')) } : {}),
+          ...(pj ? { project: pj.id } : {}),
           ...(g(r, 'link') ? { link: g(r, 'link') } : {}),
           ...(g(r, 'attendees') ? { attendees: g(r, 'attendees') } : {}),
           ...(g(r, 'place') ? { place: g(r, 'place') } : {}),
@@ -81,7 +88,7 @@ export default function MktCalImport({ me, onClose }: { me: string; onClose: () 
         } as Omit<MktItem, 'id'>;
       })
       .filter((x): x is Omit<MktItem, 'id'> => !!x);
-  }, [csv, map]);
+  }, [csv, map, projects]);
   const skipped = csv ? csv.rows.length - items.length : 0;
   const run = async () => {
     if (!items.length || !confirm(`달력에 ${items.length}개를 넣을까요?`)) return;
@@ -139,11 +146,12 @@ export default function MktCalImport({ me, onClose }: { me: string; onClose: () 
             </div>
             <p className="small">
               넣을 것 <b>{items.length}</b>개{skipped ? ` · 제목이나 날짜가 없어서 빼는 줄 ${skipped}개` : ''}
+              {map.project !== undefined && ` · 프로젝트 연결 ${items.filter((x) => x.project).length}개 (Projects 에 같은 이름이 있는 것만)`}
             </p>
             <ul className="mkci-prev small">
               {items.slice(0, 6).map((it, i) => (
                 <li key={i}>
-                  <span className="mono">{it.date}</span> {it.title} <span className="muted">· {it.etype}{it.platforms?.length ? ` · ${it.platforms.join(', ')}` : ''}{it.formats?.length ? ` · ${it.formats.join(', ')}` : ''}{it.done ? ' · ✓' : ''}</span>
+                  <span className="mono">{it.date}</span> {it.title} <span className="muted">· {it.etype}{it.platforms?.length ? ` · ${it.platforms.join(', ')}` : ''}{it.formats?.length ? ` · ${it.formats.join(', ')}` : ''}{it.done ? ' · ✓' : ''}{it.project ? ` · ▦ ${projects.find((x) => x.id === it.project)?.title ?? ''}` : ''}</span>
                 </li>
               ))}
               {items.length > 6 && <li className="muted">… 외 {items.length - 6}개</li>}

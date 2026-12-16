@@ -95,7 +95,7 @@ export default function Marketing() {
       </aside>
 
       <section className="mk-main">
-        {sec === 'pipeline' && <Pipeline posts={of('post')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} canImport={admin && !acc.auditor} me={acc.email} />}
+        {sec === 'pipeline' && <Pipeline posts={of('post')} projects={of('project')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} canImport={admin && !acc.auditor} me={acc.email} />}
         {sec === 'projects' && (
           <Table
             title="Projects"
@@ -125,7 +125,7 @@ export default function Marketing() {
 }
 
 /* ---------- 📅 콘텐츠 달력 ---------- */
-function Pipeline({ posts, month, setMonth, canEdit, onEdit, canImport, me }: { posts: MktItem[]; month: string; setMonth: (m: string) => void; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void; canImport: boolean; me: string }) {
+function Pipeline({ posts, projects, month, setMonth, canEdit, onEdit, canImport, me }: { posts: MktItem[]; projects: MktItem[]; month: string; setMonth: (m: string) => void; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void; canImport: boolean; me: string }) {
   const [importing, setImporting] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<string | null>(null);
@@ -160,7 +160,7 @@ function Pipeline({ posts, month, setMonth, canEdit, onEdit, canImport, me }: { 
           </button>
         </div>
       )}
-      {importing && <MktCalImport me={me} onClose={() => setImporting(false)} />}
+      {importing && <MktCalImport me={me} projects={projects} onClose={() => setImporting(false)} />}
       <div className="mk-month">
         <b>
           {y}년 {m}월
@@ -208,7 +208,7 @@ function Pipeline({ posts, month, setMonth, canEdit, onEdit, canImport, me }: { 
               <span className={`mk-dnum ${d === today ? 'today' : ''}`}>{dd === 1 ? `${+d.slice(5, 7)}월 1일` : dd}</span>
               {canEdit && <span className="mk-plus" aria-hidden="true">＋</span>}
               {(byDay.get(d) ?? []).map((p) => (
-                <PostCard key={p.id} p={p} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
+                <PostCard key={p.id} p={p} project={projects.find((x) => x.id === p.project)?.title} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
               ))}
             </div>
           );
@@ -244,7 +244,7 @@ function Sub({ p }: { p: MktItem }) {
     </span>
   );
 }
-function PostCard({ p, draggable, onDrag, onOpen }: { p: MktItem; draggable: boolean; onDrag: (id: string | null) => void; onOpen: () => void }) {
+function PostCard({ p, project, draggable, onDrag, onOpen }: { p: MktItem; project?: string; draggable: boolean; onDrag: (id: string | null) => void; onOpen: () => void }) {
   return (
     <div
       className={`mk-card ${p.etype === 'upload' && p.done ? 'done' : ''}`}
@@ -264,6 +264,7 @@ function PostCard({ p, draggable, onDrag, onOpen }: { p: MktItem; draggable: boo
       <Sub p={p} />
       {!!p.formats?.length && <Tags list={p.formats} />}
       {!!p.platforms?.length && <Tags list={p.platforms} />}
+      {project && <span className="mk-proj">▦ {project}</span>}
     </div>
   );
 }
@@ -490,6 +491,21 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
                 </span>,
               )}
               {f(`${etypeOf(it.etype).label} 날짜`, <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
+              {f(
+                '프로젝트',
+                <select value={it.project ?? ''} onChange={(e) => set({ project: e.target.value || undefined })}>
+                  <option value="">— 연결 안 함 —</option>
+                  {posts
+                    .filter((x) => x.kind === 'project')
+                    .sort((a, b) => (a.status === '끝' ? 1 : 0) - (b.status === '끝' ? 1 : 0) || (b.start ?? '').localeCompare(a.start ?? ''))
+                    .map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.title}
+                        {x.status ? ` · ${x.status}` : ''}
+                      </option>
+                    ))}
+                </select>,
+              )}
               {(it.etype ?? 'upload') === 'upload' && (
                 <>
                   {f(
@@ -546,6 +562,26 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
               )}
               {f('시작', <input type="date" value={it.start ?? ''} onChange={(e) => set({ start: e.target.value })} />)}
               {f('끝', <input type="date" value={it.end ?? ''} onChange={(e) => set({ end: e.target.value })} />)}
+              {it.id &&
+                f(
+                  '연결된 일정',
+                  (() => {
+                    const linked = posts.filter((x) => x.kind === 'post' && x.project === it.id).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+                    return linked.length ? (
+                      <ul className="mk-linked">
+                        {linked.map((x) => (
+                          <li key={x.id} style={{ '--t': etypeOf(x.etype).color } as CSSProperties}>
+                            <i />
+                            <span className="mono">{md(x.date)}</span> {x.title}
+                            {x.etype === 'upload' && x.done ? ' ✓' : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <span className="muted small">아직 없어요 — 달력 일정에서 이 프로젝트를 고르면 여기 모여요</span>
+                    );
+                  })(),
+                )}
             </>
           )}
           {it.kind === 'creator' && (
