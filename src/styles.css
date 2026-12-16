@@ -11270,3 +11270,8 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .tl-li-word { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #f3ece9; color: #5b4a42; }
 .tl-li-word.ok { background: #e3f4e6; color: #1f6b33; }
 .tl-li-word.no { background: #fde8e6; color: #9b2c22; }
+/* 주간 할일: 조원 카드의 기한 지남 · 오늘 · 내일 칩 = 거르기 버튼 */
+.flag.due-chip { cursor: pointer; }
+.flag.due-chip:hover { filter: brightness(0.95); text-decoration: underline; }
+.flag.due-chip.on { outline: 2px solid #8f2d3c; outline-offset: 1px; }
+.due-f-bar { display: flex; gap: 8px; align-items: center; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #fff4d6; color: #6b4e12; font-size: 13px; }

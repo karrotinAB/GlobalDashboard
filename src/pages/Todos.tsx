@@ -35,6 +35,7 @@ export default function Todos() {
   const [companyFilter, setCompanyFilter] = useState<string>(() => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('c') ?? '');
   const [status, setStatus] = useState<StatusFilter>(fromMember ? 'open' : 'all');
   const [q, setQ] = useState('');
+  const [dueF, setDueF] = useState<'' | 'overdue' | 'today' | 'tomorrow'>(''); // 조원 카드의 기한 지남 · 오늘 · 내일 칩
   const [groupBy, setGroupBy] = useState<GroupBy>('company');
   const [showCompanies, setShowCompanies] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
@@ -202,13 +203,14 @@ export default function Todos() {
       if (companyFilter && (task.companyId ?? '') !== companyFilter) return false;
       if (status === 'open' && doneInWeek) return false;
       if (status === 'done' && !doneInWeek) return false;
+      if (dueF && (doneInWeek || dueState(task, todayIso) !== dueF)) return false;
       if (query) {
         const hay = `${task.title} ${task.note ?? ''} ${task.dueText ?? ''} ${companyById.get(task.companyId ?? '')?.name ?? ''}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
     });
-  }, [weekRows, memberFilter, companyFilter, status, q, companyById]);
+  }, [weekRows, memberFilter, companyFilter, status, q, companyById, dueF, todayIso]);
 
   const [linking, setLinking] = useState<Task | null>(null); // 주문 연결하기 창
   const [linkingReport, setLinkingReport] = useState<Task | null>(null); // 보고 연결하기 창
@@ -365,7 +367,25 @@ export default function Todos() {
         </div>
       </div>
 
-      <SummaryTable summary={summary} selected={memberFilter} onSelect={(id) => setMemberFilter(id === memberFilter ? null : id)} />
+      <SummaryTable
+        summary={summary}
+        selected={memberFilter}
+        due={dueF}
+        onSelect={(id) => (setMemberFilter(id === memberFilter ? null : id), setDueF(''))}
+        onDue={(id, d) => {
+          const off = memberFilter === id && dueF === d;
+          setMemberFilter(off ? null : id);
+          setDueF(off ? '' : d);
+        }}
+      />
+      {dueF && (
+        <div className="due-f-bar">
+          {summary.find((x) => x.member.id === memberFilter)?.member.name ?? ''} · {dueF === 'overdue' ? '기한 지난 일' : dueF === 'today' ? '오늘까지인 일' : '내일까지인 일'}만 보는 중
+          <button className="link small" onClick={() => setDueF('')}>
+            ✕ 풀기
+          </button>
+        </div>
+      )}
 
       {/* 📋 게시판: 내가 확인 안 한 공지 = 내 할일 (확인해야 완료) */}
       <NoticeTodo monday={monday} thisMonday={thisMonday} />
@@ -804,11 +824,15 @@ export default function Todos() {
 function SummaryTable({
   summary,
   selected,
+  due,
   onSelect,
+  onDue,
 }: {
   summary: MemberSummary[];
   selected: string | null;
+  due: '' | 'overdue' | 'today' | 'tomorrow';
   onSelect: (id: string) => void;
+  onDue: (id: string, d: 'overdue' | 'today' | 'tomorrow') => void;
 }) {
   return (
     <div className="team compact">
@@ -831,9 +855,34 @@ function SummaryTable({
             <Ring value={s.done} total={s.total} size={56} stroke={6} color={s.member.color} label={s.remaining} sub="남음" />
           </div>
           <div className="mc-flags">
-            <span className={`flag ${s.overdue ? 'warn' : ''}`}>기한 지남 {s.overdue}</span>
-            <span className={`flag ${s.dueToday ? 'hot' : ''}`}>오늘 {s.dueToday}</span>
-            <span className="flag">내일 {s.dueTomorrow}</span>
+            {(
+              [
+                ['overdue', '기한 지남', s.overdue, 'warn'],
+                ['today', '오늘', s.dueToday, 'hot'],
+                ['tomorrow', '내일', s.dueTomorrow, ''],
+              ] as const
+            ).map(([k, label, n, cls]) => (
+              <span
+                key={k}
+                role="button"
+                tabIndex={0}
+                className={`flag due-chip ${n ? cls : ''} ${selected === s.member.id && due === k ? 'on' : ''}`}
+                title={`누르면 ${s.member.name}님의 ${label === '기한 지남' ? '기한 지난 일' : `${label}까지인 일`}만 보기`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDue(s.member.id, k);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onDue(s.member.id, k);
+                  }
+                }}
+              >
+                {label} {n}
+              </span>
+            ))}
           </div>
         </button>
       ))}
