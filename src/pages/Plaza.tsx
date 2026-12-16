@@ -1414,11 +1414,86 @@ function puff(kind: Fx, x: number, y: number, size: number) {
   d.addEventListener('animationend', () => d.remove());
   fxLayer().appendChild(d);
 }
+// 🔥 그을림: 상자 그림 위에 까만 탄 자국이 군데군데 번지고, 가장자리는 빨갛게 달아오름 (낮에도 타는 게 보이게)
+let BOX_IMG: HTMLImageElement | null = null;
+const boxImg = () => {
+  if (!BOX_IMG) {
+    BOX_IMG = new Image();
+    BOX_IMG.src = './plaza/box.png';
+  }
+  return BOX_IMG;
+};
+type Scorch = { x: number; y: number; r: number; at: number };
+const newScorches = (): Scorch[] => {
+  // 아래쪽 · 가장자리부터 타기 시작해서 안쪽으로 · 자국마다 작은 얼룩 여러 개를 겹쳐서 울퉁불퉁하게 (at = 생기기 시작하는 진행도)
+  const out: Scorch[] = [];
+  const blob = (x: number, y: number, r: number, at: number) => {
+    for (let i = 0; i < 6; i++) out.push({ x: x + (Math.random() - 0.5) * r * 1.4, y: y + (Math.random() - 0.5) * r * 1.2, r: r * (0.45 + Math.random() * 0.5), at: at + Math.random() * 0.12 });
+  };
+  blob(0.5, 1.02, 0.35, 0);
+  blob(0.15, 0.95, 0.22, 0.05);
+  blob(0.85, 0.9, 0.22, 0.1);
+  for (let i = 0; i < 4; i++) blob(0.15 + Math.random() * 0.7, 0.3 + Math.random() * 0.6, 0.16 + Math.random() * 0.12, 0.1 + Math.random() * 0.35);
+  return out;
+};
+function paintChar(img: HTMLImageElement, sc: Scorch[], p: number) {
+  const src = boxImg();
+  if (!src.complete || !src.naturalWidth) return;
+  const W = src.naturalWidth;
+  const H = src.naturalHeight;
+  const M = Math.max(W, H);
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  if (!g) return;
+  g.drawImage(src, 0, 0);
+  g.globalCompositeOperation = 'source-atop'; // 상자 모양 안에만 칠함
+  // 아래에서부터 전체가 거무스름하게 올라옴
+  const lin = g.createLinearGradient(0, H, 0, H * (1 - p * 1.6));
+  lin.addColorStop(0, `rgba(30, 14, 6, ${Math.min(0.9, p * 1.1)})`);
+  lin.addColorStop(1, 'rgba(30, 14, 6, 0)');
+  g.fillStyle = lin;
+  g.fillRect(0, 0, W, H);
+  const each = (fn: (cx: number, cy: number, R: number, k: number) => void) => {
+    for (const s of sc) {
+      const k = Math.max(0, Math.min(1, (p - s.at) / Math.max(0.2, 1 - s.at)));
+      if (k > 0) fn(s.x * W, s.y * H, s.r * M * (0.45 + k * 1.7), k);
+    }
+  };
+  // ① 달아오른 테두리 (주황 · 빨강, 넓고 흐리게) → ② 그 위에 까만 탄 자국 (조금 작게) — 겹치면 바깥에만 붉은 테가 남음
+  each((cx, cy, R, k) => {
+    const gr = g.createRadialGradient(cx, cy, R * 0.5, cx, cy, R * 1.25);
+    gr.addColorStop(0, `rgba(235, 80, 15, ${0.5 + k * 0.4})`);
+    gr.addColorStop(0.6, `rgba(255, 150, 40, ${0.25 + k * 0.3})`);
+    gr.addColorStop(1, 'rgba(255, 150, 40, 0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(cx, cy, R * 1.25, 0, Math.PI * 2);
+    g.fill();
+  });
+  each((cx, cy, R, k) => {
+    const gr = g.createRadialGradient(cx, cy, 0, cx, cy, R);
+    gr.addColorStop(0, `rgba(18, 8, 3, ${0.75 + k * 0.25})`);
+    gr.addColorStop(0.75, `rgba(35, 14, 5, ${0.6 + k * 0.3})`);
+    gr.addColorStop(1, 'rgba(60, 22, 8, 0)');
+    g.fillStyle = gr;
+    g.beginPath();
+    g.arc(cx, cy, R, 0, Math.PI * 2);
+    g.fill();
+  });
+  try {
+    img.src = c.toDataURL();
+  } catch {
+    /* 그림을 못 읽으면 그을림 없이 (필터만) */
+  }
+}
+
 function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: boolean; alt: string; size: number; style: CSSProperties; tool?: BoxTool; onTap: () => void; onMenu?: (x: number, y: number) => void }) {
   const el = useRef<HTMLImageElement>(null);
   // 🔨 몇 번 맞았나 · 🔥 얼마나 탔나 (0~1)
   const hit = useRef({ n: 0, lx: 1, ly: 1, dip: 1, tilt: 0 }); // lx · ly: 상자 자체 가로 · 세로 면이 얼마나 찌그러졌나
-  const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; fl?: number }>({ p: 0, raf: 0, gone: false, acc: 0 });
+  const burn = useRef<{ p: number; raf: number; gone: boolean; acc: number; fl?: number; sc?: Scorch[]; drawn?: number }>({ p: 0, raf: 0, gone: false, acc: 0 });
   const [gone, setGone] = useState(false);
   const st = useRef({ x: 0, y: 0, vx: 0, vy: 0, r: 0, vr: 0, raf: 0, flying: false, b: { minX: -1e4, maxX: 1e4, minY: -1e4, floor: 0 } });
   const drag = useRef<{ px: number; py: number; ox: number; oy: number; moved: boolean; hist: { t: number; x: number; y: number }[] } | null>(null);
@@ -1464,7 +1539,13 @@ function ThrowBox({ on, alt, size, style, tool = 'hand', onTap, onMenu }: { on: 
       const p = b.p;
       const W = r.width;
       // 상자는 원래대로 까맣게 그을림 · 불빛은 주황 · 빨강 테두리 (밤엔 조금 더 넓게만 — 너무 밝으면 타는지 안 보임)
-      img.style.filter = `sepia(${Math.min(1, p * 1.6)}) saturate(${1 + p * 2}) brightness(${1 - p * 0.75}) drop-shadow(0 0 calc(${5 + p * 10}px + var(--dark, 0) * 6px) rgba(255, ${Math.round(110 - p * 70)}, 20, ${0.6 + p * 0.3}))`;
+      // 탄 자국 다시 그리기 (0.1초마다만 — 가볍게)
+      if (!b.sc) b.sc = newScorches();
+      if (now - (b.drawn ?? 0) > 100) {
+        b.drawn = now;
+        paintChar(img, b.sc, p);
+      }
+      img.style.filter = `sepia(${Math.min(1, p * 1.2)}) saturate(${1 + p * 1.2}) brightness(${1 - p * 0.45}) contrast(${1 + p * 0.3}) drop-shadow(0 0 calc(${5 + p * 10}px + var(--dark, 0) * 6px) rgba(255, ${Math.round(110 - p * 70)}, 20, ${0.6 + p * 0.3}))`;
       const fade = p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
       img.style.opacity = String(fade);
       // 연기만 조금씩 (탈수록 많이)
