@@ -4,6 +4,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { isToolAdmin } from '../components/ToolsMenu';
 import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, saveMktConfig, tagOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
+import { useNameOf } from '../components/AddressBook';
+import MktInsights, { CREATOR_TABLES } from '../components/MktInsights';
+import { MktTableBox } from '../components/MktTable';
 
 type Sec = 'pipeline' | 'projects' | 'creators' | 'insights' | 'brand' | 'meetings';
 const NAV: { key: Sec; icon: string; label: string }[] = [
@@ -27,6 +30,7 @@ export default function Marketing() {
   const canSee = admin || (MKT_OPEN && isMarketer);
   const canEdit = canSee && !acc.auditor;
   const items = useMkt();
+  const nameOf = useNameOf();
   const [sec, setSec] = useState<Sec>(() => {
     try {
       return (localStorage.getItem(LS_SEC) as Sec) || 'pipeline';
@@ -89,24 +93,9 @@ export default function Marketing() {
             onEdit={setEdit}
           />
         )}
-        {sec === 'creators' && (
-          <Table
-            title="Creators"
-            kind="creator"
-            rows={of('creator')}
-            cols={[
-              ['title', '이름'],
-              ['handle', '계정'],
-              ['channel', '채널'],
-              ['contact', '연락처'],
-              ['note', '메모'],
-            ]}
-            canEdit={canEdit}
-            onEdit={setEdit}
-          />
-        )}
+        {sec === 'creators' && <Creators canEdit={canEdit} by={acc.email} />}
         {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} onEdit={setEdit} />}
-        {sec === 'insights' && <Insights posts={of('post')} month={month} setMonth={setMonth} />}
+        {sec === 'insights' && <MktInsights items={of('insight')} canEdit={canEdit} me={acc.email} myName={nameOf(acc.email) || acc.accountName || ''} />}
         {sec === 'brand' && <Brand canEdit={canEdit} />}
         {!items && <p className="muted small">불러오는 중…</p>}
       </section>
@@ -337,47 +326,23 @@ function Table({ title, kind, rows, cols, canEdit, onEdit }: { title: string; ki
   );
 }
 
-/* ---------- 📊 인사이트 ---------- */
-function Insights({ posts, month, setMonth }: { posts: MktItem[]; month: string; setMonth: (m: string) => void }) {
-  const mine = posts.filter((p) => (p.date ?? '').startsWith(month));
-  const ups = mine.filter((p) => p.etype === 'upload');
-  const bar = (label: string, n: number, max: number, color: string) => (
-    <div key={label} className="mk-ins-row">
-      <span>{label}</span>
-      <span className="mk-ins-bar">
-        <i style={{ width: `${max ? (n / max) * 100 : 0}%`, background: color }} />
-      </span>
-      <b>{n}</b>
-    </div>
-  );
-  const byT = ETYPES.map((t) => ({ t, n: mine.filter((p) => (p.etype ?? 'upload') === t.key).length }));
-  const byP = PLATFORMS.map((c) => ({ c, n: ups.filter((p) => p.platforms?.includes(c.key)).length }));
-  const byF = FORMATS.map((c) => ({ c, n: ups.filter((p) => p.formats?.includes(c.key)).length }));
-  const mx = (l: { n: number }[]) => Math.max(1, ...l.map((x) => x.n));
-  const done = ups.filter((p) => p.done).length;
+/* ---------- 👥 크리에이터: 전체 · 진행된 (CSV 표) ---------- */
+function Creators({ canEdit, by }: { canEdit: boolean; by: string }) {
+  const [tab, setTab] = useState(CREATOR_TABLES[0].id);
+  const cur = CREATOR_TABLES.find((c) => c.id === tab)!;
   return (
     <>
-      <h2 className="mk-h">Insights / Analytics</h2>
-      <div className="mk-bar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        <span className="muted small">
-          이 달 일정 {mine.length}개 · 업로드 {done}/{ups.length} 완료
-        </span>
+      <h2 className="mk-h">Creators</h2>
+      <div className="mkc-tabs">
+        {CREATOR_TABLES.map((c, i) => (
+          <button key={c.id} className={tab === c.id ? 'on' : ''} onClick={() => setTab(c.id)}>
+            <span>{i === 0 ? '🌐' : '🚀'}</span>
+            <b>{c.label}</b>
+            <small>{c.file}.csv</small>
+          </button>
+        ))}
       </div>
-      <div className="mk-ins">
-        <div className="mk-ins-card">
-          <b>일정 종류</b>
-          {byT.map(({ t, n }) => bar(t.label, n, mx(byT), t.color))}
-        </div>
-        <div className="mk-ins-card">
-          <b>업로드 · 플랫폼</b>
-          {byP.map(({ c, n }) => bar(c.key, n, mx(byP), c.ink))}
-        </div>
-        <div className="mk-ins-card">
-          <b>업로드 · 형태</b>
-          {byF.map(({ c, n }) => bar(c.key, n, mx(byF), c.ink))}
-        </div>
-      </div>
+      <MktTableBox key={cur.id} id={cur.id} name={cur.file} canEdit={canEdit} by={by} />
     </>
   );
 }
@@ -440,7 +405,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   const names = (k: MktKind) => [...new Set(posts.filter((x) => x.kind === k).map((x) => x.title))];
-  const KIND: Record<MktKind, string> = { post: '일정', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
+  const KIND: Record<MktKind, string> = { insight: '자료', post: '일정', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
   const f = (label: string, el: React.ReactNode) => (
     <label className="mk-f">
       <span>{label}</span>

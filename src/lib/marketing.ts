@@ -11,7 +11,7 @@ import { DATA_MODE } from '../data/store';
 /** 마케팅 담당자에게도 페이지를 열지 (확정 전에는 관리자만) */
 export const MKT_OPEN = false;
 
-export type MktKind = 'post' | 'project' | 'creator' | 'meeting' | 'goal';
+export type MktKind = 'post' | 'project' | 'creator' | 'meeting' | 'goal' | 'insight';
 export interface MktItem {
   id: string;
   kind: MktKind;
@@ -35,6 +35,12 @@ export interface MktItem {
   contact?: string;
   month?: string; // goal: yyyy-mm
   done?: boolean; // 업로드: 올렸는지
+  section?: 'archive' | 'report' | 'research'; // insight: 자료실 칸
+  src?: 'page' | 'table' | 'link'; // insight: 노션 페이지 · 표 · 링크
+  pageId?: string; // 매뉴얼 저장소(scope 'mkt')의 페이지
+  tableId?: string; // mktTables
+  icon?: string;
+  period?: string; // 예) 4/10 ~ 5/8
   createdBy?: string;
   at?: string;
   updatedAt?: string;

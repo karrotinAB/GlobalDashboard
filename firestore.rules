@@ -333,6 +333,10 @@ service cloud.firestore {
       allow read: if isAdmin() || isMarketer();
       allow write: if mktWrite();
     }
+    match /mktTables/{id} {
+      allow read: if isAdmin() || isMarketer();
+      allow write: if mktWrite();
+    }
     match /mktConfig/{id} {
       allow read: if isAdmin() || isMarketer();
       allow write: if id == 'members' ? (signedIn() && role() == 'admin') : mktWrite();

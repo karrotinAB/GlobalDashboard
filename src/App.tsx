@@ -117,7 +117,9 @@ export default function App() {
     else if (page !== 'settings' && page !== 'import' && page !== 'calendar') setSide('team'); // 달력·설정은 보던 쪽 그대로
   }, [page, tradeOnly]);
   // 조 현황은 홈 바로 옆에
-  const tabs = side === 'trade' ? TRADE_TABS : canOverview ? ['home' as PageKey, 'overview' as PageKey, ...TEAM_TABS.filter((t) => t !== 'home')] : TEAM_TABS;
+  const teamTabs = canOverview ? ['home' as PageKey, 'overview' as PageKey, ...TEAM_TABS.filter((t) => t !== 'home')] : TEAM_TABS;
+  // 📣 마케팅: 클레임 옆 (지금은 관리자만 — lib/marketing MKT_OPEN)
+  const tabs = side === 'trade' ? TRADE_TABS : isToolAdmin({ role, realRole, auditor }) ? [...teamTabs, 'marketing' as PageKey] : teamTabs;
   const firstRun = !loading && !tradeOnly && mode === 'firestore' && data.members.length === 0 && page !== 'import';
   const isMainTeam = viewTeam === DEFAULT_TEAM; // 기본 담당자(유정·민지·가영)는 2조에만
   const loadSample = async () => {

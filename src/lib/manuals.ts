@@ -23,6 +23,7 @@ export interface ManualPage {
   tags?: string[]; // 컬렉션 (책 표지에 붙는 태그)
   starredBy?: string[]; // ★ 별표 한 사람 (이메일)
   // 📝 임시 저장본: 쓰는 사람만 이어서 씀 · 라이브러리에는 '저장'한 것(title · html)만 보임 · 저장하면 null
+  scope?: string; // 'mkt' = 마케팅 자료실에서 가져온 페이지 (매뉴얼 라이브러리에는 안 보임)
   draft?: { title: string; icon: string; html: string; at: string; by: string; byName?: string } | null;
 }
 
@@ -40,21 +41,21 @@ const writeLocal = (l: ManualPage[]) => {
 };
 
 /** 매뉴얼 페이지 전부 (이 화면을 열었을 때만 읽음) */
-export function useManuals(): ManualPage[] | null {
+export function useManuals(scope = ''): ManualPage[] | null {
   const [list, setList] = useState<ManualPage[] | null>(null);
   useEffect(() => {
     if (DATA_MODE === 'local') {
-      const load = () => setList(readLocal());
+      const load = () => setList(readLocal().filter((p) => (p.scope ?? '') === scope));
       load();
       window.addEventListener('gd-manuals', load);
       return () => window.removeEventListener('gd-manuals', load);
     }
     return onSnapshot(
       collection(db, 'manuals'),
-      (snap) => setList(snap.docs.filter((d) => !d.id.startsWith('_')).map((d) => ({ ...(d.data() as Omit<ManualPage, 'id'>), id: d.id }))), // _ 로 시작하는 건 설정 (책 아님)
+      (snap) => setList(snap.docs.filter((d) => !d.id.startsWith('_') && ((d.data().scope as string | undefined) ?? '') === scope).map((d) => ({ ...(d.data() as Omit<ManualPage, 'id'>), id: d.id }))), // _ 로 시작하는 건 설정 (책 아님)
       () => setList([]),
     );
-  }, []);
+  }, [scope]);
   return list;
 }
 

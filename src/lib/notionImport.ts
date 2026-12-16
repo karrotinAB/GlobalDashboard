@@ -272,7 +272,7 @@ async function fixImages(html: string, pageId: string, pagePath: string, entries
 export type ImportResult = { pages: number; images: number; files: number; missing: string[]; failed: string; rootIds: string[] };
 
 /** 노션 내보내기 파일들 → 매뉴얼 페이지 (parentId 아래로) */
-export async function importNotion(files: File[], o: { me: string; myName: string; parentId: string | null; startOrder: number; onProgress?: (msg: string) => void }): Promise<ImportResult> {
+export async function importNotion(files: File[], o: { me: string; myName: string; parentId: string | null; startOrder: number; onProgress?: (msg: string) => void; scope?: string }): Promise<ImportResult> {
   o.onProgress?.('파일 여는 중…');
   const entries = await readAll(files);
   const dec = new TextDecoder();
@@ -297,7 +297,7 @@ export async function importNotion(files: File[], o: { me: string; myName: strin
     const now = new Date().toISOString();
     const n = parentId ? (childOrder.get(parentId) ?? 0) + 1 : ++order;
     if (parentId) childOrder.set(parentId, n);
-    const page: ManualPage = { id, title: conv.title || fileTitle || '가져온 페이지', icon: conv.icon || '📄', parentId: parentId ?? o.parentId, order: n, html, createdAt: now, createdBy: o.me, updatedAt: now, updatedBy: o.me, updatedName: o.myName };
+    const page: ManualPage = { id, title: conv.title || fileTitle || '가져온 페이지', icon: conv.icon || '📄', parentId: parentId ?? o.parentId, order: n, html, createdAt: now, createdBy: o.me, updatedAt: now, updatedBy: o.me, updatedName: o.myName, ...(o.scope ? { scope: o.scope } : {}) };
     await saveManual(page);
     if (!parentId) roots.push(id);
   }

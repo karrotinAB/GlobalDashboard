@@ -11293,7 +11293,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-views { display: inline-flex; gap: 4px; }
 .mk-views button { background: none; border: 0; padding: 5px 10px; border-radius: 8px; font-size: 13px; color: #6b5d58; cursor: pointer; }
 .mk-views button.on { background: #f1ece9; color: #2e2430; font-weight: 700; }
-.mk-new { background: #2f80ed !important; border-color: #2f80ed !important; color: #fff !important; }
+.mk-new { background: #8f2d3c !important; border-color: #8f2d3c !important; color: #fff !important; }
 .mk-month { display: flex; justify-content: space-between; align-items: center; margin: 4px 2px 8px; }
 .mk-month span { display: flex; gap: 6px; }
 .mk-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-left: 1px solid #e6e0dd; border-top: 1px solid #e6e0dd; }
@@ -11356,3 +11356,81 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-type { border: 1px solid #e3d6d2; background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; opacity: 1 !important; }
 .mk-type.on { background: var(--t); border-color: var(--t); color: #fff; font-weight: 700; outline: none !important; }
 .mk-check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+/* 📣 마케팅 › 영어 글씨: 고급스러운 세리프 (한글은 고운바탕) */
+.mk { --mk-en: 'Cormorant Garamond', 'Gowun Batang', serif; }
+.mk .mk-h { font-family: var(--mk-en); font-weight: 600; font-size: 26px; letter-spacing: 0.02em; padding: 6px 14px; }
+.mk-nav button { font-family: var(--mk-en); font-size: 17px; font-weight: 600; letter-spacing: 0.01em; padding: 5px 8px; }
+.mk-nav button u { text-decoration: none; border-bottom: 1px solid #d9c9c5; }
+.mk-nav button.on u { border-bottom-color: #8f2d3c; }
+.mk-month b, .mk-dnum, .mk-dow { font-family: var(--mk-en); }
+.mk-month b { font-size: 20px; font-weight: 600; }
+.mk-dnum { font-size: 15px; font-weight: 600; }
+.mk-dow { font-size: 14px; letter-spacing: 0.08em; }
+.mkc-tabs b, .mki-sec-h b, .mki-read-h, .mki-t { font-family: var(--mk-en); }
+/* 마케팅 › 크리에이터 탭 */
+.mkc-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+.mkc-tabs button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 12px 16px; border-radius: 12px; border: 1px solid #eadcd8; background: #fff; cursor: pointer; }
+.mkc-tabs button span { grid-row: span 2; font-size: 22px; }
+.mkc-tabs button b { font-size: 19px; font-weight: 700; }
+.mkc-tabs button small { color: #8a7d78; font-size: 12px; }
+.mkc-tabs button.on { border-color: #8f2d3c; background: #fbf1f2; box-shadow: inset 0 0 0 1px #8f2d3c; }
+/* 마케팅 › CSV 표 */
+.mkt-box { display: flex; flex-direction: column; gap: 8px; }
+.mkt-tools { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.mkt-tools .muted { margin-right: auto; }
+.mkt-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.mkt-q { min-width: 240px; flex: 0 1 320px; }
+.mkt-sum { border: 0; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+.mkt-sum.on { outline: 2px solid currentColor; outline-offset: 1px; }
+.mkt-filter { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; background: #fff4d6; color: #6b4e12; border-radius: 999px; padding: 2px 10px; }
+.mkt-scroll { overflow: auto; max-height: 70vh; border: 1px solid #eadcd8; border-radius: 10px; background: #fff; }
+.mkt-table { border-collapse: separate; border-spacing: 0; font-size: 13px; width: max-content; min-width: 100%; }
+.mkt-table th { position: sticky; top: 0; z-index: 1; background: #faf6f4; text-align: left; font-weight: 600; color: #6b5d58; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid #eadcd8; white-space: nowrap; cursor: pointer; user-select: none; }
+.mkt-table th:hover { color: #8f2d3c; }
+.mkt-hk { opacity: 0.6; font-size: 11px; }
+.mkt-table td { padding: 7px 10px; border-bottom: 1px solid #f3ecea; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.mkt-table td.first { position: sticky; left: 0; background: #fff; font-weight: 700; z-index: 0; }
+.mkt-table tbody tr { cursor: pointer; }
+.mkt-table tbody tr:hover td { background: #fbf5f3; }
+.mkt-table td.k-num { text-align: right; font-variant-numeric: tabular-nums; }
+.mkt-table a { color: #2f6fb5; text-decoration: none; }
+.mkt-table a:hover { text-decoration: underline; }
+.mkt-tags { display: inline-flex; gap: 4px; }
+.mkt-tag { border: 0; border-radius: 5px; padding: 1px 7px; font-size: 12px; cursor: pointer; }
+.mkt-empty { padding: 16px; }
+.mkt-drop { display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; text-align: center; padding: 48px 16px; border: 2px dashed #e0cfca; border-radius: 12px; background: #fff; }
+.mkt-detail dl { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.mkt-detail dl > div { display: grid; grid-template-columns: 120px 1fr; gap: 10px; font-size: 14px; }
+.mkt-detail dt { color: #8a7d78; font-size: 13px; }
+.mkt-detail dd { margin: 0; white-space: pre-wrap; word-break: break-word; }
+/* 마케팅 › 자료실 */
+.mki-intro { margin: -2px 0 10px; }
+.mki-bar { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+.mki-sec { margin: 0 0 22px; }
+.mki-sec-h { display: flex; gap: 10px; align-items: baseline; margin-bottom: 10px; padding-bottom: 6px; border-bottom: 2px solid var(--sc); }
+.mki-sec-h b { font-size: 21px; color: var(--sc); }
+.mki-step { width: 22px; height: 22px; border-radius: 50%; background: var(--sc); color: #fff; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; align-self: center; font-weight: 700; }
+.mki-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.mki-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 14px; border-radius: 12px; border: 1px solid #eadcd8; background: #fff; cursor: pointer; border-top: 3px solid var(--sc); min-height: 150px; transition: transform 0.12s, box-shadow 0.12s; }
+.mki-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(80, 40, 40, 0.1); }
+.mki-ic { font-size: 26px; line-height: 1; }
+.mki-t { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.mki-meta { display: flex; gap: 6px; flex-wrap: wrap; }
+.mki-src, .mki-period { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #f3eeec; color: #5b4a42; }
+.mki-period { background: #fdf0c4; color: #8a6510; }
+.mki-sum { font-size: 12px; color: #6b5d58; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mki-by { margin-top: auto; }
+.mki-add { align-items: center; justify-content: center; color: #8f2d3c; font-weight: 700; border-style: dashed; border-top-width: 1px; background: #fbf7f6; }
+.mki-read-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.mki-read-h { font-size: 30px; font-weight: 700; margin: 4px 0 8px; display: flex; gap: 10px; align-items: center; }
+.mki-note { background: #fbf1f2; border-left: 3px solid #8f2d3c; padding: 8px 12px; border-radius: 6px; font-size: 14px; }
+.mki-trail { margin-bottom: 6px; }
+.mki-sub-h { font-size: 20px; margin: 4px 0 10px; }
+.mki-body { background: #fff; border-radius: 12px; padding: 20px 26px; border: 1px solid #eadcd8; }
+.mki-kids { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 12px; }
+.mki-kid { border: 1px solid #eadcd8; background: #fff; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-size: 13px; }
+.mki-link { display: flex; flex-direction: column; gap: 10px; }
+.mki-frame { width: 100%; height: 70vh; border: 1px solid #eadcd8; border-radius: 10px; }
+.mki-file { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 900px) { .mkc-tabs { grid-template-columns: 1fr; } }
+.mk { margin-top: 18px; }
