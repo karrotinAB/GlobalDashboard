@@ -11575,3 +11575,17 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-span.wk0.last { border-radius: 6px; }
 .mk-span small { font-weight: 500; opacity: 0.8; flex: none; }
 .mk-span:hover { background: color-mix(in srgb, var(--t) 22%, #fff); }
+/* 마케팅 일정 창: 넓게 · 올린 업로드는 읽기용 보기 */
+.mk-modal-wide, .mk-view { width: min(680px, 94vw); }
+.mk-modal-wide .mk-f textarea { min-height: 190px; line-height: 1.6; }
+.mk-view { display: flex; flex-direction: column; gap: 12px; }
+.mk-view-top { display: flex; align-items: center; gap: 10px; }
+.mk-view-date { font-size: 13px; color: #8a7b76; font-variant-numeric: tabular-nums; }
+.mk-view-t { font-family: var(--mk-en, inherit); font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0; color: #1f1715; }
+.mk-view-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mk-view-link { font-size: 13px; color: #2f6fb5; word-break: break-all; }
+.mk-view-note { white-space: pre-wrap; word-break: break-word; font-size: 14.5px; line-height: 1.75; color: #2b1d1b; background: #fff; border: 1px solid #efe6e3; border-radius: 12px; padding: 16px 18px; max-height: 52vh; overflow: auto; }
+.mk-view, .mk-modal-wide { font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; }
+.mk-view-t { font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; }
+.mk-view-note { position: relative; }
+.mk-view-copy { position: sticky; float: right; top: 0; margin: -6px -8px 0 8px; text-decoration: none; }

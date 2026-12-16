@@ -487,6 +487,8 @@ function Pick({ opts, value, onChange }: { opts: readonly { key: string; color: 
 
 function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: { it: Partial<MktItem> & { kind: MktKind }; posts: MktItem[]; onChange: (v: Partial<MktItem> & { kind: MktKind }) => void; onSave: () => void; onDelete: () => void; onClose: () => void; canEdit: boolean }) {
   const set = (p: Partial<MktItem>) => onChange({ ...it, ...p });
+  // 이미 올린 업로드는 읽기 좋은 보기부터 — ✏️ 수정을 눌러야 고침
+  const [viewOnly, setViewOnly] = useState(() => it.kind === 'post' && !!it.id && (it.etype ?? 'upload') === 'upload' && uploaded(it));
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', k);
@@ -500,9 +502,52 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
       {el}
     </label>
   );
+  if (viewOnly) {
+    const pj = posts.find((x) => x.id === it.project);
+    return (
+      <div className="modal-backdrop" onClick={onClose}>
+        <div className="modal mk-modal mk-view" onClick={(e) => e.stopPropagation()}>
+          <div className="mk-view-top">
+            <Sub p={it as MktItem} />
+            <span className="mk-view-date">{it.date?.replace(/-/g, '.')}</span>
+          </div>
+          <h3 className="mk-view-t">{it.title}</h3>
+          <div className="mk-view-tags">
+            {!!it.platforms?.length && <Tags list={it.platforms} />}
+            {!!it.formats?.length && <Tags list={it.formats} />}
+            {pj && <span className="mk-proj">▦ {pj.title}</span>}
+          </div>
+          {it.link && (
+            <a className="mk-view-link" href={it.link} target="_blank" rel="noreferrer">
+              🔗 {it.link.replace(/^https?:\/\/(www\.)?/, '')}
+            </a>
+          )}
+          {it.note ? (
+            <div className="mk-view-note">
+              <button className="link small mk-view-copy" onClick={() => void navigator.clipboard?.writeText(it.note ?? '')} title="메모 글 복사">
+                📋 복사
+              </button>
+              {it.note}
+            </div>
+          ) : (
+            <p className="muted small">메모 없음</p>
+          )}
+          <div className="mk-actions">
+            <span style={{ flex: 1 }} />
+            <button onClick={onClose}>닫기</button>
+            {canEdit && (
+              <button className="primary mk-new" onClick={() => setViewOnly(false)}>
+                ✏️ 수정
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal mk-modal" onClick={(e) => e.stopPropagation()}>
+      <div className={`modal mk-modal ${it.kind === 'post' ? 'mk-modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
         <h3>
           {it.id ? '' : '새 '}
           {KIND[it.kind]}
@@ -623,7 +668,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
             </>
           )}
           {it.kind === 'meeting' && f('날짜', <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
-          {f(it.kind === 'meeting' ? '내용' : '메모', <textarea rows={it.kind === 'meeting' ? 8 : 3} value={it.note ?? ''} onChange={(e) => set({ note: e.target.value })} />)}
+          {f(it.kind === 'meeting' ? '내용' : '메모', <textarea rows={it.kind === 'meeting' || it.kind === 'post' ? 9 : 3} value={it.note ?? ''} onChange={(e) => set({ note: e.target.value })} />)}
         </fieldset>
         {it.kind === 'post' && it.etype === 'upload' && it.link && (
           <a href={it.link} target="_blank" rel="noreferrer" className="small">
