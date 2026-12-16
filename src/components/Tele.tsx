@@ -33,6 +33,7 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const nameOf = useNameOf();
   const games = useTeleGames(me);
   const [view, setView] = useState<View>(openId ? { k: 'play', id: openId } : { k: 'lobby' });
+  const [starOnly, setStarOnly] = useState(false); // 훅은 아래 return 들보다 위에
   const myName = nameOf(me) || me.split('@')[0];
   const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
 
@@ -46,7 +47,6 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   // 끝난 게임: 방금 끝난 게 맨 위 (끝난 시각 순)
   const endOf = (x: TeleGame) => x.doneAt || x.updatedAt || x.createdAt || '';
   const done = list.filter((x) => x.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)));
-  const [starOnly, setStarOnly] = useState(false);
   const starred = done.filter((x) => x.stars?.includes(me));
   // 시작은 몇 번이든 · 오늘 만든 게임 수만큼 다음 단어로 (하루 안에 같은 단어 안 나옴)
   const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
