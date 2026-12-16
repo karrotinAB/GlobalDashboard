@@ -11540,3 +11540,25 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mkci-map .mk-f { grid-template-columns: 78px 1fr; }
 .mkci-prev { margin: 6px 0; padding-left: 18px; max-height: 160px; overflow: auto; }
 @media (max-width: 600px) { .mkci-map { grid-template-columns: 1fr; } }
+/* 📣 마케팅 v3: 세리프 · 이모지 → 깔끔한 산세리프 + 선 아이콘 (요즘 SaaS 느낌) */
+.mk { --mk-en: 'Inter', 'Noto Sans KR', system-ui, sans-serif; font-family: var(--mk-en); letter-spacing: -0.01em; }
+.mk .mk-h { font-family: var(--mk-en); font-weight: 700; font-size: 26px; letter-spacing: -0.03em; color: #1f1715; border-bottom: 0; padding-bottom: 0; margin-bottom: 18px; }
+.mk .mk-h::after { display: none; }
+.mk-side .mk-h { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #a89893; margin-bottom: 8px; }
+.mk-nav button { font-family: var(--mk-en); font-size: 14px; font-weight: 500; letter-spacing: -0.01em; color: #5b4c48; padding: 8px 10px; gap: 10px; border-left: 0; border-radius: 8px; }
+.mk-nav button .mk-ic { color: #a89893; flex: none; }
+.mk-nav button:hover { background: rgba(255, 255, 255, 0.55); color: #1f1715; }
+.mk-nav button.on { background: #fff; color: #1f1715; font-weight: 600; border-radius: 8px; box-shadow: 0 1px 2px rgba(60, 30, 20, 0.06), 0 0 0 1px rgba(60, 30, 20, 0.04); }
+.mk-nav button.on .mk-ic { color: #8f2d3c; }
+.mk-month b { font-family: var(--mk-en); font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #1f1715; }
+.mk-dow { font-family: var(--mk-en) !important; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: #a89893; }
+.mk-dnum { font-family: var(--mk-en); font-size: 12.5px; font-weight: 500; color: #5b4c48; min-width: 24px; height: 24px; }
+.mk-dnum.today { background: #1f1715; color: #fff; font-weight: 600; }
+.mk-day { min-height: 112px; }
+.mk-day.wk { background: #fff; }
+.mk-day.wk .mk-dnum { color: #a89893; }
+.mk-cal { border-radius: 12px; box-shadow: 0 1px 2px rgba(60, 30, 20, 0.05), 0 0 0 1px rgba(60, 30, 20, 0.05); border: 0; }
+.mk-card { border-radius: 6px; box-shadow: none; border: 1px solid #efe6e3; border-left: 3px solid var(--t, #8f2d3c); }
+.mk-card-t { font-weight: 600; letter-spacing: -0.01em; }
+.mk-month > span:last-child .link { border-color: #ebe1de; height: 28px; min-width: 28px; font-size: 12.5px; }
+.mkc-tabs b, .mki-sec-h b, .mki-read-h, .mki-t { letter-spacing: -0.02em; }

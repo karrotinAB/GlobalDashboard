@@ -20,6 +20,22 @@ const NAV: { key: Sec; icon: string; label: string }[] = [
   { key: 'brand', icon: '🔖', label: 'Brand System (Guidelines)' },
   { key: 'meetings', icon: '🤝', label: 'Meetings' },
 ];
+// 메뉴 아이콘: 이모지 대신 한 가지 색 선 아이콘
+const ICON_PATH: Record<Sec, string> = {
+  pipeline: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8.5 3v4M15.5 3v4',
+  projects: 'M4 5h5v14H4zM10.5 5h5v9h-5zM17 5h3v6h-3z',
+  creators: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5M16 4.5a3.2 3.2 0 0 1 0 6.2M18 14.8c1.9.7 3.1 2.5 3.5 5.2',
+  insights: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3',
+  brand: 'M6 3.5h12v17l-6-4-6 4z',
+  meetings: 'M4 5.5h16v10H9l-5 4z',
+};
+function NavIcon({ k }: { k: Sec }) {
+  return (
+    <svg className="mk-ic" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <path d={ICON_PATH[k]} />
+    </svg>
+  );
+}
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const md = (iso?: string) => (iso ? `${+iso.slice(5, 7)}.${+iso.slice(8, 10)}` : '');
@@ -72,7 +88,7 @@ export default function Marketing() {
         <nav className="mk-nav">
           {NAV.map((n) => (
             <button key={n.key} className={sec === n.key ? 'on' : ''} onClick={() => setSec(n.key)}>
-              <span aria-hidden="true">{n.icon}</span> <u>{n.label}</u>
+              <NavIcon k={n.key} /> <u>{n.label}</u>
             </button>
           ))}
         </nav>
