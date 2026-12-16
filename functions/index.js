@@ -46,6 +46,15 @@ async function allSpaces() {
   const personal = roles.docs.map((d) => d.get('space')).filter(isPersonal);
   return [...TEAMS, ...new Set(personal)];
 }
+// 모든 조 · 공간의 업체 문서 — 판매 · 환율 작업이 한 번 돌 때 여러 번 부르므로 5분 동안 재사용 (읽기 아끼기)
+let _cosCache = null;
+async function allCompanyDocs() {
+  if (_cosCache && Date.now() - _cosCache.at < 5 * 60000) return _cosCache.docs;
+  const docs = [];
+  for (const space of await allSpaces()) docs.push(...(await db.collection(colOf(space, 'companies')).get()).docs);
+  _cosCache = { at: Date.now(), docs };
+  return docs;
+}
 
 // 서울 시각 (시 · 분)
 const kstNow = () => {
@@ -359,8 +368,8 @@ let abbrOverrides = {};
 async function allStoreCodes() {
   const codes = new Set();
   abbrOverrides = {};
-  for (const space of await allSpaces()) {
-    for (const d of (await db.collection(colOf(space, 'companies')).get()).docs) {
+  {
+    for (const d of await allCompanyDocs()) {
       if (!d.get('salesOn')) continue; // 설정에서 '판매데이터 수집 중' 켠 업체만
       for (const c of d.get('storeCodes') ?? []) codes.add(String(c).trim());
       for (const [sid, a] of Object.entries(d.get('storeAbbr') ?? {})) if (a) abbrOverrides[sid] = String(a).trim();
@@ -413,8 +422,8 @@ async function ecosKey() {
 }
 async function fxCurrencies() {
   const set = new Set(['USD']);
-  for (const space of await allSpaces()) {
-    for (const d of (await db.collection(colOf(space, 'companies')).get()).docs) {
+  {
+    for (const d of await allCompanyDocs()) {
       if ((d.get('royalty') || d.get('salesOn')) && d.get('salesCurrency')) set.add(String(d.get('salesCurrency')));
       // 수출 통화가 USD 가 아닌 업체 (주문 외화 → USD 로 바꿔 보여줄 때)
       if (d.get('exportCurrency') && d.get('exportCurrency') !== 'KRW') set.add(String(d.get('exportCurrency')));
@@ -435,8 +444,8 @@ async function fxCurrencies() {
 /** 로열티 판매 통화 (대미달러환율 731Y002 로 달러 환산) */
 async function royaltyCurrencies() {
   const set = new Set();
-  for (const space of await allSpaces()) {
-    for (const d of (await db.collection(colOf(space, 'companies')).get()).docs) {
+  {
+    for (const d of await allCompanyDocs()) {
       if (d.get('royalty') && d.get('salesCurrency')) set.add(String(d.get('salesCurrency')));
     }
   }
