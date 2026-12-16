@@ -1,5 +1,5 @@
 // 📣 마케팅 (도구함 › 마케팅): 콘텐츠 달력 · 프로젝트 · 크리에이터 · 미팅 · 이달 목표 · 브랜드 가이드
-//   mkt/{id}            = { kind: 'post' | 'project' | 'creator' | 'meeting' | 'goal', title, … , createdBy, at, updatedAt }
+//   mkt/{id}            = { kind: 'post'(달력 일정) | 'project' | 'creator' | 'meeting' | 'goal', title, … , createdBy, at, updatedAt }
 //   mktConfig/members   = { emails: [마케팅 담당자 이메일…] }   ← 관리자 설정 › 사용자 · 권한
 //   mktConfig/brand     = { text }                              ← 브랜드 가이드 (자유 글)
 //   지금은 관리자만 볼 수 있음 (MKT_OPEN 을 true 로 바꾸면 마케팅 담당자에게도 열림)
@@ -17,10 +17,15 @@ export interface MktItem {
   kind: MktKind;
   title: string;
   date?: string; // post · meeting: yyyy-mm-dd
-  status?: string; // post: Idea · Draft · Ready · Posted / project: 준비 · 진행 · 끝
-  channels?: string[]; // post
-  creator?: string; // post: 크리에이터 이름
-  project?: string; // post: 프로젝트 이름
+  status?: string; // project: 준비 · 진행 · 끝
+  etype?: EType; // post(달력 일정): 업로드 · 미팅 · 촬영 · 이벤트
+  platforms?: string[]; // 업로드 · 이벤트: 틱톡 · 인스타
+  formats?: string[]; // 업로드: 릴스 · 포스트 · 스토리
+  attendees?: string; // 미팅 참석자 · 촬영 출연자
+  place?: string; // 미팅 · 촬영 장소
+  prep?: string; // 촬영 준비물
+  creator?: string;
+  project?: string;
   link?: string;
   note?: string;
   start?: string; // project
@@ -29,28 +34,31 @@ export interface MktItem {
   channel?: string;
   contact?: string;
   month?: string; // goal: yyyy-mm
-  done?: boolean; // goal
+  done?: boolean; // 업로드: 올렸는지
   createdBy?: string;
   at?: string;
   updatedAt?: string;
 }
 
-export const POST_STATUS = [
-  { key: 'Idea', label: 'Idea', color: '#e8e4e2', ink: '#6b5d58' },
-  { key: 'Draft', label: 'Draft', color: '#fbd9d5', ink: '#b3392c' },
-  { key: 'Ready', label: 'Ready', color: '#fdf0c4', ink: '#8a6510' },
-  { key: 'Posted', label: 'Posted', color: '#d8f0dc', ink: '#23703a' },
+/** 일정 종류 (달력 칸에서 고름) — 종류마다 쓰는 칸이 다름 */
+export const ETYPES = [
+  { key: 'upload', label: '업로드', icon: '📤', color: '#8f2d3c' },
+  { key: 'meeting', label: '미팅', icon: '🤝', color: '#2f6fb5' },
+  { key: 'shoot', label: '촬영', icon: '🎬', color: '#c27a12' },
+  { key: 'event', label: '이벤트', icon: '🎉', color: '#2c8a4b' },
 ] as const;
-export const CHANNELS = [
-  { key: 'Tiktok', color: '#d3e7fb', ink: '#1f5d99' },
-  { key: 'Instagram', color: '#fbd9e6', ink: '#a32a5c' },
-  { key: 'YouTube', color: '#fde0e0', ink: '#b0201c' },
-  { key: 'Blog', color: '#dff3e4', ink: '#2c6b3c' },
-  { key: 'Facebook', color: '#dde4fb', ink: '#2f4a9e' },
-  { key: 'X', color: '#e6e6e6', ink: '#333' },
+export type EType = (typeof ETYPES)[number]['key'];
+export const PLATFORMS = [
+  { key: '틱톡', color: '#d3e7fb', ink: '#1f5d99' },
+  { key: '인스타', color: '#fbd9e6', ink: '#a32a5c' },
 ] as const;
-export const statusOf = (k?: string) => POST_STATUS.find((s) => s.key === k) ?? POST_STATUS[0];
-export const channelOf = (k: string) => CHANNELS.find((c) => c.key === k) ?? { key: k, color: '#eee', ink: '#555' };
+export const FORMATS = [
+  { key: '릴스', color: '#fde3cc', ink: '#a5520f' },
+  { key: '포스트', color: '#e9e6e4', ink: '#5b4a42' },
+  { key: '스토리', color: '#f6dfe2', ink: '#8f2d3c' },
+] as const;
+export const etypeOf = (k?: string) => ETYPES.find((t) => t.key === k) ?? ETYPES[0];
+export const tagOf = (k: string) => [...PLATFORMS, ...FORMATS].find((c) => c.key === k) ?? { key: k, color: '#eee', ink: '#555' };
 
 // ---------- 로컬 (테스트용 · 브라우저에만) ----------
 const LS = 'gd:mkt';

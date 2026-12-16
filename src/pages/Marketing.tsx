@@ -1,8 +1,9 @@
-// 📣 마케팅: 왼쪽 메뉴(콘텐츠 달력 · 프로젝트 · 크리에이터 · 인사이트 · 브랜드 가이드 · 미팅) + 이달 목표 / 오른쪽 내용
+// 📣 마케팅: 왼쪽 메뉴(콘텐츠 달력 · 프로젝트 · 크리에이터 · 인사이트 · 브랜드 가이드 · 미팅) / 오른쪽 내용
+//   달력 칸을 누르면 일정 추가: 업로드 · 미팅 · 촬영 · 이벤트 — 종류마다 쓰는 칸이 다름
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { isToolAdmin } from '../components/ToolsMenu';
-import { CHANNELS, channelOf, deleteMkt, MKT_OPEN, POST_STATUS, saveMkt, saveMktConfig, statusOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
+import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, saveMktConfig, tagOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
 
 type Sec = 'pipeline' | 'projects' | 'creators' | 'insights' | 'brand' | 'meetings';
 const NAV: { key: Sec; icon: string; label: string }[] = [
@@ -68,7 +69,6 @@ export default function Marketing() {
             </button>
           ))}
         </nav>
-        <Goals month={month} goals={of('goal').filter((g) => g.month === month)} canEdit={canEdit} by={acc.email} />
       </aside>
 
       <section className="mk-main">
@@ -105,20 +105,7 @@ export default function Marketing() {
             onEdit={setEdit}
           />
         )}
-        {sec === 'meetings' && (
-          <Table
-            title="Meetings"
-            kind="meeting"
-            rows={of('meeting').sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))}
-            cols={[
-              ['date', '날짜'],
-              ['title', '제목'],
-              ['note', '내용'],
-            ]}
-            canEdit={canEdit}
-            onEdit={setEdit}
-          />
-        )}
+        {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} onEdit={setEdit} />}
         {sec === 'insights' && <Insights posts={of('post')} month={month} setMonth={setMonth} />}
         {sec === 'brand' && <Brand canEdit={canEdit} />}
         {!items && <p className="muted small">불러오는 중…</p>}
@@ -131,7 +118,6 @@ export default function Marketing() {
 
 /* ---------- 📅 콘텐츠 달력 ---------- */
 function Pipeline({ posts, month, setMonth, canEdit, onEdit }: { posts: MktItem[]; month: string; setMonth: (m: string) => void; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void }) {
-  const [view, setView] = useState<'cal' | 'list'>('cal');
   const [dragId, setDragId] = useState<string | null>(null);
   const [overDay, setOverDay] = useState<string | null>(null);
   const today = isoOf(new Date());
@@ -155,30 +141,21 @@ function Pipeline({ posts, month, setMonth, canEdit, onEdit }: { posts: MktItem[
     setOverDay(null);
     if (p && p.date !== day && canEdit) await saveMkt({ ...p, date: day }, '');
   };
-  const monthPosts = posts.filter((p) => (p.date ?? '').startsWith(month)).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
-  const noDate = posts.filter((p) => !p.date);
   return (
     <>
-      <h2 className="mk-h">Monthly SNS Planner</h2>
-      <div className="mk-bar">
-        <span className="mk-views">
-          <button className={view === 'cal' ? 'on' : ''} onClick={() => setView('cal')}>
-            📅 Calendar
-          </button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}>
-            ☰ List
-          </button>
-        </span>
-        {canEdit && (
-          <button className="primary mk-new" onClick={() => onEdit({ kind: 'post', status: 'Idea', date: month === today.slice(0, 7) ? today : `${month}-01`, channels: [] })}>
-            새로 만들기
-          </button>
-        )}
-      </div>
+      <h2 className="mk-h">Marketing Schedule</h2>
       <div className="mk-month">
         <b>
           {y}년 {m}월
         </b>
+        <span className="mk-legend">
+          {ETYPES.map((t) => (
+            <span key={t.key}>
+              <i style={{ background: t.color }} />
+              {t.label}
+            </span>
+          ))}
+        </span>
         <span>
           <button className="link" onClick={() => move(-1)} aria-label="이전 달">
             ‹
@@ -191,94 +168,46 @@ function Pipeline({ posts, month, setMonth, canEdit, onEdit }: { posts: MktItem[
           </button>
         </span>
       </div>
-      {view === 'cal' ? (
-        <div className="mk-cal">
-          {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
-            <div key={d} className="mk-dow">
-              {d}
+      <div className="mk-cal">
+        {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
+          <div key={d} className="mk-dow">
+            {d}
+          </div>
+        ))}
+        {days.map((d, i) => {
+          const out = !d.startsWith(month);
+          const wk = i % 7 === 0 || i % 7 === 6;
+          const dd = +d.slice(8, 10);
+          return (
+            <div
+              key={d}
+              className={`mk-day ${out ? 'out' : ''} ${wk ? 'wk' : ''} ${overDay === d ? 'over' : ''}`}
+              onClick={() => canEdit && onEdit({ kind: 'post', etype: 'upload', date: d })}
+              onDragOver={(e) => dragId && (e.preventDefault(), setOverDay(d))}
+              onDragLeave={() => setOverDay((o) => (o === d ? null : o))}
+              onDrop={() => void drop(d)}
+              title={canEdit ? '빈 곳을 누르면 이 날 일정 추가 · 카드를 끌어다 놓으면 날짜 바꾸기' : undefined}
+            >
+              <span className={`mk-dnum ${d === today ? 'today' : ''}`}>{dd === 1 ? `${+d.slice(5, 7)}월 1일` : dd}</span>
+              {canEdit && <span className="mk-plus" aria-hidden="true">＋</span>}
+              {(byDay.get(d) ?? []).map((p) => (
+                <PostCard key={p.id} p={p} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
+              ))}
             </div>
-          ))}
-          {days.map((d, i) => {
-            const out = !d.startsWith(month);
-            const wk = i % 7 === 0 || i % 7 === 6;
-            const dd = +d.slice(8, 10);
-            return (
-              <div
-                key={d}
-                className={`mk-day ${out ? 'out' : ''} ${wk ? 'wk' : ''} ${overDay === d ? 'over' : ''}`}
-                onClick={() => canEdit && onEdit({ kind: 'post', status: 'Idea', date: d, channels: [] })}
-                onDragOver={(e) => dragId && (e.preventDefault(), setOverDay(d))}
-                onDragLeave={() => setOverDay((o) => (o === d ? null : o))}
-                onDrop={() => void drop(d)}
-                title={canEdit ? '빈 곳을 누르면 이 날 콘텐츠 추가 · 카드를 끌어다 놓으면 날짜 바꾸기' : undefined}
-              >
-                <span className={`mk-dnum ${d === today ? 'today' : ''}`}>{dd === 1 ? `${+d.slice(5, 7)}월 1일` : dd}</span>
-                {(byDay.get(d) ?? []).map((p) => (
-                  <PostCard key={p.id} p={p} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
-                ))}
-              </div>
-            );
-          })}
-        </div>
-      ) : (
-        <table className="mk-table">
-          <thead>
-            <tr>
-              <th>날짜</th>
-              <th>제목</th>
-              <th>상태</th>
-              <th>채널</th>
-              <th>크리에이터</th>
-              <th>프로젝트</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...monthPosts, ...noDate].map((p) => (
-              <tr key={p.id} onClick={() => onEdit(p)}>
-                <td className="mono">{md(p.date) || '-'}</td>
-                <td>
-                  <b>{p.title}</b>
-                </td>
-                <td>
-                  <StatusPill s={p.status} />
-                </td>
-                <td>
-                  <Chans list={p.channels} />
-                </td>
-                <td>{p.creator}</td>
-                <td>{p.project}</td>
-              </tr>
-            ))}
-            {!monthPosts.length && !noDate.length && (
-              <tr>
-                <td colSpan={6} className="muted small">
-                  이 달 콘텐츠가 없어요
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      )}
+          );
+        })}
+      </div>
     </>
   );
 }
 
-function StatusPill({ s }: { s?: string }) {
-  const st = statusOf(s);
-  return (
-    <span className="mk-pill" style={{ background: st.color, color: st.ink }}>
-      <i style={{ background: st.ink }} />
-      {st.label}
-    </span>
-  );
-}
-function Chans({ list }: { list?: string[] }) {
+function Tags({ list }: { list?: string[] }) {
   return (
     <span className="mk-chans">
       {(list ?? []).map((c) => {
-        const ch = channelOf(c);
+        const t = tagOf(c);
         return (
-          <span key={c} className="mk-chan" style={{ background: ch.color, color: ch.ink }}>
+          <span key={c} className="mk-chan" style={{ background: t.color, color: t.ink }}>
             {c}
           </span>
         );
@@ -286,10 +215,22 @@ function Chans({ list }: { list?: string[] }) {
     </span>
   );
 }
+/** 카드 아래 한 줄: 업로드 = 올림/예정 · 미팅 = 장소 · 촬영 = 장소 · 이벤트 = ~끝날 */
+function Sub({ p }: { p: MktItem }) {
+  const t = etypeOf(p.etype);
+  const txt = p.etype === 'upload' ? (p.done ? '✓ 완료' : '예정') : p.etype === 'event' ? (p.end && p.end !== p.date ? `~${md(p.end)}` : '') : p.place || '';
+  return (
+    <span className={`mk-pill ${p.etype === 'upload' && p.done ? 'ok' : ''}`} style={{ '--t': t.color } as CSSProperties}>
+      <i />
+      {t.label}
+      {txt && ` · ${txt}`}
+    </span>
+  );
+}
 function PostCard({ p, draggable, onDrag, onOpen }: { p: MktItem; draggable: boolean; onDrag: (id: string | null) => void; onOpen: () => void }) {
   return (
     <div
-      className="mk-card"
+      className={`mk-card ${p.etype === 'upload' && p.done ? 'done' : ''}`}
       draggable={draggable}
       onDragStart={() => onDrag(p.id)}
       onDragEnd={() => onDrag(null)}
@@ -297,15 +238,58 @@ function PostCard({ p, draggable, onDrag, onOpen }: { p: MktItem; draggable: boo
         e.stopPropagation();
         onOpen();
       }}
-      style={{ '--st': statusOf(p.status).ink } as CSSProperties}
+      style={{ '--t': etypeOf(p.etype).color } as CSSProperties}
     >
       <b className="mk-card-t">
         <i />
         {p.title}
       </b>
-      <StatusPill s={p.status} />
-      <Chans list={p.channels} />
+      <Sub p={p} />
+      {!!p.formats?.length && <Tags list={p.formats} />}
+      {!!p.platforms?.length && <Tags list={p.platforms} />}
     </div>
+  );
+}
+
+/* ---------- 🤝 미팅 (달력의 미팅 일정) ---------- */
+function Meetings({ rows, onEdit }: { rows: MktItem[]; onEdit: (it: MktItem) => void }) {
+  const list = [...rows].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+  return (
+    <>
+      <h2 className="mk-h">Meetings</h2>
+      <p className="muted small">달력에서 '미팅'으로 넣은 일정이 모여요.</p>
+      <table className="mk-table">
+        <thead>
+          <tr>
+            <th>날짜</th>
+            <th>제목</th>
+            <th>참석자</th>
+            <th>장소</th>
+            <th>메모</th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((r) => (
+            <tr key={r.id} onClick={() => onEdit(r)}>
+              <td className="mono">{md(r.date)}</td>
+              <td>
+                <b>{r.title}</b>
+              </td>
+              <td>{r.attendees}</td>
+              <td>{r.place}</td>
+              <td className="mk-note">{r.note}</td>
+            </tr>
+          ))}
+          {!list.length && (
+            <tr>
+              <td colSpan={5} className="muted small">
+                아직 미팅 일정이 없어요 · Content Pipeline 달력에서 날짜를 눌러 '미팅'으로 넣어 주세요
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
   );
 }
 
@@ -356,35 +340,42 @@ function Table({ title, kind, rows, cols, canEdit, onEdit }: { title: string; ki
 /* ---------- 📊 인사이트 ---------- */
 function Insights({ posts, month, setMonth }: { posts: MktItem[]; month: string; setMonth: (m: string) => void }) {
   const mine = posts.filter((p) => (p.date ?? '').startsWith(month));
-  const bar = (label: string, n: number, max: number, color: string, ink: string) => (
+  const ups = mine.filter((p) => p.etype === 'upload');
+  const bar = (label: string, n: number, max: number, color: string) => (
     <div key={label} className="mk-ins-row">
       <span>{label}</span>
       <span className="mk-ins-bar">
-        <i style={{ width: `${max ? (n / max) * 100 : 0}%`, background: color, borderColor: ink }} />
+        <i style={{ width: `${max ? (n / max) * 100 : 0}%`, background: color }} />
       </span>
       <b>{n}</b>
     </div>
   );
-  const byS = POST_STATUS.map((s) => ({ s, n: mine.filter((p) => (p.status ?? 'Idea') === s.key).length }));
-  const byC = CHANNELS.map((c) => ({ c, n: mine.filter((p) => p.channels?.includes(c.key)).length })).filter((x) => x.n);
-  const maxS = Math.max(1, ...byS.map((x) => x.n));
-  const maxC = Math.max(1, ...byC.map((x) => x.n));
-  const posted = byS.find((x) => x.s.key === 'Posted')?.n ?? 0;
+  const byT = ETYPES.map((t) => ({ t, n: mine.filter((p) => (p.etype ?? 'upload') === t.key).length }));
+  const byP = PLATFORMS.map((c) => ({ c, n: ups.filter((p) => p.platforms?.includes(c.key)).length }));
+  const byF = FORMATS.map((c) => ({ c, n: ups.filter((p) => p.formats?.includes(c.key)).length }));
+  const mx = (l: { n: number }[]) => Math.max(1, ...l.map((x) => x.n));
+  const done = ups.filter((p) => p.done).length;
   return (
     <>
       <h2 className="mk-h">Insights / Analytics</h2>
       <div className="mk-bar">
         <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-        <span className="muted small">이 달 콘텐츠 {mine.length}개 · 올린 것 {posted}개</span>
+        <span className="muted small">
+          이 달 일정 {mine.length}개 · 업로드 {done}/{ups.length} 완료
+        </span>
       </div>
       <div className="mk-ins">
         <div className="mk-ins-card">
-          <b>상태별</b>
-          {byS.map(({ s, n }) => bar(s.label, n, maxS, s.color, s.ink))}
+          <b>일정 종류</b>
+          {byT.map(({ t, n }) => bar(t.label, n, mx(byT), t.color))}
         </div>
         <div className="mk-ins-card">
-          <b>채널별</b>
-          {byC.length ? byC.map(({ c, n }) => bar(c.key, n, maxC, c.color, c.ink)) : <p className="muted small">아직 없어요</p>}
+          <b>업로드 · 플랫폼</b>
+          {byP.map(({ c, n }) => bar(c.key, n, mx(byP), c.ink))}
+        </div>
+        <div className="mk-ins-card">
+          <b>업로드 · 형태</b>
+          {byF.map(({ c, n }) => bar(c.key, n, mx(byF), c.ink))}
         </div>
       </div>
     </>
@@ -424,44 +415,23 @@ function Brand({ canEdit }: { canEdit: boolean }) {
   );
 }
 
-/* ---------- ✅ 이달 목표 ---------- */
-function Goals({ month, goals, canEdit, by }: { month: string; goals: MktItem[]; canEdit: boolean; by: string }) {
-  const [t, setT] = useState('');
-  const add = async () => {
-    if (!t.trim()) return;
-    await saveMkt({ kind: 'goal', title: t.trim(), month, done: false }, by);
-    setT('');
-  };
+/* ---------- ✏️ 고치기 창 ---------- */
+function Pick({ opts, value, onChange }: { opts: readonly { key: string; color: string; ink: string }[]; value?: string[]; onChange: (v: string[]) => void }) {
   return (
-    <div className="mk-goals">
-      <h2 className="mk-h">Monthly Goals</h2>
-      <p className="muted small">{+month.slice(5, 7)}월 목표</p>
-      <ul>
-        {goals.map((g) => (
-          <li key={g.id} className={g.done ? 'done' : ''}>
-            <label>
-              <input type="checkbox" checked={!!g.done} disabled={!canEdit} onChange={() => void saveMkt({ ...g, done: !g.done }, by)} />
-              {g.title}
-            </label>
-            {canEdit && (
-              <button className="link small" onClick={() => confirm('지울까요?') && void deleteMkt(g.id)} aria-label="지우기">
-                ✕
-              </button>
-            )}
-          </li>
-        ))}
-        {!goals.length && <li className="muted small">아직 목표가 없어요</li>}
-      </ul>
-      {canEdit && (
-        <div className="mk-goal-add">
-          <input value={t} onChange={(e) => setT(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void add()} placeholder="+ 목표 추가 (Enter)" />
-        </div>
-      )}
-    </div>
+    <span className="mk-opts">
+      {opts.map((c) => {
+        const on = value?.includes(c.key);
+        return (
+          <button type="button" key={c.key} className={`mk-chan ${on ? 'on' : ''}`} style={{ background: c.color, color: c.ink }} onClick={() => onChange(on ? (value ?? []).filter((x) => x !== c.key) : [...(value ?? []), c.key])}>
+            {on ? '✓ ' : ''}
+            {c.key}
+          </button>
+        );
+      })}
+    </span>
   );
 }
 
-/* ---------- ✏️ 고치기 창 ---------- */
 function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: { it: Partial<MktItem> & { kind: MktKind }; posts: MktItem[]; onChange: (v: Partial<MktItem> & { kind: MktKind }) => void; onSave: () => void; onDelete: () => void; onClose: () => void; canEdit: boolean }) {
   const set = (p: Partial<MktItem>) => onChange({ ...it, ...p });
   useEffect(() => {
@@ -470,7 +440,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   const names = (k: MktKind) => [...new Set(posts.filter((x) => x.kind === k).map((x) => x.title))];
-  const KIND: Record<MktKind, string> = { post: '콘텐츠', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
+  const KIND: Record<MktKind, string> = { post: '일정', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
   const f = (label: string, el: React.ReactNode) => (
     <label className="mk-f">
       <span>{label}</span>
@@ -488,55 +458,59 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
           {f(it.kind === 'creator' ? '이름' : '제목', <input autoFocus value={it.title ?? ''} onChange={(e) => set({ title: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && onSave()} />)}
           {it.kind === 'post' && (
             <>
-              {f('날짜', <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
               {f(
-                '상태',
+                '일정',
                 <span className="mk-opts">
-                  {POST_STATUS.map((s) => (
-                    <button type="button" key={s.key} className={`mk-pill ${it.status === s.key ? 'on' : ''}`} style={{ background: s.color, color: s.ink }} onClick={() => set({ status: s.key })}>
-                      <i style={{ background: s.ink }} />
-                      {s.label}
+                  {ETYPES.map((t) => (
+                    <button type="button" key={t.key} className={`mk-type ${(it.etype ?? 'upload') === t.key ? 'on' : ''}`} style={{ '--t': t.color } as CSSProperties} onClick={() => set({ etype: t.key })}>
+                      {t.icon} {t.label}
                     </button>
                   ))}
                 </span>,
               )}
-              {f(
-                '채널',
-                <span className="mk-opts">
-                  {CHANNELS.map((c) => {
-                    const on = it.channels?.includes(c.key);
-                    return (
-                      <button type="button" key={c.key} className={`mk-chan ${on ? 'on' : ''}`} style={{ background: c.color, color: c.ink }} onClick={() => set({ channels: on ? (it.channels ?? []).filter((x) => x !== c.key) : [...(it.channels ?? []), c.key] })}>
-                        {on ? '✓ ' : ''}
-                        {c.key}
-                      </button>
-                    );
-                  })}
-                </span>,
-              )}
-              {f(
-                '크리에이터',
+              {f(`${etypeOf(it.etype).label} 날짜`, <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
+              {(it.etype ?? 'upload') === 'upload' && (
                 <>
-                  <input list="mk-creators" value={it.creator ?? ''} onChange={(e) => set({ creator: e.target.value })} />
-                  <datalist id="mk-creators">
-                    {names('creator').map((n) => (
-                      <option key={n} value={n} />
-                    ))}
-                  </datalist>
-                </>,
+                  {f(
+                    '업로드 여부',
+                    <label className="mk-check">
+                      <input type="checkbox" checked={!!it.done} onChange={(e) => set({ done: e.target.checked })} /> {it.done ? '올렸어요' : '아직 안 올림'}
+                    </label>,
+                  )}
+                  {f('플랫폼', <Pick opts={PLATFORMS} value={it.platforms} onChange={(v) => set({ platforms: v })} />)}
+                  {f('형태', <Pick opts={FORMATS} value={it.formats} onChange={(v) => set({ formats: v })} />)}
+                  {f('링크', <input value={it.link ?? ''} onChange={(e) => set({ link: e.target.value })} placeholder="올린 게시물 주소" />)}
+                </>
               )}
-              {f(
-                '프로젝트',
+              {it.etype === 'meeting' && (
                 <>
-                  <input list="mk-projects" value={it.project ?? ''} onChange={(e) => set({ project: e.target.value })} />
-                  <datalist id="mk-projects">
-                    {names('project').map((n) => (
-                      <option key={n} value={n} />
-                    ))}
-                  </datalist>
-                </>,
+                  {f('참석자', <input value={it.attendees ?? ''} onChange={(e) => set({ attendees: e.target.value })} placeholder="예) 담당자 2명, 외부 에이전시" />)}
+                  {f('장소', <input value={it.place ?? ''} onChange={(e) => set({ place: e.target.value })} placeholder="회의실 · 온라인 링크 등" />)}
+                </>
               )}
-              {f('링크', <input value={it.link ?? ''} onChange={(e) => set({ link: e.target.value })} placeholder="올린 게시물 · 참고 자료 주소" />)}
+              {it.etype === 'shoot' && (
+                <>
+                  {f(
+                    '출연자',
+                    <>
+                      <input list="mk-creators" value={it.attendees ?? ''} onChange={(e) => set({ attendees: e.target.value })} placeholder="크리에이터 · 모델" />
+                      <datalist id="mk-creators">
+                        {names('creator').map((n) => (
+                          <option key={n} value={n} />
+                        ))}
+                      </datalist>
+                    </>,
+                  )}
+                  {f('장소', <input value={it.place ?? ''} onChange={(e) => set({ place: e.target.value })} />)}
+                  {f('준비물', <input value={it.prep ?? ''} onChange={(e) => set({ prep: e.target.value })} placeholder="제품 · 소품 · 장비" />)}
+                </>
+              )}
+              {it.etype === 'event' && (
+                <>
+                  {f('끝나는 날', <input type="date" value={it.end ?? ''} min={it.date} onChange={(e) => set({ end: e.target.value })} />)}
+                  {f('플랫폼', <Pick opts={PLATFORMS} value={it.platforms} onChange={(v) => set({ platforms: v })} />)}
+                </>
+              )}
             </>
           )}
           {it.kind === 'project' && (
@@ -563,7 +537,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
           {it.kind === 'meeting' && f('날짜', <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
           {f(it.kind === 'meeting' ? '내용' : '메모', <textarea rows={it.kind === 'meeting' ? 8 : 3} value={it.note ?? ''} onChange={(e) => set({ note: e.target.value })} />)}
         </fieldset>
-        {it.kind === 'post' && it.link && (
+        {it.kind === 'post' && it.etype === 'upload' && it.link && (
           <a href={it.link} target="_blank" rel="noreferrer" className="small">
             🔗 링크 열기
           </a>
