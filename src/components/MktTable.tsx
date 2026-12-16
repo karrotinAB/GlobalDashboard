@@ -333,11 +333,27 @@ export function TableView({ head, rows, tools }: { head: string[]; rows: string[
 }
 
 /** 표 한 개: 없으면 CSV 올리기 안내 · 있으면 표 + 다시 올리기 · 받기 */
+// 크리에이터 표: 노션 CSV는 칸 순서가 보기 순서와 달라서, 노션 화면 순서로 맞춤 (모르는 칸은 뒤로)
+const CREATOR_ORDER = ['number', 'creator id', 'project', 'status', 'notes', 'date (dm)', 'date (email)', 'url', 'follower', 'email', 'sns', 'country', 'language'];
+function reorder(p: { head: string[]; rows: string[][] }, order: string[]) {
+  const key = (h: string) => h.replace(/^\uFEFF/, '').trim().toLowerCase();
+  const rank = (h: string) => {
+    const i = order.indexOf(key(h));
+    return i < 0 ? order.length : i;
+  };
+  const idx = p.head.map((_, i) => i).sort((a, b) => rank(p.head[a]) - rank(p.head[b]) || a - b);
+  return { head: idx.map((i) => p.head[i]), rows: p.rows.map((r) => idx.map((i) => r[i] ?? '')) };
+}
+
 export function MktTableBox({ id, name, canEdit, by }: { id: string; name: string; canEdit: boolean; by: string }) {
   const t = useMktTable(id);
   const input = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
-  const parsed = useMemo(() => (t?.csv ? parseCsv(t.csv) : null), [t?.csv]);
+  const parsed = useMemo(() => {
+    if (!t?.csv) return null;
+    const p = parseCsv(t.csv);
+    return id.startsWith('creators_') ? reorder(p, CREATOR_ORDER) : p;
+  }, [t?.csv, id]);
   const upload = async (f?: File | null) => {
     if (!f) return;
     try {
