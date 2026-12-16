@@ -11,7 +11,7 @@ import { DATA_MODE } from '../data/store';
 /** 마케팅 담당자에게도 페이지를 열지 (확정 전에는 관리자만) */
 export const MKT_OPEN = false;
 
-export type MktKind = 'post' | 'project' | 'creator' | 'meeting' | 'goal' | 'insight';
+export type MktKind = 'post' | 'project' | 'creator' | 'meeting' | 'goal' | 'insight' | 'guide';
 export interface MktItem {
   id: string;
   kind: MktKind;
@@ -36,7 +36,10 @@ export interface MktItem {
   month?: string; // goal: yyyy-mm
   done?: boolean; // 업로드: 올렸는지
   section?: 'archive' | 'report' | 'research'; // insight: 자료실 칸
-  src?: 'page' | 'table' | 'link'; // insight: 노션 페이지 · 표 · 링크
+  src?: 'page' | 'table' | 'link' | 'text'; // insight · guide: 노션 페이지 · 표 · 링크 · 직접 쓰기
+  group?: string; // guide: 브랜드 가이드의 어느 구분(소제목) 아래
+  body?: string; // src 'text': 직접 쓴 본문
+  order?: number;
   pageId?: string; // 매뉴얼 저장소(scope 'mkt')의 페이지
   tableId?: string; // mktTables
   icon?: string;
@@ -125,7 +128,7 @@ export async function deleteMkt(id: string) {
 }
 
 /** 설정 문서 (members · brand) */
-export function useMktConfig<T extends object>(key: 'members' | 'brand', on = true): T | null {
+export function useMktConfig<T extends object>(key: 'members' | 'brand' | 'brandOutline', on = true): T | null {
   const [v, setV] = useState<T | null>(null);
   useEffect(() => {
     if (!on) return;
@@ -144,7 +147,7 @@ export function useMktConfig<T extends object>(key: 'members' | 'brand', on = tr
   return v;
 }
 
-export async function saveMktConfig(key: 'members' | 'brand', data: object) {
+export async function saveMktConfig(key: 'members' | 'brand' | 'brandOutline', data: object) {
   if (DATA_MODE === 'local') {
     const all = readLocal<Record<string, object>>(LSC, {});
     all[key] = data;

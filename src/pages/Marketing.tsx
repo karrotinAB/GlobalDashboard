@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { isToolAdmin } from '../components/ToolsMenu';
-import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, saveMktConfig, tagOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
+import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, tagOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
 import { useNameOf } from '../components/AddressBook';
 import MktInsights, { CREATOR_TABLES } from '../components/MktInsights';
+import MktBrand from '../components/MktBrand';
+import { MarkArea, MarkView } from '../components/MarkText';
 import { MktTableBox } from '../components/MktTable';
 
 type Sec = 'pipeline' | 'projects' | 'creators' | 'insights' | 'brand' | 'meetings';
@@ -94,9 +96,9 @@ export default function Marketing() {
           />
         )}
         {sec === 'creators' && <Creators canEdit={canEdit} by={acc.email} />}
-        {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} onEdit={setEdit} />}
+        {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} canEdit={canEdit} me={acc.email} />}
         {sec === 'insights' && <MktInsights items={of('insight')} canEdit={canEdit} me={acc.email} myName={nameOf(acc.email) || acc.accountName || ''} />}
-        {sec === 'brand' && <Brand canEdit={canEdit} />}
+        {sec === 'brand' && <BrandBox items={of('guide')} canEdit={canEdit} me={acc.email} myName={nameOf(acc.email) || acc.accountName || ''} />}
         {!items && <p className="muted small">불러오는 중…</p>}
       </section>
 
@@ -241,43 +243,98 @@ function PostCard({ p, draggable, onDrag, onOpen }: { p: MktItem; draggable: boo
 }
 
 /* ---------- 🤝 미팅 (달력의 미팅 일정) ---------- */
-function Meetings({ rows, onEdit }: { rows: MktItem[]; onEdit: (it: MktItem) => void }) {
-  const list = [...rows].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
+function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me: string }) {
+  const nameOf = useNameOf();
+  const list = [...rows].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? '') || (b.at ?? '').localeCompare(a.at ?? ''));
+  const [sel, setSel] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Partial<MktItem> | null>(null);
+  const [q, setQ] = useState('');
+  const cur = draft ?? list.find((r) => r.id === (sel ?? list[0]?.id)) ?? null;
+  const ql = q.trim().toLowerCase();
+  const shown = ql ? list.filter((r) => `${r.title} ${r.attendees ?? ''} ${r.place ?? ''} ${r.body ?? ''} ${r.note ?? ''}`.toLowerCase().includes(ql)) : list;
+  const dirty = !!draft;
+  const pick = (id: string) => {
+    if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
+    setDraft(null);
+    setSel(id);
+  };
+  const set = (p: Partial<MktItem>) => setDraft({ ...(cur ?? {}), ...p });
+  const save = async () => {
+    if (!draft) return;
+    const id = await saveMkt({ ...draft, kind: 'post', etype: 'meeting', title: (draft.title ?? '').trim() || '제목 없는 미팅' } as MktItem, me);
+    setDraft(null);
+    setSel(id);
+  };
+  const add = () => {
+    if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
+    setDraft({ kind: 'post', etype: 'meeting', date: new Date().toLocaleDateString('sv-SE'), title: '', body: '' });
+  };
   return (
     <>
       <h2 className="mk-h">Meetings</h2>
-      <p className="muted small">달력에서 '미팅'으로 넣은 일정이 모여요.</p>
-      <table className="mk-table">
-        <thead>
-          <tr>
-            <th>날짜</th>
-            <th>제목</th>
-            <th>참석자</th>
-            <th>장소</th>
-            <th>메모</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((r) => (
-            <tr key={r.id} onClick={() => onEdit(r)}>
-              <td className="mono">{md(r.date)}</td>
-              <td>
-                <b>{r.title}</b>
-              </td>
-              <td>{r.attendees}</td>
-              <td>{r.place}</td>
-              <td className="mk-note">{r.note}</td>
-            </tr>
+      <div className="mkm2">
+        <aside className="mkm2-list">
+          <div className="mkm2-tools">
+            <input className="mkt-q" placeholder="🔍 회의록 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+            {canEdit && (
+              <button className="primary mk-new" onClick={add}>
+                ＋ 회의록
+              </button>
+            )}
+          </div>
+          {shown.map((r) => (
+            <button key={r.id} className={`mkm2-item ${cur?.id === r.id && !(draft && !draft.id) ? 'on' : ''}`} onClick={() => pick(r.id)}>
+              <span className="mkm2-d">{md(r.date)}</span>
+              <b>{r.title || '제목 없음'}</b>
+              <small className="muted">{[r.attendees, r.place].filter(Boolean).join(' · ') || (r.body?.trim() ? '' : '아직 내용 없음')}</small>
+            </button>
           ))}
-          {!list.length && (
-            <tr>
-              <td colSpan={5} className="muted small">
-                아직 미팅 일정이 없어요 · Content Pipeline 달력에서 날짜를 눌러 '미팅'으로 넣어 주세요
-              </td>
-            </tr>
+          {!shown.length && <p className="muted small">{ql ? '찾는 회의록이 없어요' : '아직 회의록이 없어요'}</p>}
+        </aside>
+        <article className="mkm2-doc">
+          {!cur ? (
+            <p className="muted">왼쪽에서 미팅을 고르거나 ＋ 회의록으로 새로 써 주세요. 달력에 '미팅'으로 넣은 일정도 여기 모여요.</p>
+          ) : canEdit ? (
+            <>
+              <input className="mkm2-title" value={cur.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="미팅 제목" />
+              <div className="mkm2-meta">
+                <label>
+                  <span>날짜</span>
+                  <input type="date" value={cur.date ?? ''} onChange={(e) => set({ date: e.target.value })} />
+                </label>
+                <label>
+                  <span>참석자</span>
+                  <input value={cur.attendees ?? ''} onChange={(e) => set({ attendees: e.target.value })} placeholder="누가 왔나요" />
+                </label>
+                <label>
+                  <span>장소</span>
+                  <input value={cur.place ?? ''} onChange={(e) => set({ place: e.target.value })} placeholder="회의실 · 온라인" />
+                </label>
+              </div>
+              {cur.note && !cur.body && <p className="muted small">달력 메모: {cur.note}</p>}
+              <MarkArea value={cur.body ?? ''} onChange={(body) => set({ body })} rows={16} placeholder={'회의 내용을 적어 주세요\n· 결정된 것\n· 할 일 / 담당자'} />
+              <div className="mkm2-foot">
+                <span className="muted small">{cur.id ? `${nameOf(cur.createdBy) || ''} · 달력에도 보여요` : '저장하면 달력에도 미팅으로 들어가요'}</span>
+                <span style={{ flex: 1 }} />
+                {dirty && <button onClick={() => setDraft(null)}>되돌리기</button>}
+                <button className="primary mk-new" disabled={!dirty} onClick={() => void save()}>
+                  💾 저장
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <h3 className="mkm2-title">{cur.title}</h3>
+              <p className="muted small">
+                {md(cur.date)} {cur.attendees && `· ${cur.attendees}`} {cur.place && `· ${cur.place}`}
+              </p>
+              <div className="mki-text">
+                <MarkView text={cur.body || cur.note || ''} />
+              </div>
+            </>
           )}
-        </tbody>
-      </table>
+        </article>
+      </div>
     </>
   );
 }
@@ -348,36 +405,9 @@ function Creators({ canEdit, by }: { canEdit: boolean; by: string }) {
 }
 
 /* ---------- 🔖 브랜드 가이드 ---------- */
-function Brand({ canEdit }: { canEdit: boolean }) {
+function BrandBox(p: { items: MktItem[]; canEdit: boolean; me: string; myName: string }) {
   const doc = useMktConfig<{ text?: string }>('brand');
-  const [text, setText] = useState<string | null>(null);
-  const [msg, setMsg] = useState('');
-  const cur = text ?? doc?.text ?? '';
-  const dirty = text !== null && text !== (doc?.text ?? '');
-  return (
-    <>
-      <h2 className="mk-h">Brand System (Guidelines)</h2>
-      <div className="mk-bar">
-        <span className="muted small">톤 · 색 · 글꼴 · 해시태그 · 하면 안 되는 것 등을 적어 두세요</span>
-        {canEdit && (
-          <button
-            className="primary mk-new"
-            disabled={!dirty}
-            onClick={async () => {
-              await saveMktConfig('brand', { text: cur });
-              setText(null);
-              setMsg('저장했어요');
-              window.setTimeout(() => setMsg(''), 2000);
-            }}
-          >
-            💾 저장
-          </button>
-        )}
-      </div>
-      {msg && <p className="muted small">✓ {msg}</p>}
-      <textarea className="mk-brand" value={cur} readOnly={!canEdit} onChange={(e) => setText(e.target.value)} placeholder={'예)\n· 톤: 밝고 친근하게, 반말 X\n· 메인 색: #F7B6C2\n· 해시태그: #…'} />
-    </>
-  );
+  return <MktBrand {...p} oldText={doc?.text} />;
 }
 
 /* ---------- ✏️ 고치기 창 ---------- */
@@ -405,7 +435,7 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
     return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   const names = (k: MktKind) => [...new Set(posts.filter((x) => x.kind === k).map((x) => x.title))];
-  const KIND: Record<MktKind, string> = { insight: '자료', post: '일정', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
+  const KIND: Record<MktKind, string> = { guide: '가이드', insight: '자료', post: '일정', project: '프로젝트', creator: '크리에이터', meeting: '미팅', goal: '목표' };
   const f = (label: string, el: React.ReactNode) => (
     <label className="mk-f">
       <span>{label}</span>

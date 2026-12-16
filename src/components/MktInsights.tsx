@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNameOf } from './AddressBook';
 import { deleteManual, drivePreview, sanitizeHtml, useManuals, type ManualPage } from '../lib/manuals';
 import { deleteMkt, saveMkt, type MktItem } from '../lib/marketing';
+import { MarkArea, MarkView } from './MarkText';
 import { MktTableBox, parseCsv, readCsvFile, saveMktTable, useMktTable } from './MktTable';
 
 type SecKey = NonNullable<MktItem['section']>;
@@ -18,7 +19,8 @@ export const CREATOR_TABLES = [
   { id: 'creators_outreach', label: '전체 크리에이터 관리', file: 'Outreach List' },
   { id: 'creators_active', label: '진행된 크리에이터 관리', file: 'Active Creator List' },
 ];
-const SRC_LABEL = { page: '📄 페이지', table: '📊 표', link: '🔗 링크' } as const;
+const SRC_LABEL = { page: '📄 페이지', table: '📊 표', link: '🔗 링크', text: '✍️ 글' } as const;
+export type GroupOpt = { id: string; label: string };
 const textOf = (html: string) => {
   const d = new DOMParser().parseFromString(html.replace(/<\/(p|h[1-6]|li|div|tr|td|blockquote)>/gi, ' $&').replace(/<br\s*\/?>/gi, ' '), 'text/html');
   return (d.body.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -117,7 +119,7 @@ function TableCount({ id }: { id?: string }) {
 }
 
 /* ---------- 자료 보기 ---------- */
-function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, setAdding, me, myName }: { it: MktItem; pages: ManualPage[]; canEdit: boolean; nameOf: (e?: string) => string; onBack: () => void; onEdit: () => void; adding: (Partial<MktItem> & { section: SecKey }) | null; setAdding: (v: null) => void; me: string; myName: string }) {
+export function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, setAdding, me, myName, where, back = '← 자료실', groups }: { it: MktItem; pages: ManualPage[]; canEdit: boolean; nameOf: (e?: string) => string; onBack: () => void; onEdit: () => void; adding: (Partial<MktItem> & { section?: SecKey }) | null; setAdding: (v: null) => void; me: string; myName: string; where?: string; back?: string; groups?: GroupOpt[] }) {
   const [pageId, setPageId] = useState(it.pageId);
   useEffect(() => setPageId(it.pageId), [it.pageId]);
   const page = pages.find((p) => p.id === pageId);
@@ -140,11 +142,11 @@ function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, setAdding,
     <>
       <div className="mki-read-bar">
         <button className="link" onClick={onBack}>
-          ← 자료실
+          {back}
         </button>
         <span className="muted small">
-          {sec?.icon} {sec?.label}
-          {it.period ? ` · 🗓 ${it.period}` : ''} · {nameOf(it.createdBy)} · {ymd(it.updatedAt || it.at)}
+          {where ?? `${sec?.icon ?? ''} ${sec?.label ?? ''}`}
+          {[it.period && `🗓 ${it.period}`, nameOf(it.createdBy), ymd(it.updatedAt || it.at)].filter(Boolean).map((x) => ` · ${x}`).join('')}
         </span>
         <span style={{ flex: 1 }} />
         {canEdit && (
@@ -160,6 +162,11 @@ function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, setAdding,
         <span>{it.icon || '📄'}</span> {it.title}
       </h2>
       {it.note && <p className="mki-note">{it.note}</p>}
+      {it.src === 'text' && (
+        <div className="mn-body mn-read mki-body mki-text">
+          <MarkView text={it.body ?? ''} />
+        </div>
+      )}
       {it.src === 'table' && it.tableId && <MktTableBox id={it.tableId} name={it.title} canEdit={canEdit && !CREATOR_TABLES.some((c) => c.id === it.tableId)} by={me} />}
       {it.src === 'link' && it.link && (
         <div className="mki-link">
@@ -210,13 +217,14 @@ function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, setAdding,
           )}
         </>
       )}
-      {adding && <AddModal it={adding} onClose={() => setAdding(null)} me={me} myName={myName} onDone={() => setAdding(null)} />}
+      {adding && <AddModal it={adding} groups={groups} onClose={() => setAdding(null)} me={me} myName={myName} onDone={() => setAdding(null)} />}
     </>
   );
 }
 
 /* ---------- 자료 추가 · 정보 고치기 ---------- */
-function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & { section: SecKey }; onClose: () => void; onDone: (id?: string) => void; me: string; myName: string }) {
+export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Partial<MktItem> & { section?: SecKey }; onClose: () => void; onDone: (id?: string) => void; me: string; myName: string; groups?: GroupOpt[] }) {
+  const guide = !!groups; // 🔖 브랜드 가이드 게시물
   const [v, setV] = useState(it);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState('');
@@ -227,7 +235,7 @@ function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & 
   const go = async () => {
     setErr('');
     try {
-      let next = { ...v, kind: 'insight' as const };
+      let next: Partial<MktItem> = { ...v, kind: guide ? 'guide' : 'insight' };
       if (!editing) {
         if (next.src === 'page') {
           if (!files.length) throw new Error('노션에서 내보낸 파일(zip · html · md)을 골라 주세요');
@@ -248,6 +256,7 @@ function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & 
           next = { ...next, tableId };
           if (!next.title?.trim()) next.title = f.name.replace(/\.csv$/i, '');
         } else if (next.src === 'link' && !next.link?.trim()) throw new Error('링크를 넣어 주세요');
+        else if (next.src === 'text' && !next.body?.trim()) throw new Error('내용을 써 주세요');
       }
       if (!next.title?.trim() && next.src !== 'page') {
         const ct = CREATOR_TABLES.find((c) => c.id === next.tableId);
@@ -271,9 +280,20 @@ function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & 
   return (
     <div className="modal-backdrop" onClick={() => !busy && onClose()}>
       <div className="modal mk-modal" onClick={(e) => e.stopPropagation()}>
-        <h3>{editing ? '자료 정보 고치기' : '자료 추가'}</h3>
+        <h3>{guide ? (editing ? '게시물 고치기' : '게시물 추가') : editing ? '자료 정보 고치기' : '자료 추가'}</h3>
         <div className="mk-fs">
-          {f(
+          {guide &&
+            f(
+              '어디에',
+              <select value={v.group ?? ''} onChange={(e) => set({ group: e.target.value })}>
+                {groups!.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>,
+            )}
+          {!guide && f(
             '칸',
             <span className="mk-opts">
               {SECTIONS.map((s) => (
@@ -293,8 +313,11 @@ function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & 
                     ['table', '📊 CSV 표'],
                     ['creators', '👥 크리에이터 표 연결'],
                     ['link', '🔗 링크'],
+                    ['text', '✍️ 직접 쓰기'],
                   ] as const
-                ).map(([k, l]) => {
+                )
+                  .filter(([k]) => (guide ? k !== 'table' && k !== 'creators' : k !== 'text'))
+                  .map(([k, l]) => {
                   const on = k === 'creators' ? v.src === 'table' && linked : k === 'table' ? v.src === 'table' && !linked : v.src === k;
                   return (
                     <button type="button" key={k} className={`mk-type ${on ? 'on' : ''}`} style={{ '--t': '#8f2d3c' } as React.CSSProperties} onClick={() => (setFiles([]), set(k === 'creators' ? { src: 'table', tableId: CREATOR_TABLES[1].id } : { src: k, tableId: undefined }))}>
@@ -320,10 +343,11 @@ function AddModal({ it, onClose, onDone, me, myName }: { it: Partial<MktItem> & 
               </select>,
             )}
           {v.src === 'link' && f('링크', <input value={v.link ?? ''} onChange={(e) => set({ link: e.target.value })} placeholder="구글 드라이브 · 노션 공개 링크 등" />)}
+          {v.src === 'text' && f('내용', <MarkArea value={v.body ?? ''} onChange={(body) => set({ body })} rows={10} placeholder="글자를 고르고 굵게 · 기울임 · 형광펜" />)}
           {f('제목', <input value={v.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder={editing ? '' : '비워 두면 노션 페이지 · 파일 제목으로'} />)}
           {f('아이콘', <input value={v.icon ?? ''} onChange={(e) => set({ icon: e.target.value })} placeholder="📈 (이모지 하나)" maxLength={4} />)}
-          {f('기간', <input value={v.period ?? ''} onChange={(e) => set({ period: e.target.value })} placeholder="예) 2026.04.10 ~ 05.08 (분석 보고서면 꼭)" />)}
-          {f('한 줄 요약', <textarea rows={2} value={v.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="카드에 보일 요약 — 비워 두면 본문 앞부분" />)}
+          {!guide && f('기간', <input value={v.period ?? ''} onChange={(e) => set({ period: e.target.value })} placeholder="예) 2026.04.10 ~ 05.08 (분석 보고서면 꼭)" />)}
+          {!guide && f('한 줄 요약', <textarea rows={2} value={v.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="카드에 보일 요약 — 비워 두면 본문 앞부분" />)}
         </div>
         {busy && <p className="small">⏳ {busy}</p>}
         {err && <p className="danger-text small">{err}</p>}
