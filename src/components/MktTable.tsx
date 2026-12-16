@@ -334,11 +334,17 @@ export function TableView({ head, rows, tools }: { head: string[]; rows: string[
 
 /** 표 한 개: 없으면 CSV 올리기 안내 · 있으면 표 + 다시 올리기 · 받기 */
 // 크리에이터 표: 노션 CSV는 칸 순서가 보기 순서와 달라서, 노션 화면 순서로 맞춤 (모르는 칸은 뒤로)
-const CREATOR_ORDER = ['number', 'creator id', 'project', 'status', 'notes', 'date (dm)', 'date (email)', 'url', 'follower', 'email', 'sns', 'country', 'language'];
+const ORDERS: Record<string, string[]> = {
+  creators_outreach: ['number', 'creator id', 'project', 'status', 'notes', 'date (dm)', 'date (email)', 'url', 'follower', 'email', 'sns', 'country', 'language'],
+  // 진행된 크리에이터: 잘린 칸 이름(영수증… · payback…)은 앞부분으로 맞춤
+  creators_active: ['#', 'creator id', '이름', 'status', 'rehire', '이메일', 'pillar', 'content', 'start date', 'due date', 'pre-review', '수정 횟수', 'final approval', '제작 지원비', '수고비', '계좌', '영수증', 'payback', 'creator url', 'notes', '언어'],
+};
 function reorder(p: { head: string[]; rows: string[][] }, order: string[]) {
   const key = (h: string) => h.replace(/^\uFEFF/, '').trim().toLowerCase();
   const rank = (h: string) => {
-    const i = order.indexOf(key(h));
+    const k = key(h);
+    let i = order.indexOf(k);
+    if (i < 0) i = order.findIndex((o) => k.startsWith(o));
     return i < 0 ? order.length : i;
   };
   const idx = p.head.map((_, i) => i).sort((a, b) => rank(p.head[a]) - rank(p.head[b]) || a - b);
@@ -352,7 +358,7 @@ export function MktTableBox({ id, name, canEdit, by }: { id: string; name: strin
   const parsed = useMemo(() => {
     if (!t?.csv) return null;
     const p = parseCsv(t.csv);
-    return id.startsWith('creators_') ? reorder(p, CREATOR_ORDER) : p;
+    return ORDERS[id] ? reorder(p, ORDERS[id]) : p;
   }, [t?.csv, id]);
   const upload = async (f?: File | null) => {
     if (!f) return;
