@@ -136,8 +136,23 @@ function Pipeline({ posts, projects, month, setMonth, canEdit, onEdit, canImport
   const weeks = Math.ceil((first.getDay() + new Date(y, m, 0).getDate()) / 7);
   const days = Array.from({ length: weeks * 7 }, (_, i) => isoOf(new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)));
   const byDay = useMemo(() => {
-    const mp = new Map<string, MktItem[]>();
-    for (const p of posts) if (p.date) mp.set(p.date, [...(mp.get(p.date) ?? []), p]);
+    // 기간 일정(이벤트 · 끝나는 날 있음)은 끝나는 날까지 날마다 띠로 — 기간 것을 위에, 먼저 시작한 순으로 (띠 줄이 맞게)
+    const mp = new Map<string, { p: MktItem; cont: boolean; last: boolean }[]>();
+    const push = (d: string, x: { p: MktItem; cont: boolean; last: boolean }) => mp.set(d, [...(mp.get(d) ?? []), x]);
+    for (const p of posts) {
+      if (!p.date) continue;
+      const multi = !!p.end && p.end > p.date;
+      push(p.date, { p, cont: false, last: !multi });
+      if (!multi) continue;
+      const [yy, mm, dd] = p.date.split('-').map(Number);
+      for (let i = 1; i < 400; i++) {
+        const d = isoOf(new Date(yy, mm - 1, dd + i));
+        if (d > p.end!) break;
+        push(d, { p, cont: true, last: d === p.end });
+      }
+    }
+    const span = (x: { p: MktItem }) => (x.p.end && x.p.end > (x.p.date ?? '') ? 0 : 1);
+    for (const l of mp.values()) l.sort((a, b) => span(a) - span(b) || (a.p.date ?? '').localeCompare(b.p.date ?? '') || (a.p.id < b.p.id ? -1 : 1));
     return mp;
   }, [posts]);
   const move = (d: number) => {
@@ -207,9 +222,22 @@ function Pipeline({ posts, projects, month, setMonth, canEdit, onEdit, canImport
             >
               <span className={`mk-dnum ${d === today ? 'today' : ''}`}>{dd === 1 ? `${+d.slice(5, 7)}월 1일` : dd}</span>
               {canEdit && <span className="mk-plus" aria-hidden="true">＋</span>}
-              {(byDay.get(d) ?? []).map((p) => (
-                <PostCard key={p.id} p={p} project={projects.find((x) => x.id === p.project)?.title} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
-              ))}
+              {(byDay.get(d) ?? []).map(({ p, cont, last }) =>
+                cont ? (
+                  <button
+                    key={p.id}
+                    className={`mk-span ${last ? 'last' : ''} ${i % 7 === 0 ? 'wk0' : ''}`}
+                    style={{ '--t': etypeOf(p.etype).color } as CSSProperties}
+                    onClick={(e) => (e.stopPropagation(), onEdit(p))}
+                    title={`${p.title} (${md(p.date)} ~ ${md(p.end)})`}
+                  >
+                    {i % 7 === 0 || dd === 1 ? p.title : ''}
+                    {last && <small>~{md(p.end)}</small>}
+                  </button>
+                ) : (
+                  <PostCard key={p.id} p={p} project={projects.find((x) => x.id === p.project)?.title} draggable={canEdit} onDrag={setDragId} onOpen={() => onEdit(p)} />
+                ),
+              )}
             </div>
           );
         })}

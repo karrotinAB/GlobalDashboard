@@ -11568,3 +11568,10 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-linked { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; font-size: 13px; }
 .mk-linked li { display: flex; align-items: center; gap: 6px; }
 .mk-linked li i { width: 7px; height: 7px; border-radius: 50%; background: var(--t); flex: none; }
+/* 마케팅 달력: 기간 일정 띠 (시작 다음 날 ~ 끝나는 날) */
+.mk-span { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 22px; margin: 0 -7px; padding: 2px 9px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--t) 14%, #fff); color: var(--t); font-size: 11.5px; font-weight: 600; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-span.last { margin-right: 0; border-radius: 0 6px 6px 0; }
+.mk-span.wk0 { margin-left: 0; border-radius: 6px 0 0 6px; }
+.mk-span.wk0.last { border-radius: 6px; }
+.mk-span small { font-weight: 500; opacity: 0.8; flex: none; }
+.mk-span:hover { background: color-mix(in srgb, var(--t) 22%, #fff); }
