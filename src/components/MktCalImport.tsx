@@ -4,17 +4,18 @@ import { useMemo, useRef, useState } from 'react';
 import { deleteMkt, saveMkt, type EType, type MktItem } from '../lib/marketing';
 import { dateKey, parseCsv, readCsvFile } from './MktTable';
 
-type Field = 'title' | 'date' | 'etype' | 'platforms' | 'formats' | 'done' | 'link' | 'attendees' | 'place' | 'note';
+type Field = 'title' | 'date' | 'etype' | 'platforms' | 'formats' | 'done' | 'link' | 'attendees' | 'place' | 'owner' | 'note';
 const FIELDS: { key: Field; label: string; guess: RegExp }[] = [
   { key: 'title', label: '제목 *', guess: /^(name|title|제목|이름|콘텐츠|content)$/i },
   { key: 'date', label: '날짜 *', guess: /date|날짜|일자|업로드일|게시일/i },
-  { key: 'etype', label: '일정 종류', guess: /^(type|category|일정|종류|구분|분류)$/i },
+  { key: 'etype', label: '일정 종류', guess: /^(category|일정|종류|구분|분류|일정 종류)$/i },
   { key: 'platforms', label: '플랫폼', guess: /platform|플랫폼|sns|채널|channel/i },
-  { key: 'formats', label: '형태', guess: /format|형태|타입|형식/i },
-  { key: 'done', label: '업로드 여부', guess: /status|상태|업로드 ?여부|완료|done|posted|uploaded/i },
+  { key: 'formats', label: '형태', guess: /^type$|format|형태|타입|형식/i }, // 노션 플래너는 Type 칸에 Reels · Post
+  { key: 'done', label: '업로드 여부', guess: /^posted$|status|상태|업로드 ?여부|완료|done|^uploaded$/i },
   { key: 'link', label: '링크', guess: /url|link|링크/i },
   { key: 'attendees', label: '참석자', guess: /참석|attendee/i },
   { key: 'place', label: '장소', guess: /장소|place|location/i },
+  { key: 'owner', label: '담당자', guess: /assignee|담당|owner/i },
   { key: 'note', label: '메모', guess: /note|memo|메모|비고|설명/i },
 ];
 const typeOf = (v: string): EType => {
@@ -27,7 +28,7 @@ const typeOf = (v: string): EType => {
 const split = (v: string) => v.split(/[,/·]\s*/).map((x) => x.trim()).filter(Boolean);
 const platOf = (v: string) => split(v).map((x) => (/tik|틱톡/i.test(x) ? '틱톡' : /insta|인스타/i.test(x) ? '인스타' : x));
 const fmtOf = (v: string) => split(v).map((x) => (/reel|릴스/i.test(x) ? '릴스' : /stor|스토리/i.test(x) ? '스토리' : /post|포스트|피드|feed/i.test(x) ? '포스트' : x));
-const doneOf = (v: string) => /^(yes|y|true|o|✓|✔|done|완료|업로드 ?완료|uploaded|posted|published|게시)/i.test(v.trim());
+const doneOf = (v: string) => /^(yes|y|true|o|✓|✔|done|완료|업로드 ?완료|uploaded|posted|published|게시|live)/i.test(v.trim());
 const endOf = (v: string) => {
   const m = v.split(/→|->|~/);
   return m.length > 1 ? dateKey(m[1]) : '';
@@ -76,7 +77,7 @@ export default function MktCalImport({ me, onClose }: { me: string; onClose: () 
           ...(g(r, 'link') ? { link: g(r, 'link') } : {}),
           ...(g(r, 'attendees') ? { attendees: g(r, 'attendees') } : {}),
           ...(g(r, 'place') ? { place: g(r, 'place') } : {}),
-          ...(g(r, 'note') ? { note: g(r, 'note') } : {}),
+          ...(g(r, 'note') || g(r, 'owner') ? { note: [g(r, 'owner') && `담당: ${g(r, 'owner')}`, g(r, 'note')].filter(Boolean).join('\n') } : {}),
         } as Omit<MktItem, 'id'>;
       })
       .filter((x): x is Omit<MktItem, 'id'> => !!x);
