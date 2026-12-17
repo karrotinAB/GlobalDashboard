@@ -743,21 +743,6 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
                 </span>,
               )}
               {f(`${etypeOf(it.etype).label} 날짜`, <input type="date" value={it.date ?? ''} onChange={(e) => set({ date: e.target.value })} />)}
-              {f(
-                '프로젝트',
-                <select value={it.project ?? ''} onChange={(e) => set({ project: e.target.value || undefined })}>
-                  <option value="">— 연결 안 함 —</option>
-                  {posts
-                    .filter((x) => x.kind === 'project')
-                    .sort((a, b) => (a.status === '끝' ? 1 : 0) - (b.status === '끝' ? 1 : 0) || (b.start ?? '').localeCompare(a.start ?? ''))
-                    .map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.icon ? `${x.icon} ` : ''}
-                        {x.title}
-                      </option>
-                    ))}
-                </select>,
-              )}
               {(it.etype ?? 'upload') === 'upload' && (
                 <>
                   {f(
