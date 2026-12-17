@@ -3,7 +3,7 @@
 //   자료 하나 = 노션에서 가져온 페이지 · CSV 표 · 크리에이터 표 연결 · 링크
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNameOf } from './AddressBook';
-import { deleteManual, drivePreview, sanitizeHtml, useManuals, type ManualPage } from '../lib/manuals';
+import { deleteManual, drivePreview, sanitizeHtml, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
 import { deleteMkt, saveMkt, saveMktConfig, useMktConfig, type MktItem } from '../lib/marketing';
 import { RichEdit, RichView, textOfHtml } from './MktRich';
 import { MarkArea, MarkView } from './MarkText';
@@ -75,7 +75,7 @@ function SecGuide({ s, g, canEdit, onSave }: { s: (typeof SECTIONS)[number]; g: 
   );
 }
 
-const SRC_LABEL = { page: '📄 페이지', table: '📊 표', link: '🔗 링크', text: '✍️ 글' } as const;
+const SRC_LABEL = { page: '📄 페이지', table: '📊 표', link: '🔗 링크', text: '📝 페이지' } as const;
 export type GroupOpt = { id: string; label: string };
 const textOf = (html: string) => {
   const d = new DOMParser().parseFromString(html.replace(/<\/(p|h[1-6]|li|div|tr|td|blockquote)>/gi, ' $&').replace(/<br\s*\/?>/gi, ' '), 'text/html');
@@ -161,6 +161,8 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
                   <span className="mki-meta">
                     <span className="mki-src">{SRC_LABEL[it.src ?? 'page']}</span>
                     {it.period && <span className="mki-period">🗓 {it.period}</span>}
+                    {!!it.files?.length && <span className="mki-src">📎 {it.files.length}</span>}
+                    {!!it.extraTables?.length && <span className="mki-src">📊 {it.extraTables.length}</span>}
                   </span>
                   {summaryOf(it) && <span className="mki-sum">{summaryOf(it)}</span>}
                   {it.src === 'table' && <TableCount id={it.tableId} />}
@@ -238,7 +240,7 @@ export function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, set
         <span>{it.icon || '📄'}</span> {it.title}
       </h2>
       {it.note && <p className="mki-note">{it.note}</p>}
-      {it.src === 'text' && (
+      {it.src === 'text' && !!it.body?.trim() && (
         <div className="mn-body mn-read mki-body mki-text">
           <MarkView text={it.body ?? ''} />
         </div>
@@ -293,8 +295,130 @@ export function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, set
           )}
         </>
       )}
+      {!groups && <Extras it={it} canEdit={canEdit} me={me} />}
       {adding && <AddModal it={adding} groups={groups} onClose={() => setAdding(null)} me={me} myName={myName} onDone={() => setAdding(null)} />}
     </>
+  );
+}
+
+/** 자료 하나에 메모 · CSV 표 여러 개 · 파일 · 드라이브 링크 더 붙이기 */
+function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string }) {
+  const [memo, setMemo] = useState<string | null>(null);
+  const [n, setN] = useState(0);
+  const [busy, setBusy] = useState('');
+  const csvIn = useRef<HTMLInputElement>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
+  const tables = it.extraTables ?? [];
+  const files = it.files ?? [];
+  const patch = (p: Partial<MktItem>) => saveMkt({ ...it, ...p } as MktItem, me);
+  const run = async (label: string, f: () => Promise<unknown>) => {
+    setBusy(label);
+    try {
+      await f();
+    } catch (e) {
+      alert(`${label.replace('…', '')} 실패: ${(e as Error).message}`);
+    }
+    setBusy('');
+  };
+  const addCsv = (list: File[]) =>
+    run('표 올리는 중…', async () => {
+      const add: { id: string; name: string }[] = [];
+      for (const f of list) {
+        const csv = await readCsvFile(f);
+        const p = parseCsv(csv);
+        if (!p.rows.length) continue;
+        const id = `ins_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+        const name = f.name.replace(/\.csv$/i, '');
+        await saveMktTable(id, { name, csv, rows: p.rows.length, cols: p.head.length, by: me });
+        add.push({ id, name });
+      }
+      if (add.length) await patch({ extraTables: [...tables, ...add] });
+    });
+  const addFiles = (list: File[]) =>
+    run('파일 올리는 중…', async () => {
+      const big = list.filter((f) => f.size > 50 * 1024 * 1024);
+      if (big.length) alert(`50MB 넘는 파일은 못 올려요: ${big.map((f) => f.name).join(', ')}\n구글 드라이브에 올리고 '＋ 드라이브 링크'로 붙여 주세요.`);
+      const add: { name: string; url: string; size: number }[] = [];
+      for (const f of list.filter((x) => x.size <= 50 * 1024 * 1024)) add.push({ name: f.name, url: await uploadManualImage(`mkt-${it.id}`, f), size: f.size });
+      if (add.length) await patch({ files: [...files, ...add] });
+    });
+  const addLink = () => {
+    const url = prompt('구글 드라이브 · 문서 링크')?.trim();
+    if (!url) return;
+    if (!/^https:\/\//i.test(url)) return alert('https:// 로 시작하는 링크를 넣어 주세요');
+    const name = prompt('보일 이름', '드라이브 파일')?.trim() || '링크';
+    void run('저장 중…', () => patch({ files: [...files, { name, url }] }));
+  };
+  const kb = (b?: number) => (b == null ? '' : b >= 1048576 ? `${(b / 1048576).toFixed(1)}MB` : `${Math.max(1, Math.round(b / 1024))}KB`);
+  const hasMemo = !!textOfHtml(it.bodyHtml).trim();
+  if (!canEdit && !hasMemo && !tables.length && !files.length) return null;
+  return (
+    <div className="mki-extras">
+      {memo !== null ? (
+        <div className="mki-x-memo">
+          <RichEdit docKey={`x-${it.id}-${n}`} value={memo} onChange={setMemo} placeholder="메모 · 분석 기준 · 설명 (노션에서 붙여 넣어도 돼요)" />
+          <div className="mkm2-foot">
+            <span style={{ flex: 1 }} />
+            <button onClick={() => setMemo(null)}>취소</button>
+            <button className="primary mk-new" onClick={() => void run('저장 중…', () => patch({ bodyHtml: memo })).then(() => setMemo(null))}>
+              💾 저장
+            </button>
+          </div>
+        </div>
+      ) : (
+        hasMemo && (
+          <div className="mki-x-memo mki-body">
+            {canEdit && (
+              <button className="mkp-edit mki-x-ed" onClick={() => (setMemo(it.bodyHtml ?? ''), setN((x) => x + 1))}>
+                ✏️ 메모 수정
+              </button>
+            )}
+            <RichView html={it.bodyHtml!} />
+          </div>
+        )
+      )}
+      {files.length > 0 && (
+        <div className="mki-x-files">
+          {files.map((f, i) => (
+            <span key={f.url + i} className="mki-x-file">
+              <a className="mn-file" href={f.url} target="_blank" rel="noreferrer noopener">
+                {f.size == null ? '🔗' : '📎'} {f.name}
+                {f.size != null && <small> · {kb(f.size)}</small>}
+              </a>
+              {canEdit && (
+                <button className="link small" title="빼기" onClick={() => confirm(`'${f.name}'을(를) 뺄까요?`) && void run('저장 중…', () => patch({ files: files.filter((_, j) => j !== i) }))}>
+                  ✕
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
+      {tables.map((t) => (
+        <div key={t.id} className="mki-x-table">
+          <div className="mki-x-th">
+            <b>📊 {t.name}</b>
+            {canEdit && (
+              <button className="link small" onClick={() => confirm(`'${t.name}' 표를 뺄까요?`) && void run('저장 중…', () => patch({ extraTables: tables.filter((x) => x.id !== t.id) }))}>
+                ✕ 빼기
+              </button>
+            )}
+          </div>
+          <MktTableBox id={t.id} name={t.name} canEdit={canEdit} by={me} />
+        </div>
+      ))}
+      {canEdit && (
+        <div className="mki-x-add">
+          <input ref={csvIn} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => (void addCsv([...(e.target.files ?? [])]), (e.target.value = ''))} />
+          <input ref={fileIn} type="file" multiple hidden onChange={(e) => (void addFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
+          {!hasMemo && memo === null && <button onClick={() => (setMemo(''), setN((x) => x + 1))}>＋ 메모</button>}
+          <button onClick={() => csvIn.current?.click()}>＋ CSV 표</button>
+          <button onClick={() => fileIn.current?.click()}>＋ 파일 (PDF 등 · 50MB까지)</button>
+          <button onClick={addLink}>＋ 드라이브 링크</button>
+          {busy && <span className="small">⏳ {busy}</span>}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -332,7 +456,7 @@ export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Part
           next = { ...next, tableId };
           if (!next.title?.trim()) next.title = f.name.replace(/\.csv$/i, '');
         } else if (next.src === 'link' && !next.link?.trim()) throw new Error('링크를 넣어 주세요');
-        else if (next.src === 'text' && !next.body?.trim()) throw new Error('내용을 써 주세요');
+        else if (guide && next.src === 'text' && !next.body?.trim()) throw new Error('내용을 써 주세요');
       }
       if (!next.title?.trim() && next.src !== 'page') {
         const ct = CREATOR_TABLES.find((c) => c.id === next.tableId);
@@ -385,14 +509,14 @@ export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Part
               <span className="mk-opts">
                 {(
                   [
+                    ['text', guide ? '✍️ 직접 쓰기' : '📝 빈 페이지 (메모 · 파일 여러 개)'],
                     ['page', '📥 노션 페이지'],
                     ['table', '📊 CSV 표'],
                     ['creators', '👥 크리에이터 표 연결'],
                     ['link', '🔗 링크'],
-                    ['text', '✍️ 직접 쓰기'],
                   ] as const
                 )
-                  .filter(([k]) => (guide ? k !== 'table' && k !== 'creators' : k !== 'text'))
+                  .filter(([k]) => (guide ? k !== 'table' && k !== 'creators' : true))
                   .map(([k, l]) => {
                   const on = k === 'creators' ? v.src === 'table' && linked : k === 'table' ? v.src === 'table' && !linked : v.src === k;
                   return (
@@ -419,7 +543,8 @@ export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Part
               </select>,
             )}
           {v.src === 'link' && f('링크', <input value={v.link ?? ''} onChange={(e) => set({ link: e.target.value })} placeholder="구글 드라이브 · 노션 공개 링크 등" />)}
-          {v.src === 'text' && f('내용', <MarkArea value={v.body ?? ''} onChange={(body) => set({ body })} rows={10} placeholder="글자를 고르고 굵게 · 기울임 · 형광펜" />)}
+          {!guide && !editing && v.src === 'text' && <p className="muted small">추가한 뒤 그 페이지에서 메모를 쓰고 CSV 표 · 파일 · 드라이브 링크를 여러 개 붙일 수 있어요.</p>}
+          {guide && v.src === 'text' && f('내용', <MarkArea value={v.body ?? ''} onChange={(body) => set({ body })} rows={10} placeholder="글자를 고르고 굵게 · 기울임 · 형광펜" />)}
           {f('제목', <input value={v.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder={editing ? '' : '비워 두면 노션 페이지 · 파일 제목으로'} />)}
           {f('아이콘', <input value={v.icon ?? ''} onChange={(e) => set({ icon: e.target.value })} placeholder="📈 (이모지 하나)" maxLength={4} />)}
           {!guide && f('한 줄 요약', <textarea rows={2} value={v.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="카드에 보일 요약 — 비워 두면 본문 앞부분" />)}

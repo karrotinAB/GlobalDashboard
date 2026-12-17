@@ -43,6 +43,8 @@ export interface MktItem {
   order?: number;
   pageId?: string; // 매뉴얼 저장소(scope 'mkt')의 페이지
   tableId?: string; // mktTables
+  extraTables?: { id: string; name: string }[]; // insight: 더 붙인 CSV 표들
+  files?: { name: string; url: string; size?: number }[]; // insight: 붙인 파일 · 드라이브 링크
   icon?: string;
   author?: string; // 회의록 · 프로젝트: 실제로 쓴 사람 (올린 사람과 다를 때)
   period?: string; // 예) 4/10 ~ 5/8

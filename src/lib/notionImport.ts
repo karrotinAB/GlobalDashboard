@@ -204,8 +204,21 @@ async function fromNotionMd(text: string) {
     title = m[1].trim();
     md = md.slice(m[0].length);
   }
+  // <aside> 콜아웃: 안쪽 줄 · 빈 줄까지 통째로 따로 읽어서 상자 하나로 (아이콘 그림 · 이모지는 빼기)
+  const callouts: string[] = [];
+  md = md.replace(/<aside>([\s\S]*?)<\/aside>/gi, (_, inner: string) => {
+    const clean = inner
+      .replace(/^\s*<img[^>]*>\s*/i, '')
+      .replace(/^\s*\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+    callouts.push(clean);
+    return `\n\n<div class="mn-callout" data-cid="${callouts.length - 1}"></div>\n\n`;
+  });
   const html = await marked.parse(md, { gfm: true, breaks: false });
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  for (const d of [...doc.querySelectorAll<HTMLElement>('div.mn-callout[data-cid]')]) {
+    d.innerHTML = await marked.parse(callouts[Number(d.dataset.cid)] ?? '', { gfm: true, breaks: false });
+    d.removeAttribute('data-cid');
+  }
   // - [ ] 체크리스트
   doc.querySelectorAll('li > input[type=checkbox]').forEach((cb) => {
     const li = cb.parentElement!;

@@ -18,7 +18,7 @@ export default function MktBrand({ items, canEdit, me, myName, oldText }: { item
   const nameOf = useNameOf();
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<Partial<MktItem> | null>(null);
-  const [editMode, setEditMode] = useState(false);
+  const [editMode, setEditMode] = useState(false); // ⚙️ 설정 화면 (구분 · 소제목 정리)
   const pageTitle = useMemo(() => new Map((pages ?? []).map((p) => [p.id, p.title])), [pages]);
   const titleOf = (it: MktItem) => it.title || (it.pageId ? pageTitle.get(it.pageId) : '') || '제목 없음';
 
@@ -85,27 +85,27 @@ export default function MktBrand({ items, canEdit, me, myName, oldText }: { item
       />
     );
 
+  const Card = ({ it }: { it: MktItem }) => (
+    <button className="mkb-card" onClick={() => setOpen(it.id)}>
+      <span className="mkb-card-ic" aria-hidden="true">
+        {it.icon || (it.src === 'link' ? '🔗' : it.src === 'text' ? '✍️' : '📄')}
+      </span>
+      <b>{titleOf(it)}</b>
+      <small>
+        {nameOf(it.createdBy) || ''}
+        {(it.updatedAt || it.at) && ` · ${(it.updatedAt || it.at || '').slice(2, 10).replace(/-/g, '.')}`}
+      </small>
+    </button>
+  );
   const Posts = ({ gid }: { gid: string }) => (
-    <ul className="mkb-posts">
+    <div className="mkb-grid">
       {postsOf(gid).map((it) => (
-        <li key={it.id}>
-          <button className="mkb-post" onClick={() => setOpen(it.id)}>
-            <span aria-hidden="true">{it.icon || (it.src === 'link' ? '🔗' : it.src === 'text' ? '✍️' : '📄')}</span>
-            <u>{titleOf(it)}</u>
-          </button>
-        </li>
+        <Card key={it.id} it={it} />
       ))}
-      {canEdit && (
-        <li>
-          <button className="mkb-add-post" onClick={() => setAdding({ group: gid, src: 'page' })}>
-            ＋ 게시물
-          </button>
-        </li>
-      )}
-    </ul>
+    </div>
   );
   const Tools = ({ si, gi, n }: { si: number; gi?: number; n: number }) =>
-    canEdit && editMode ? (
+    canEdit ? (
       <span className="mkb-tools">
         <button className="link" onClick={() => (gi === undefined ? moveSec(si, -1) : moveGroup(si, gi, -1))} disabled={(gi ?? si) === 0} title="위로">
           ↑
@@ -122,56 +122,83 @@ export default function MktBrand({ items, canEdit, me, myName, oldText }: { item
       </span>
     ) : null;
 
+  if (editMode && canEdit)
+    return (
+      <>
+        <h2 className="mk-h">Brand System (Guidelines)</h2>
+        <div className="mkb-bar">
+          <span className="mkb-set-t">⚙️ 구분 · 소제목 설정</span>
+          <span style={{ flex: 1 }} />
+          <button className="primary mk-new" onClick={() => setEditMode(false)}>
+            ✓ 다 했어요
+          </button>
+        </div>
+        <div className="mkb-set">
+          {!secs.length && <p className="muted small">＋ 구분 추가로 큰 묶음(예: 기본 마케팅 가이드라인)부터 만들어 주세요.</p>}
+          {secs.map((s, si) => (
+            <div key={s.id} className="mkb-set-sec">
+              <div className="mkb-set-row big">
+                <b>{s.title}</b>
+                <small className="muted">게시물 {postsOf(s.id).length + s.groups.reduce((n, g) => n + postsOf(g.id).length, 0)}</small>
+                <Tools si={si} n={secs.length} />
+              </div>
+              {s.groups.map((g, gi) => (
+                <div key={g.id} className="mkb-set-row">
+                  <span>└ {g.title}</span>
+                  <small className="muted">게시물 {postsOf(g.id).length}</small>
+                  <Tools si={si} gi={gi} n={s.groups.length} />
+                </div>
+              ))}
+              <button className="link small mkb-add-group" onClick={() => addGroup(si)}>
+                ＋ 소제목 추가
+              </button>
+            </div>
+          ))}
+          <button className="mkb-set-add" onClick={addSec}>
+            ＋ 구분 추가
+          </button>
+        </div>
+      </>
+    );
+
   return (
     <>
       <h2 className="mk-h">Brand System (Guidelines)</h2>
       {canEdit && (
         <div className="mkb-bar">
-          <button className={editMode ? 'on' : ''} onClick={() => setEditMode(!editMode)}>
-            {editMode ? '✓ 정리 끝' : '⚙️ 구분 정리'}
-          </button>
-          <button className="primary mk-new" onClick={addSec}>
-            ＋ 구분 추가
-          </button>
-        </div>
-      )}
-      {!secs.length && <p className="muted small">{canEdit ? '＋ 구분 추가로 큰 묶음(예: 기본 마케팅 가이드라인)부터 만들어 주세요.' : '아직 가이드라인이 없어요.'}</p>}
-      {secs.map((s, si) => (
-        <section key={s.id} className="mkb-sec">
-          <h3 className="mkb-sec-h">
-            {s.title}
-            <Tools si={si} n={secs.length} />
-          </h3>
-          {(postsOf(s.id).length > 0 || (canEdit && !s.groups.length)) && <Posts gid={s.id} />}
-          {s.groups.map((g, gi) => (
-            <div key={g.id} className="mkb-group">
-              <h4 className="mkb-group-h">
-                {g.title}
-                <Tools si={si} gi={gi} n={s.groups.length} />
-              </h4>
-              <Posts gid={g.id} />
-            </div>
-          ))}
-          {canEdit && (
-            <button className="link small mkb-add-group" onClick={() => addGroup(si)}>
-              ＋ 소제목 추가
+          <span style={{ flex: 1 }} />
+          <button onClick={() => setEditMode(true)}>⚙️ 설정</button>
+          {groups.length > 0 && (
+            <button className="primary mk-new" onClick={() => setAdding({ group: groups[0].id, src: 'page' })}>
+              ＋ 게시물
             </button>
           )}
+        </div>
+      )}
+      {!secs.length && <p className="muted small">{canEdit ? '⚙️ 설정에서 구분(예: 기본 마케팅 가이드라인)부터 만들어 주세요.' : '아직 가이드라인이 없어요.'}</p>}
+      {secs.map((s) => (
+        <section key={s.id} className="mkb-sec">
+          <h3 className="mkb-sec-h">{s.title}</h3>
+          {postsOf(s.id).length > 0 && <Posts gid={s.id} />}
+          {!postsOf(s.id).length && !s.groups.some((g) => postsOf(g.id).length) && <p className="muted small">아직 게시물이 없어요</p>}
+          {s.groups
+            .filter((g) => postsOf(g.id).length)
+            .map((g) => (
+              <div key={g.id} className="mkb-group">
+                <h4 className="mkb-group-h">{g.title}</h4>
+                <Posts gid={g.id} />
+              </div>
+            ))}
         </section>
       ))}
       {orphans.length > 0 && (
         <section className="mkb-sec">
           <h3 className="mkb-sec-h muted">구분 없음</h3>
-          <ul className="mkb-posts">
+          <div className="mkb-grid">
             {orphans.map((it) => (
-              <li key={it.id}>
-                <button className="mkb-post" onClick={() => setOpen(it.id)}>
-                  <span aria-hidden="true">📄</span>
-                  <u>{titleOf(it)}</u>
-                </button>
-              </li>
+              <Card key={it.id} it={it} />
             ))}
-          </ul>
+          </div>
         </section>
       )}
       {oldText?.trim() && (
