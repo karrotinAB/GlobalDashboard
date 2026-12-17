@@ -11708,3 +11708,11 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mkpj-h { margin: 30px 0 10px; padding-top: 18px; border-top: 1px solid #efe6e3; font-size: 15px; font-weight: 700; color: #1f1715; }
 .mkpj-h small { margin-left: 4px; font-size: 12px; color: #a89893; }
 .mkm2-item .mkpj-st { grid-row: span 2; justify-self: start; align-self: start; margin-top: 2px; width: 42px; box-sizing: border-box; padding: 1px 0; text-align: center; }
+/* 마케팅 Projects: 제목 아이콘 */
+.mkm2-item .mkpj-ic { grid-row: span 2; font-size: 20px; line-height: 1.2; width: 28px; text-align: center; }
+.mkpj-titlerow { position: relative; display: flex; align-items: center; gap: 8px; }
+.mkpj-titlerow .mkm2-title { flex: 1; }
+.mkpj-icbtn { font-size: 30px; padding: 2px 6px; }
+.mkpj-icbtn:hover { background: #f4ecea; }
+.mkpj-titlerow .mn-icon-pick { top: calc(100% + 4px); }
+.mkpj-tic { margin-right: 10px; }

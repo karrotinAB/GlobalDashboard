@@ -8,6 +8,7 @@ import { useNameOf } from '../components/AddressBook';
 import MktInsights, { CREATOR_TABLES } from '../components/MktInsights';
 import MktBrand from '../components/MktBrand';
 import MktCalImport from '../components/MktCalImport';
+import IconPicker from '../components/IconPicker';
 import { htmlOf, RichEdit, RichView, textOfHtml } from '../components/MktRich';
 import { MktTableBox } from '../components/MktTable';
 
@@ -425,11 +426,10 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
 }
 
 /* ---------- ▦ Projects: 왼쪽 목록 · 오른쪽 문서 (Meetings 와 같은 모양) ---------- */
-const PJ_ST = ['준비', '진행', '끝'] as const;
 function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktItem[]; canEdit: boolean; me: string }) {
   const nameOf = useNameOf();
-  const stRank = (x: MktItem) => (x.status === '진행' ? 0 : x.status === '끝' ? 2 : 1);
-  const list = [...rows].sort((a, b) => stRank(a) - stRank(b) || (b.start ?? '').localeCompare(a.start ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
+  const list = [...rows].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
+  const [iconPick, setIconPick] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
   const [draft, setDraft] = useState<Partial<MktItem> | null>(null);
   const [q, setQ] = useState('');
@@ -437,7 +437,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
   const [editing, setEditing] = useState(false);
   const cur = draft ?? list.find((r) => r.id === (sel ?? list[0]?.id)) ?? null;
   const ql = q.trim().toLowerCase();
-  const shown = ql ? list.filter((r) => `${r.title} ${r.status ?? ''} ${r.note ?? ''} ${textOfHtml(r.bodyHtml)}`.toLowerCase().includes(ql)) : list;
+  const shown = ql ? list.filter((r) => `${r.title} ${r.note ?? ''} ${textOfHtml(r.bodyHtml)}`.toLowerCase().includes(ql)) : list;
   const dirty = !!draft;
   const pick = (id: string) => {
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
@@ -448,7 +448,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
   const set = (p: Partial<MktItem>) => setDraft({ ...(cur ?? {}), ...p });
   const save = async () => {
     if (!draft) return;
-    const id = await saveMkt({ ...draft, kind: 'project', status: draft.status || '준비', title: (draft.title ?? '').trim() || '이름 없는 프로젝트' } as MktItem, me);
+    const id = await saveMkt({ ...draft, kind: 'project', title: (draft.title ?? '').trim() || '이름 없는 프로젝트' } as MktItem, me);
     setDraft(null);
     setSel(id);
     setEditing(false);
@@ -456,7 +456,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
   };
   const add = () => {
     if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
-    setDraft({ kind: 'project', status: '준비', start: isoOf(new Date()), title: '', bodyHtml: '' });
+    setDraft({ kind: 'project', icon: '📁', start: isoOf(new Date()), title: '', bodyHtml: '' });
     setResetN((n) => n + 1);
     setEditing(true);
   };
@@ -492,7 +492,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
           </div>
           {shown.map((r) => (
             <button key={r.id} className={`mkm2-item ${cur?.id === r.id && !(draft && !draft.id) ? 'on' : ''}`} onClick={() => pick(r.id)}>
-              <span className={`mkpj-st st-${PJ_ST.indexOf((r.status ?? '준비') as (typeof PJ_ST)[number])}`}>{r.status || '준비'}</span>
+              <span className="mkpj-ic">{r.icon || '📁'}</span>
               <b>{r.title || '이름 없음'}</b>
               <small className="muted">{period(r)}</small>
             </button>
@@ -504,16 +504,22 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
             <p className="muted">왼쪽에서 프로젝트를 고르거나 ＋ 프로젝트로 새로 만들어 주세요.</p>
           ) : isEdit ? (
             <>
-              <input className="mkm2-title" value={cur.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="프로젝트 이름" />
+              <div className="mkpj-titlerow">
+                <button className="mn-icon mkpj-icbtn" title="아이콘 고르기" onClick={() => setIconPick((v) => !v)}>
+                  {cur.icon || '📁'}
+                </button>
+                {iconPick && (
+                  <IconPicker
+                    onClose={() => setIconPick(false)}
+                    onPick={(x) => {
+                      set({ icon: x });
+                      setIconPick(false);
+                    }}
+                  />
+                )}
+                <input className="mkm2-title" value={cur.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="프로젝트 이름" />
+              </div>
               <div className="mkm2-meta">
-                <label>
-                  <span>상태</span>
-                  <select value={cur.status ?? '준비'} onChange={(e) => set({ status: e.target.value })}>
-                    {PJ_ST.map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
-                  </select>
-                </label>
                 <label>
                   <span>시작</span>
                   <input type="date" value={cur.start ?? ''} onChange={(e) => set({ start: e.target.value })} />
@@ -547,14 +553,11 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
                   </button>
                 )}
               </div>
-              <h1 className="mkp-title">{cur.title || '이름 없는 프로젝트'}</h1>
+              <h1 className="mkp-title">
+                {cur.icon && <span className="mkpj-tic">{cur.icon}</span>}
+                {cur.title || '이름 없는 프로젝트'}
+              </h1>
               <dl className="mkp-meta">
-                <div>
-                  <dt>상태</dt>
-                  <dd>
-                    <span className={`mkpj-st st-${PJ_ST.indexOf((cur.status ?? '준비') as (typeof PJ_ST)[number])}`}>{cur.status || '준비'}</span>
-                  </dd>
-                </div>
                 <div>
                   <dt>기간</dt>
                   <dd>{period(cur) || '—'}</dd>
@@ -749,8 +752,8 @@ function EditModal({ it, posts, onChange, onSave, onDelete, onClose, canEdit }: 
                     .sort((a, b) => (a.status === '끝' ? 1 : 0) - (b.status === '끝' ? 1 : 0) || (b.start ?? '').localeCompare(a.start ?? ''))
                     .map((x) => (
                       <option key={x.id} value={x.id}>
+                        {x.icon ? `${x.icon} ` : ''}
                         {x.title}
-                        {x.status ? ` · ${x.status}` : ''}
                       </option>
                     ))}
                 </select>,
