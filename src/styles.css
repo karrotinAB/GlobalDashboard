@@ -11794,3 +11794,6 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mki-tcard-cols { font-size: 11.5px; color: #a89893; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .mki-tmodal { width: min(1200px, 94vw); max-width: none; max-height: 90vh; overflow: auto; }
 .mki-tmodal .mki-x-th { gap: 10px; position: sticky; top: -1px; background: inherit; z-index: 2; padding-bottom: 8px; }
+.mki-x-memo-add { text-align: left; padding: 14px 18px; border: 1px dashed #dcc9c4; border-radius: 12px; background: #fbf7f6; color: #8f2d3c; font-weight: 700; cursor: pointer; }
+.mki-x-memo-add small { margin-left: 8px; font-weight: 400; color: #a89893; }
+.mki-x-memo-add:hover { border-color: #8f2d3c; }

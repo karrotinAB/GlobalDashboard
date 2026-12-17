@@ -387,6 +387,12 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
             </button>
           </div>
         </div>
+      ) : !hasMemo ? (
+        canEdit && (
+          <button className="mki-x-memo-add" onClick={() => (setMemo(''), setN((x) => x + 1))}>
+            ＋ 메모 쓰기 <small>설명 · 분석 기준 · 노션 붙여넣기</small>
+          </button>
+        )
       ) : (
         hasMemo && (
           <div className="mki-x-memo mki-body">
@@ -461,7 +467,6 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
         <div className="mki-x-add">
           <input ref={csvIn} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => (void addCsv([...(e.target.files ?? [])]), (e.target.value = ''))} />
           <input ref={fileIn} type="file" multiple hidden onChange={(e) => (void addFiles([...(e.target.files ?? [])]), (e.target.value = ''))} />
-          {!hasMemo && memo === null && <button onClick={() => (setMemo(''), setN((x) => x + 1))}>＋ 메모</button>}
           <button onClick={() => csvIn.current?.click()}>＋ CSV 표</button>
           <button onClick={() => fileIn.current?.click()}>＋ 파일 (PDF 등 · 50MB까지)</button>
           <button onClick={addLink}>＋ 드라이브 링크</button>
