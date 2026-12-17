@@ -409,3 +409,6 @@ export function autoInvoiceOf(orders: Order[], co?: Company, branches?: Record<s
   const stores = [...new Set(orders.map((o) => storeAbbrOfOrder(o, co, branches)))];
   return invoiceRule(co.invoiceCode, stores.length === 1 ? stores[0] : '', orders.map((o) => o.orderDate ?? ''));
 }
+
+/** 국내 형태 수출 (구매확인서 · 특판): 외화정리 · 수출면장 · ON BOARD · C/O 없음, 통화 기본 KRW */
+export const isDomesticExport = (f?: string) => f === '구매확인서' || f === '특판';

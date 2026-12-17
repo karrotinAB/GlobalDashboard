@@ -4,6 +4,7 @@
 //   외화정리 · 수출면장 · 배차 · 관리부출고 ○ → ● (관리부출고는 날짜 = 주문 관리 '출고일')
 //   ON BOARD ☐ · 출고마감 · 결재서류 ○
 //   저장: 묶음이면 묶음 안 주문마다 bundle.ship 에 같이, 묶음 아니면 order.ship (주문 관리 묶음과 같은 방식)
+import { isDomesticExport } from '../types';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLookups, useStore } from '../data/store';
 import { DateCell } from '../components/OrderCells';
@@ -223,7 +224,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     return out;
   };
   // 구매확인서 업체 (국내 수출 형태): 외화정리 · 수출면장 · ON BOARD 는 없는 단계 → 못 누름
-  const isPurchase = (g: Group) => companyById.get(g.companyId ?? '')?.exportForm === '구매확인서';
+  const isPurchase = (g: Group) => isDomesticExport(companyById.get(g.companyId ?? '')?.exportForm);
   const NO_PURCHASE: string[] = ['fx', 'license', 'onBoard'];
   // C/O (원산지증명서): 설정 › 매장 설정 ⚙ 에서 'C/O' 체크한 업체만
   const needsCo = (g: Group) => !!companyById.get(g.companyId ?? '')?.coRequired;
@@ -243,7 +244,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
       );
     if (isPurchase(g) && NO_PURCHASE.includes(k))
       return (
-        <span className="sh-step na" title={`구매확인서 업체라 ${label}은 없어요`}>
+        <span className="sh-step na" title={`국내 형태(구매확인서 · 특판) 업체라 ${label}은 없어요`}>
           –
         </span>
       );

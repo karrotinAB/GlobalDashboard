@@ -1,4 +1,5 @@
 // 설정: 판매 데이터 — 매장(지점) 평수 입력 + 관리자용 API 연결
+import { isDomesticExport } from '../types';
 import { useIsMobile } from '../lib/useMobile';
 import { useEffect, useState } from 'react';
 import { httpsCallable } from 'firebase/functions';
@@ -70,7 +71,7 @@ export function StoreAreaSection() {
         saveCo('companies', { ...c, exportForm: f }); // 통화는 ERP CURRENCY 를 따름
         continue;
       }
-      saveCo('companies', { ...c, exportForm: f, ...(f === '구매확인서' ? { exportCurrency: 'KRW' } : c.exportCurrency === 'KRW' && c.exportForm === '구매확인서' ? { exportCurrency: undefined } : {}) });
+      saveCo('companies', { ...c, exportForm: f, ...(isDomesticExport(f) ? { exportCurrency: 'KRW' } : c.exportCurrency === 'KRW' && isDomesticExport(c.exportForm) ? { exportCurrency: undefined } : {}) });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formsSig]);
@@ -97,7 +98,7 @@ export function StoreAreaSection() {
       <h2>🏬 매장 설정</h2>
       <p className="muted small">
         <b>판매데이터</b>를 켠 업체만 판매 데이터를 가져오고 홈에 보여요. 지점별 평수를 넣으면 홈 &gt; 업체별 판매 데이터에서 <b>주차별 평당 금액</b>이 회색 선으로 같이 보여요. 지점은 판매 데이터가 들어오면 자동으로 나타나요
-        지점 목록과 이름은 ERP 거래처 정보에서 매장코드 4자리로 시작하는 지점을 자동으로 불러와요 (없으면 지점 코드로 직접 추가). 수출 형태(직수출 / 구매확인서)도 같이 불러오고, <b>구매확인서</b> 업체는 수출 통화를 KRW 로 맞춰요 (업체 설정에서 바꿀 수 있어요).
+        지점 목록과 이름은 ERP 거래처 정보에서 매장코드 4자리로 시작하는 지점을 자동으로 불러와요 (없으면 지점 코드로 직접 추가). 수출 형태(직수출 / 구매확인서)도 같이 불러오고, <b>구매확인서 · 특판</b> 업체는 수출 통화를 KRW 로 맞춰요 (업체 설정에서 바꿀 수 있어요).
         {DATA_MODE !== 'local' && (
           <>
             {' '}
@@ -214,7 +215,7 @@ function CompanyAreas({ c, seen, forms, nick, nickState, policy }: { c: Company;
           </button>
         </span>
         {c.exportForm && (
-          <span className={`tag small ${c.exportForm === '구매확인서' ? 'blue' : 'gray'}`} title={`거래처 정보의 수출 형태 · 수출 통화 ${c.exportCurrency || 'USD'}`}>
+          <span className={`tag small ${isDomesticExport(c.exportForm) ? 'blue' : 'gray'}`} title={`거래처 정보의 수출 형태 · 수출 통화 ${c.exportCurrency || 'USD'}`}>
             {c.exportForm} · {c.exportCurrency || 'USD'}
           </span>
         )}

@@ -4,6 +4,7 @@
 //   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차
 //   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
+import { isDomesticExport } from '../types';
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { deleteField, doc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../firebase';
@@ -100,7 +101,7 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     push('invoice', u, inv, orderHref(inv[0] ?? u.orders[0]));
     if (!inShip) continue;
     // ── 출고 단계 (출고 승인된 묶음 · 주문)
-    const purchase = co?.exportForm === '구매확인서'; // 외화정리 · 수출면장 · ON BOARD 없음
+    const purchase = isDomesticExport(co?.exportForm); // 외화정리 · 수출면장 · ON BOARD 없음
     if (u.ship.received === undefined) {
       if (approved.every((o) => stepOk(o, 'invoice'))) push('received', u, approved, shipHref(u));
     } else {
