@@ -341,6 +341,11 @@ service cloud.firestore {
       allow read: if isAdmin() || isMarketer();
       allow write: if id == 'members' ? (signedIn() && role() == 'admin') : mktWrite();
     }
+    // 텔레스트레이션 단어 (관리자가 더하기 · 빼기)
+    match /teleConfig/{id} {
+      allow read: if isAny();
+      allow write: if signedIn() && role() == 'admin';
+    }
     match /teleGames/{gid} {
       function tg() { return get(/databases/$(database)/documents/teleGames/$(gid)).data; }
       function tgPath() { return /databases/$(database)/documents/teleGames/$(gid); }

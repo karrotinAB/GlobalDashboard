@@ -11816,3 +11816,18 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mk-rich { font-size: 15.5px; }
 .tl-q { margin-left: 8px; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid #e6dcd9; background: #fff; width: 170px; vertical-align: middle; font-weight: 400; }
 .nbell-cnt { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: #8f2d3c; color: #fff; font-size: 11px; line-height: 18px; text-align: center; vertical-align: middle; }
+/* 텔레스트레이션 단어 관리 (관리자) */
+.tl-today-r { display: flex; gap: 8px; align-items: center; }
+.tl-wa-back { position: fixed; inset: 0; background: rgba(40, 20, 20, 0.35); z-index: 200; display: flex; align-items: flex-start; justify-content: center; padding: 8vh 16px; }
+.tl-wa { background: #fffaf8; border-radius: 16px; padding: 18px; width: min(560px, 100%); max-height: 80vh; overflow: auto; box-shadow: 0 20px 50px rgba(60, 20, 20, 0.25); }
+.tl-wa-h { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.tl-wa-h .ghost { margin-left: auto; }
+.tl-wa textarea { width: 100%; box-sizing: border-box; border: 1px solid #e6dcd9; border-radius: 10px; padding: 8px 10px; font: inherit; resize: vertical; }
+.tl-wa-row { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.tl-wa-list { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tl-wa-w { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: #f4ecea; font-size: 13px; }
+.tl-wa-w.mine { background: #fff1d6; }
+.tl-wa-w.off { background: #eee; color: #999; text-decoration: line-through; }
+.tl-wa-w button { border: 0; background: none; cursor: pointer; color: #a0928e; font-size: 12px; padding: 0 4px; }
+.tl-wa-hid { margin-top: 12px; }
+.tl-wa-hid > span { margin: 4px 4px 0 0; }

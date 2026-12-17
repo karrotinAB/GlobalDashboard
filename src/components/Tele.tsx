@@ -1,11 +1,12 @@
 // 🎨 텔레스트레이션 (광장 게시판 › 🎮 게임)
 //   오늘 내 단어를 그려서 정한 순서대로 보냄 → 다음 사람은 앞 그림만 보고 자기가 생각한 걸 그림 → … → 마지막 사람이 단어 맞히기
 //   순서: 직접 고르기 / 랜덤 (인원수도 랜덤 가능) · 끝나면 모두가 그림 흐름 + 마지막 답을 볼 수 있음
+import { DATA_MODE } from '../data/store';
 import { useEffect, useMemo, useState } from 'react';
 import DrawPad from './DrawPad';
 import { isPlazaPerson, usePeople, useNameOf } from './AddressBook';
 import { useAccess } from './AuthGate';
-import { deleteTele, doneWord, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, startTele, todayKey, toggleTeleStar, useTeleGames, wordOf, type TeleGame, type TeleStep } from '../lib/tele';
+import { deleteTele, doneWord, fullGame, isLastTurn, myTurn, playTele, prevStep, sameWord, saveTeleWords, startTele, todayKey, toggleTeleStar, useTeleGames, useTeleWords, wordOf, TELE_WORDS, type TeleGame, type TeleStep } from '../lib/tele';
 
 type View = { k: 'lobby' } | { k: 'new' } | { k: 'play'; id: string } | { k: 'see'; id: string };
 const shuffle = <T,>(a: T[]) => {
@@ -70,7 +71,7 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
   return (
     <div className="tl">
-      <TodayWord me={me} madeToday={madeToday} onStart={() => setView({ k: 'new' })} />
+      <TodayWord me={me} madeToday={madeToday} onStart={() => setView({ k: 'new' })} admin={role === 'admin' || DATA_MODE === 'local'} />
       {games === null && <p className="muted small">불러오는 중…</p>}
       <TeleList title="✏️ 내 차례" empty="지금 내 차례인 게임이 없어요" list={mine} me={me} nameOf={nameOf} action={(x) => (isLastTurn(x) ? '맞히기' : '그리기')} onOpen={(x) => setView({ k: 'play', id: x.id })} hot />
       <TeleList title="⏳ 진행 중 (내가 낀 게임)" empty="" list={waiting} me={me} nameOf={nameOf} onOpen={() => {}} />
@@ -96,19 +97,104 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   );
 }
 
-function TodayWord({ me, madeToday, onStart }: { me: string; madeToday: number; onStart: () => void }) {
+function TodayWord({ me, madeToday, onStart, admin }: { me: string; madeToday: number; onStart: () => void; admin: boolean }) {
   const [show, setShow] = useState(false);
+  const [manage, setManage] = useState(false);
+  const { words } = useTeleWords();
   return (
     <div className="tl-today">
       <div>
         <span className="muted small">{madeToday ? `다음 게임 단어 · 오늘 ${madeToday + 1}번째` : '오늘 내 단어 (매일 바뀌어요)'}</span>
         <button className={`tl-word ${show ? 'on' : ''}`} onClick={() => setShow((v) => !v)} title="눌러서 보기 / 가리기">
-          {show ? wordOf(me, todayKey(), madeToday) : '👀 눌러서 보기'}
+          {show ? wordOf(me, todayKey(), madeToday, words) : '👀 눌러서 보기'}
         </button>
       </div>
-      <button className="primary" onClick={onStart}>
-        🎨 새 게임 시작
-      </button>
+      <span className="tl-today-r">
+        {admin && (
+          <button className="ghost small" onClick={() => setManage(true)} title="관리자만 보여요">
+            📝 단어 관리
+          </button>
+        )}
+        <button className="primary" onClick={onStart}>
+          🎨 새 게임 시작
+        </button>
+      </span>
+      {manage && <WordAdmin onClose={() => setManage(false)} />}
+    </div>
+  );
+}
+
+/** 📝 관리자: 단어 더하기 · 빼기 (기본 단어도 뺄 수 있음) */
+function WordAdmin({ onClose }: { onClose: () => void }) {
+  const { words, conf } = useTeleWords();
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+  const [msg, setMsg] = useState('');
+  const base = new Set(TELE_WORDS);
+  const save = async (next: { add: string[]; hide: string[] }, done: string) => {
+    try {
+      await saveTeleWords(next);
+      setMsg(done);
+    } catch (e) {
+      setMsg(`못 저장했어요: ${e instanceof Error ? e.message : String(e)} (deploy.bat 했는지 확인)`);
+    }
+  };
+  const add = () => {
+    const ws = text.split(/[,\n]/).map((w) => w.trim()).filter(Boolean);
+    if (!ws.length) return;
+    const have = new Set(words);
+    const fresh = ws.filter((w) => !have.has(w));
+    const unhide = ws.filter((w) => conf.hide.includes(w));
+    setText('');
+    void save({ add: [...conf.add, ...fresh.filter((w) => !base.has(w))], hide: conf.hide.filter((w) => !unhide.includes(w)) }, fresh.length || unhide.length ? `${fresh.length + unhide.length}개 더했어요` : '이미 다 있는 단어예요');
+  };
+  const remove = (w: string) =>
+    void save(base.has(w) ? { ...conf, hide: [...conf.hide, w] } : { ...conf, add: conf.add.filter((x) => x !== w) }, `'${w}' 뺐어요`);
+  const nq = q.trim();
+  const shown = nq ? words.filter((w) => w.includes(nq)) : conf.add.length ? [...conf.add].reverse() : [];
+  return (
+    <div className="tl-wa-back" onClick={onClose}>
+      <div className="tl-wa" onClick={(e) => e.stopPropagation()}>
+        <div className="tl-wa-h">
+          <b>📝 단어 관리</b> <span className="muted small">지금 {words.length}개 · 매일 사람마다 섞어서 나와요</span>
+          <button className="ghost small" onClick={onClose}>
+            닫기
+          </button>
+        </div>
+        <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder={'더할 단어 (쉼표나 줄바꿈으로 여러 개)\n예) 붕어빵, 회전초밥'} rows={3} />
+        <div className="tl-wa-row">
+          <button className="primary small" onClick={add} disabled={!text.trim()}>
+            ＋ 더하기
+          </button>
+          <span className="muted small">{msg}</span>
+        </div>
+        <input className="tl-q" style={{ width: '100%', margin: '10px 0 6px' }} placeholder="🔍 단어 찾기 (빼려면 찾아서 ✕)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="tl-wa-list">
+          {!nq && <span className="muted small">{conf.add.length ? '내가 더한 단어' : '아직 더한 단어가 없어요 — 위에서 찾으면 기본 단어도 뺄 수 있어요'}</span>}
+          {shown.slice(0, 200).map((w) => (
+            <span key={w} className={`tl-wa-w ${base.has(w) ? '' : 'mine'}`}>
+              {w}
+              <button onClick={() => remove(w)} title="빼기">
+                ✕
+              </button>
+            </span>
+          ))}
+          {nq && !shown.length && <span className="muted small">'{nq}' 없어요</span>}
+        </div>
+        {conf.hide.length > 0 && (
+          <details className="tl-wa-hid">
+            <summary className="muted small">뺀 기본 단어 {conf.hide.length}개</summary>
+            {conf.hide.map((w) => (
+              <span key={w} className="tl-wa-w off">
+                {w}
+                <button onClick={() => void save({ ...conf, hide: conf.hide.filter((x) => x !== w) }, `'${w}' 다시 넣었어요`)} title="다시 넣기">
+                  ↺
+                </button>
+              </span>
+            ))}
+          </details>
+        )}
+      </div>
     </div>
   );
 }
@@ -223,7 +309,8 @@ function NewGame({ me, myName, start, onDone }: { me: string; myName: string; st
   const nameOf = useNameOf();
   // 🔄 다른 단어: 오늘 순서에서 다음 걸로 (뒤로 넘긴 단어는 다음 게임에 안 나와도 괜찮음)
   const [skip, setSkip] = useState(0);
-  const word = wordOf(me, todayKey(), start + skip);
+  const { words } = useTeleWords();
+  const word = wordOf(me, todayKey(), start + skip, words);
   const people = useMemo(
     () =>
       (roles ?? [])

@@ -4,7 +4,7 @@
 //   teleGames/{id}/secret/word = { word }   ← 만든 사람만 · 끝나면 모두 (진행 중에 단어가 새지 않게)
 //   보안 규칙: 내 차례일 때 바로 앞 그림만 볼 수 있음 · 끝나면 모두 다 보임
 import { useEffect, useState } from 'react';
-import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, limit, onSnapshot, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, limit, onSnapshot, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
@@ -85,21 +85,100 @@ export const TELE_WORDS = [
   '출근', '퇴근', '회식', '점심시간', '낮잠', '재택근무', '화상회의', '엑셀', '이메일', '결재', '출장', '회의',
   '프레젠테이션', '웃음', '눈물', '하품', '기지개', '박수', '윙크', '하이파이브', '포옹', '악수', '인사', '사랑',
   '행복', '분노', '슬픔', '놀람', '공포', '지루함', '설렘', '부끄러움', '배고픔',
+  // ── 더 추가
+  '수달', '미어캣', '나무늘보', '알파카', '라마', '치타', '표범', '호랑이', '레서판다', '비버', '스컹크',
+  '두더지', '햄스터', '가오리', '복어', '연어', '참치', '랍스터', '해삼', '성게', '갈매기', '까치',
+  '참새', '비둘기', '백조', '타조', '딱따구리', '벌새', '전갈', '사마귀', '메뚜기', '귀뚜라미', '나방', '매미',
+  '떡국', '냉면', '칼국수', '수제비', '김치찌개', '된장찌개', '갈비', '족발', '보쌈', '닭꼬치', '탕후루', '마라탕',
+  '컵라면', '주먹밥', '도시락', '빙수', '팥빙수', '와플', '츄러스', '프레첼', '베이글', '푸딩', '요거트',
+  '치즈', '버터', '꿀', '잼', '케첩', '마요네즈', '소시지', '베이컨', '계란', '두부', '콩나물', '시금치',
+  '파', '무', '배추', '생강', '양배추', '파프리카', '올리브', '석류', '무화과', '블루베리', '라즈베리', '자몽',
+  '멜론', '참외', '자두', '대추', '도토리', '솔방울', '네잎클로버', '장미', '튤립', '벚꽃', '민들레', '연꽃',
+  '대나무', '야자수', '소나무', '이끼', '허수아비', '우물', '오두막', '통나무', '모닥불', '해먹', '침낭', '배낭',
+  '물병', '보온병', '도시락통', '돗자리', '양산', '부채', '손거울', '립스틱', '매니큐어', '귀걸이', '목걸이', '팔찌',
+  '머리띠', '머리핀', '나비넥타이', '멜빵', '앞치마', '잠옷', '가운', '한복', '턱시도', '웨딩드레스', '갑옷', '투구',
+  '방패', '활', '화살', '창', '망치', '톱', '드라이버', '못', '사다리', '삽', '곡괭이', '물뿌리개',
+  '양동이', '빗자루', '쓰레받기', '걸레', '고무장갑', '빨래집게', '옷걸이', '자물쇠', '초인종', '문고리', '회전목마',
+  '롤러코스터', '관람차', '범퍼카', '바이킹', '물총', '연', '팽이', '구슬', '퍼즐', '주사위', '카드', '체스',
+  '바둑', '레고', '인형', '곰인형', '장난감 기차', '비눗방울', '모래성', '튜브', '파라솔', '수박 깨기', '눈싸움', '썰매',
+  '스키장', '찜질방', '목욕탕', '사우나', '헬스장', '런닝머신', '아령', '산책', '조깅', '명상', '스트레칭',
+  '셀카', '사진관', '인스타그램', '유튜브', '틱톡', '라이브방송', '이모티콘', '해시태그', '좋아요', '구독', '알람시계', '모래시계',
+  '해시계', '타임캡슐', '편지', '엽서', '우표', '택배', '영수증', '지갑', '신용카드', '동전', '저금통', '금괴',
+  '보물지도', '외계인', 'UFO', '좀비', '뱀파이어', '미라', '늑대인간', '요정', '인어', '천사', '악마', '산신령',
+  '도깨비', '구미호', '해태', '용왕', '흥부', '거북선', '첨성대', '경복궁', '태극기', '무궁화', '김장',
+  '세배', '제기차기', '연날리기', '널뛰기', '강강술래', '부채춤', '탈춤', '사물놀이', '판소리', '한글', '붓', '먹',
 ];
 
 const seoulDate = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(d);
 export const todayKey = () => seoulDate();
-/** 오늘 내 k번째 단어 (0 = 첫 게임): 날짜 + 이메일로 섞은 순서에서 하나씩 → 하루 안에는 겹치지 않음 · 다시 열어도 같음 */
-export function wordOf(email: string, date = todayKey(), k = 0) {
-  let h = 2166136261;
-  for (const ch of `${date}|${email.toLowerCase()}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  const rnd = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
-  const idx = TELE_WORDS.map((_, i) => i);
+/** 글자 → 고르게 퍼진 숫자 (cyrb53 비슷) */
+function hash32(str: string, seed: number) {
+  let h1 = 0xdeadbeef ^ seed;
+  let h2 = 0x41c6ce57 ^ seed;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h1 ^ h2) >>> 0;
+}
+/** 오늘 내 k번째 단어 (0 = 첫 게임): 날짜 + 이메일로 잘 섞은 순서에서 하나씩 → 하루 안에는 겹치지 않음 · 다시 열어도 같음
+ *  words: 기본 단어 + 관리자가 더한 단어 (useTeleWords) */
+export function wordOf(email: string, date = todayKey(), k = 0, words: string[] = TELE_WORDS) {
+  // mulberry32: 날짜 · 사람마다 완전히 다른 순서
+  let a = hash32(`${date}|${email.toLowerCase()}`, words.length);
+  const rnd = () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const idx = words.map((_, i) => i);
   for (let i = idx.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1));
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
-  return TELE_WORDS[idx[((k % idx.length) + idx.length) % idx.length]];
+  return words[idx[((k % idx.length) + idx.length) % idx.length]];
+}
+
+/** 📝 관리자가 더한 단어 · 뺀 기본 단어: teleConfig/words = { add: [], hide: [] } */
+export type TeleWordConf = { add: string[]; hide: string[] };
+const LOCAL_WORDS = 'gd:teleWords';
+export function useTeleWords(): { words: string[]; conf: TeleWordConf } {
+  const [conf, setConf] = useState<TeleWordConf>({ add: [], hide: [] });
+  useEffect(() => {
+    if (DATA_MODE === 'local') {
+      const load = () => {
+        try {
+          setConf({ add: [], hide: [], ...JSON.parse(localStorage.getItem(LOCAL_WORDS) || '{}') });
+        } catch {
+          /* 없으면 기본 */
+        }
+      };
+      load();
+      window.addEventListener('storage', load);
+      return () => window.removeEventListener('storage', load);
+    }
+    return onSnapshot(
+      doc(db, 'teleConfig', 'words'),
+      (d) => setConf({ add: (d.data()?.add as string[]) ?? [], hide: (d.data()?.hide as string[]) ?? [] }),
+      () => {},
+    );
+  }, []);
+  const hide = new Set(conf.hide);
+  const words = [...new Set([...TELE_WORDS, ...conf.add].map((w) => w.trim()).filter((w) => w && !hide.has(w)))];
+  return { words: words.length ? words : TELE_WORDS, conf };
+}
+export async function saveTeleWords(conf: TeleWordConf) {
+  const clean = { add: [...new Set(conf.add.map((w) => w.trim()).filter(Boolean))], hide: [...new Set(conf.hide)] };
+  if (DATA_MODE === 'local') {
+    localStorage.setItem(LOCAL_WORDS, JSON.stringify(clean));
+    window.dispatchEvent(new StorageEvent('storage', { key: LOCAL_WORDS }));
+    return;
+  }
+  await setDoc(doc(db, 'teleConfig', 'words'), clean);
 }
 /** 맞혔나: 띄어쓰기 · 대소문자 무시 */
 export const sameWord = (a?: string, b?: string) => !!a && !!b && a.replace(/\s/g, '').toLowerCase() === b.replace(/\s/g, '').toLowerCase();
