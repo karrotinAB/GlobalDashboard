@@ -81,6 +81,13 @@ const textOf = (html: string) => {
   const d = new DOMParser().parseFromString(html.replace(/<\/(p|h[1-6]|li|div|tr|td|blockquote)>/gi, ' $&').replace(/<br\s*\/?>/gi, ' '), 'text/html');
   return (d.body.textContent ?? '').replace(/\s+/g, ' ').trim();
 };
+/** 노션에서 받은 CSV 이름 정리: '기본 인스타 데이터 csv 33c7…eba_all' → '기본 인스타 데이터' */
+export const cleanCsvName = (n: string) =>
+  n
+    .replace(/\.csv$/i, '')
+    .replace(/[\s_]*[0-9a-f]{32}(_all)?$/i, '')
+    .replace(/[\s_]+csv$/i, '')
+    .trim() || n;
 const ymd = (iso?: string) => (iso ? iso.slice(2, 10).replace(/-/g, '.') : '');
 
 export default function MktInsights({ items, canEdit, me, myName }: { items: MktItem[]; canEdit: boolean; me: string; myName: string }) {
@@ -183,6 +190,20 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
       })}
       {adding && <AddModal it={adding} onClose={() => setAdding(null)} me={me} myName={myName} onDone={(id) => (setAdding(null), id && setOpen(id))} />}
     </>
+  );
+}
+
+/** 붙인 표: 누르면 크게 열리는 카드 */
+function TableCard({ id, name, onOpen }: { id: string; name: string; onOpen: () => void }) {
+  const t = useMktTable(id);
+  const head = t?.csv ? parseCsv(t.csv).head.slice(0, 4) : [];
+  return (
+    <button className="mki-tcard" onClick={onOpen}>
+      <span className="mki-tcard-ic">📊</span>
+      <b>{name}</b>
+      <small>{t ? `${t.rows ?? 0}줄 · ${t.cols ?? 0}칸` : '불러오는 중…'}</small>
+      {head.length > 0 && <span className="mki-tcard-cols">{head.join(' · ')}{(t?.cols ?? 0) > 4 ? ' …' : ''}</span>}
+    </button>
   );
 }
 
@@ -306,6 +327,7 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
   const [memo, setMemo] = useState<string | null>(null);
   const [n, setN] = useState(0);
   const [busy, setBusy] = useState('');
+  const [openT, setOpenT] = useState<string | null>(null); // 누른 표 (크게 보기)
   const csvIn = useRef<HTMLInputElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const tables = it.extraTables ?? [];
@@ -328,7 +350,7 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
         const p = parseCsv(csv);
         if (!p.rows.length) continue;
         const id = `ins_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-        const name = f.name.replace(/\.csv$/i, '');
+        const name = cleanCsvName(f.name);
         await saveMktTable(id, { name, csv, rows: p.rows.length, cols: p.head.length, by: me });
         add.push({ id, name });
       }
@@ -394,19 +416,47 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
           ))}
         </div>
       )}
-      {tables.map((t) => (
-        <div key={t.id} className="mki-x-table">
-          <div className="mki-x-th">
-            <b>📊 {t.name}</b>
-            {canEdit && (
-              <button className="link small" onClick={() => confirm(`'${t.name}' 표를 뺄까요?`) && void run('저장 중…', () => patch({ extraTables: tables.filter((x) => x.id !== t.id) }))}>
-                ✕ 빼기
-              </button>
-            )}
-          </div>
-          <MktTableBox id={t.id} name={t.name} canEdit={canEdit} by={me} />
+      {tables.length > 0 && (
+        <div className="mki-x-tcards">
+          {tables.map((t) => (
+            <TableCard key={t.id} id={t.id} name={cleanCsvName(t.name)} onOpen={() => setOpenT(t.id)} />
+          ))}
         </div>
-      ))}
+      )}
+      {openT &&
+        (() => {
+          const t = tables.find((x) => x.id === openT);
+          if (!t) return null;
+          const nm = cleanCsvName(t.name);
+          return (
+            <div className="modal-backdrop" onClick={() => setOpenT(null)}>
+              <div className="modal mki-tmodal" onClick={(e) => e.stopPropagation()}>
+                <div className="mki-x-th">
+                  <b>📊 {nm}</b>
+                  <span style={{ flex: 1 }} />
+                  {canEdit && (
+                    <>
+                      <button
+                        className="link small"
+                        onClick={() => {
+                          const v = prompt('표 이름', nm)?.trim();
+                          if (v) void run('저장 중…', () => patch({ extraTables: tables.map((x) => (x.id === t.id ? { ...x, name: v } : x)) }));
+                        }}
+                      >
+                        ✏️ 이름
+                      </button>
+                      <button className="link small" onClick={() => confirm(`'${nm}' 표를 뺄까요?`) && void run('저장 중…', () => patch({ extraTables: tables.filter((x) => x.id !== t.id) })).then(() => setOpenT(null))}>
+                        ✕ 빼기
+                      </button>
+                    </>
+                  )}
+                  <button onClick={() => setOpenT(null)}>닫기</button>
+                </div>
+                <MktTableBox id={t.id} name={nm} canEdit={canEdit} by={me} />
+              </div>
+            </div>
+          );
+        })()}
       {canEdit && (
         <div className="mki-x-add">
           <input ref={csvIn} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => (void addCsv([...(e.target.files ?? [])]), (e.target.value = ''))} />
@@ -454,7 +504,7 @@ export function AddModal({ it, onClose, onDone, me, myName, groups }: { it: Part
           const tableId = `ins_${Date.now().toString(36)}`;
           await saveMktTable(tableId, { name: next.title || f.name, csv, rows: p.rows.length, cols: p.head.length, by: me });
           next = { ...next, tableId };
-          if (!next.title?.trim()) next.title = f.name.replace(/\.csv$/i, '');
+          if (!next.title?.trim()) next.title = cleanCsvName(f.name);
         } else if (next.src === 'link' && !next.link?.trim()) throw new Error('링크를 넣어 주세요');
         else if (guide && next.src === 'text' && !next.body?.trim()) throw new Error('내용을 써 주세요');
       }

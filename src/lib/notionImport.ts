@@ -20,6 +20,31 @@ const NOTION: Record<string, { fg: string; bg: string }> = {
 };
 /** 노션 아이콘 그림 (콜아웃 · 제목 앞 아이콘) */
 const NOTION_ICON = 'img.icon, img.notion-static-icon, .notion-static-icon, img[src*="notion.so/icons"], img[src*="notion-emojis"], img[src*="/icons/"][src$=".svg"]';
+const ICON_EMOJI: Record<string, string> = {
+  megaphone: '📢', warning: '⚠️', alert: '⚠️', exclamation: '❗', lightbulb: '💡', 'light-bulb': '💡', bulb: '💡', info: 'ℹ️', question: '❓', star: '⭐', check: '✅', checkmark: '✅', pin: '📌', bell: '🔔', book: '📖', fire: '🔥', heart: '❤️', flag: '🚩', gift: '🎁', calendar: '📅', clipboard: '📋', document: '📄', page: '📄', link: '🔗', lock: '🔒', key: '🔑', target: '🎯', rocket: '🚀', chat: '💬', comment: '💬', camera: '📷', video: '🎥', money: '💰', dollar: '💵', globe: '🌐', people: '👥', user: '👤', mail: '✉️', clock: '⏰', search: '🔍', gear: '⚙️', home: '🏠', trophy: '🏆', sparkle: '✨', thumbs: '👍', stop: '⛔', pencil: '✏️', compose: '✏️', bookmark: '🔖', folder: '📁', chart: '📊', graph: '📈',
+};
+/** 콜아웃 아이콘: 이모지면 글자로, 노션 아이콘 그림(https)이면 작은 그림으로 */
+function calloutIcon(doc: Document, emoji: string, src: string): HTMLElement | null {
+  if (emoji) {
+    const sp = doc.createElement('span');
+    sp.className = 'mn-co-ic';
+    sp.textContent = emoji;
+    return sp;
+  }
+  // 노션 기본 아이콘 그림(megaphone_blue.svg 등)은 비슷한 이모지로 — 노션 서버에 기대지 않게
+  const name = /\/icons\/([a-z-]+)/i.exec(src)?.[1]?.toLowerCase() ?? '';
+  const emo = name && Object.entries(ICON_EMOJI).find(([k]) => name.startsWith(k))?.[1];
+  if (emo) return calloutIcon(doc, emo, '');
+  if (/^https:\/\/[^/]+\/./i.test(src)) {
+    // 주소에 파일 경로가 있을 때만 (노션이 가끔 'https://app.notion.comi' 같은 빈 주소를 내보냄)
+    const im = doc.createElement('img');
+    im.className = 'mn-co-ic';
+    im.setAttribute('src', src);
+    im.setAttribute('alt', '');
+    return im;
+  }
+  return null;
+}
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 type Entries = Map<string, Uint8Array>;
@@ -119,17 +144,22 @@ function fromNotionHtml(text: string) {
   body.querySelectorAll('figure.callout, aside.callout, [data-notion-callout]').forEach((f) => {
     const d = doc.createElement('div');
     d.className = 'mn-callout';
-    // 노션 아이콘(📢 같은 그림 · 이모지)은 빼기 — 그림으로 들어오면 화면만큼 크게 나옴
+    // 노션 아이콘(📢 그림 · 이모지)은 상자 왼쪽 작은 아이콘으로 (그대로 두면 그림이 화면만큼 커짐)
+    const icImg = f.querySelector<HTMLImageElement>(NOTION_ICON);
+    const icSrc = icImg?.getAttribute('src') ?? '';
     f.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
     const parts = [...f.children].filter((c) => c.textContent?.trim() || c.querySelector('img'));
     const iconOnly = (c: Element) => !c.querySelector('img') && /^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*$/u.test(c.textContent?.trim() ?? '');
-    const content = parts.length > 1 && iconOnly(parts[0]) ? parts.slice(1) : parts;
+    const emo = parts.length > 1 && iconOnly(parts[0]) ? parts[0].textContent!.trim() : '';
+    const content = emo ? parts.slice(1) : parts;
+    const ic = calloutIcon(doc, emo, icSrc);
+    if (ic) d.appendChild(ic);
     content.forEach((c) => d.appendChild(c));
     if ((f as HTMLElement).style.backgroundColor) d.style.backgroundColor = (f as HTMLElement).style.backgroundColor;
     f.replaceWith(d);
   });
-  // 남은 노션 아이콘 그림도 빼기
-  body.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
+  // 남은 노션 아이콘 그림도 빼기 (상자 아이콘은 두고)
+  body.querySelectorAll(NOTION_ICON).forEach((i) => !i.classList.contains('mn-co-ic') && i.remove());
   // 사진 (figure.image) · 캡션
   body.querySelectorAll('figure.image, figure').forEach((f) => {
     const img = f.querySelector('img');
@@ -206,18 +236,22 @@ async function fromNotionMd(text: string) {
     md = md.slice(m[0].length);
   }
   // <aside> 콜아웃: 안쪽 줄 · 빈 줄까지 통째로 따로 읽어서 상자 하나로 (아이콘 그림 · 이모지는 빼기)
-  const callouts: string[] = [];
+  const callouts: { md: string; emoji: string; src: string }[] = [];
   md = md.replace(/<aside>([\s\S]*?)<\/aside>/gi, (_, inner: string) => {
-    const clean = inner
-      .replace(/^\s*<img[^>]*>\s*/i, '')
-      .replace(/^\s*\p{Extended_Pictographic}\uFE0F?\s*/u, '');
-    callouts.push(clean);
+    const src = /^\s*<img[^>]*src="([^"]+)"/i.exec(inner)?.[1] ?? '';
+    let clean = inner.replace(/^\s*<img[^>]*>\s*/i, '');
+    const emoji = /^\s*(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)/u.exec(clean)?.[1] ?? '';
+    if (emoji) clean = clean.replace(/^\s*\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*\s*/u, '');
+    callouts.push({ md: clean, emoji, src });
     return `\n\n<div class="mn-callout" data-cid="${callouts.length - 1}"></div>\n\n`;
   });
   const html = await marked.parse(md, { gfm: true, breaks: false });
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
   for (const d of [...doc.querySelectorAll<HTMLElement>('div.mn-callout[data-cid]')]) {
-    d.innerHTML = await marked.parse(callouts[Number(d.dataset.cid)] ?? '', { gfm: true, breaks: false });
+    const c = callouts[Number(d.dataset.cid)];
+    d.innerHTML = c ? await marked.parse(c.md, { gfm: true, breaks: false }) : '';
+    const ic = c ? calloutIcon(doc, c.emoji, c.src) : null;
+    if (ic) d.prepend(ic);
     d.removeAttribute('data-cid');
   }
   // - [ ] 체크리스트
@@ -234,8 +268,8 @@ async function fromNotionMd(text: string) {
     d.innerHTML = a.innerHTML.replace(/^(\s*(?:<p>)?\s*)\p{Extended_Pictographic}\uFE0F?\s*/u, '$1'); // 맨 앞 아이콘 빼기
     a.replaceWith(d);
   });
-  doc.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
-  doc.querySelectorAll('img').forEach((i) => i.classList.add('mn-img-l'));
+  doc.querySelectorAll(NOTION_ICON).forEach((i) => !i.classList.contains('mn-co-ic') && i.remove());
+  doc.querySelectorAll('img:not(.mn-co-ic)').forEach((i) => i.classList.add('mn-img-l'));
   return { title, icon: undefined as string | undefined, html: doc.body.innerHTML };
 }
 

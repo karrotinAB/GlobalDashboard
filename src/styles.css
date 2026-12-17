@@ -11746,7 +11746,7 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mki-g-f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8a7a75; }
 .mki-g-f textarea { font-size: 14px; }
 /* 예전에 가져온 노션 페이지: 아이콘 그림(svg)이 크게 나오던 것 숨김 */
-.mn-body img[src*="notion.so/icons"], .mn-body img[src*="notion-emojis"], .mk-rich img[src*="notion.so/icons"], .mki-body img[src*="notion.so/icons"] { display: none !important; }
+.mn-body img[src*="notion.so/icons"]:not(.mn-co-ic), .mn-body img[src*="notion-emojis"]:not(.mn-co-ic), .mk-rich img[src*="notion.so/icons"]:not(.mn-co-ic) { display: none !important; }
 /* Insights 자료: 메모 · 파일 · 표 여러 개 */
 .mki-extras { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .mki-x-memo { position: relative; }
@@ -11774,3 +11774,23 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mkb-set-row.big b { font-size: 16px; }
 .mkb-set-row .mkb-tools { margin-left: auto; }
 .mkb-set-add { align-self: flex-start; padding: 10px 18px; border: 1px dashed #d4bfba; border-radius: 12px; background: #fbf7f6; color: #8f2d3c; font-weight: 700; cursor: pointer; }
+
+/* 노션 콜아웃 아이콘: 상자 왼쪽 작게 (기본 💡 대신) */
+.mn-callout:has(> .mn-co-ic)::before { content: none !important; }
+.mn-callout > .mn-co-ic { position: absolute; left: 16px; top: 14px; width: 20px; height: 20px; font-size: 18px; line-height: 20px; margin: 0 !important; padding: 0; border: 0; border-radius: 0; object-fit: contain; box-shadow: none; display: block; text-align: center; }
+.mn-callout { position: relative; }
+/* 마케팅 읽기 화면 날짜 · 담당 줄 맞춤 */
+.mkp-meta { align-items: flex-start; }
+.mkp-meta dt, .mkp-meta dd { line-height: 20px; }
+.mkp-meta dt { line-height: 16px; margin: 0 0 3px; }
+.mkp-meta dd { font-variant-numeric: lining-nums tabular-nums; font-family: 'Inter', 'Noto Sans KR', system-ui, sans-serif; }
+/* Insights 자료: 붙인 표는 카드로 · 누르면 크게 */
+.mki-x-tcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.mki-tcard { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left; padding: 14px 16px; min-height: 108px; border-radius: 12px; border: 1px solid #eadcd8; background: #fff; cursor: pointer; transition: transform 0.12s, box-shadow 0.12s; }
+.mki-tcard:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(80, 40, 40, 0.09); }
+.mki-tcard-ic { font-size: 22px; line-height: 1; }
+.mki-tcard b { font-size: 15px; color: #2b1d1b; line-height: 1.35; }
+.mki-tcard small { font-size: 12px; color: #8f2d3c; font-weight: 600; }
+.mki-tcard-cols { font-size: 11.5px; color: #a89893; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.mki-tmodal { width: min(1200px, 94vw); max-width: none; max-height: 90vh; overflow: auto; }
+.mki-tmodal .mki-x-th { gap: 10px; position: sticky; top: -1px; background: inherit; z-index: 2; padding-bottom: 8px; }
