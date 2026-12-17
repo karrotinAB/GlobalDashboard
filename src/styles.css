@@ -11696,3 +11696,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mk-rich td p, .mk-rich th p { margin: 0; padding: 0; }
 .mk-rich h1, .mk-rich h2, .mk-rich h3 { font-weight: 700; color: #1f1715; margin: 18px 0 8px; line-height: 1.35; }
 .mk-rich h1 { font-size: 22px; } .mk-rich h2 { font-size: 19px; } .mk-rich h3 { font-size: 17px; }
+/* 🖤 광장 흑백: 화면 전체 (팝업 포함) */
+html.pz-open.pz-mono-on { filter: grayscale(1); }
+.pz-mono-btn { border-radius: 999px; padding: 5px 12px; font-size: 13px; background: rgba(255, 255, 255, 0.85); }
+.pz-mono-btn.on { background: #2b2b2b; color: #fff; border-color: #2b2b2b; }

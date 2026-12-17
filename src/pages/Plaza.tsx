@@ -501,12 +501,34 @@ export default function Plaza() {
   const notices = visibleNotices(useNotices(), { email: acc.email, role: acc.role, team: acc.team });
   const unreadNotices = (notices ?? []).filter((n) => !isRead(n, acc.email)).length;
   const [statueOpen, setStatueOpen] = useState(false); // 동상 → 개근상
+  // 🖤 흑백 모드: 광장 화면 전체를 흑백으로 (이 브라우저에 기억)
+  const [mono, setMono] = useState(() => {
+    try {
+      return localStorage.getItem('gd:pzMono') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleMono = () =>
+    setMono((v) => {
+      try {
+        localStorage.setItem('gd:pzMono', v ? '0' : '1');
+      } catch {
+        /* 저장 안 돼도 화면만 바뀜 */
+      }
+      return !v;
+    });
 
   // 광장은 화면 전체 (위 메뉴 · 탭 없이) — 스크롤 막기
   useEffect(() => {
     document.documentElement.classList.add('pz-open');
     return () => document.documentElement.classList.remove('pz-open');
   }, []);
+  // 흑백: 화면 전체(팝업 · 게시판 포함)에 — 광장을 나가면 풀림
+  useEffect(() => {
+    document.documentElement.classList.toggle('pz-mono-on', mono);
+    return () => document.documentElement.classList.remove('pz-mono-on');
+  }, [mono]);
   const back = () => {
     if (window.history.length > 1) window.history.back();
     else window.location.hash = '/home';
@@ -520,6 +542,9 @@ export default function Plaza() {
           ← 돌아가기
         </button>
         <b className="pz-title">🪼 광장</b>
+        <button className={`pz-mono-btn ${mono ? 'on' : ''}`} onClick={toggleMono} title={mono ? '색 돌려놓기' : '흑백으로 보기'}>
+          {mono ? '🎨 컬러' : '🖤 흑백'}
+        </button>
         {plazaAdmin && (
         <div className="pz-pv">
           <button className={`pz-xmas-btn ${pvOpen || timePv || wxPv || xmasPreview ? 'on' : ''}`} onClick={() => setPvOpen((v) => !v)} title="시간 · 날씨 · 크리스마스 미리보기">
