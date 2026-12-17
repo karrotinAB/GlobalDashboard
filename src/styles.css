@@ -11798,3 +11798,8 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mki-x-memo-add small { margin-left: 8px; font-weight: 400; color: #a89893; }
 .mki-x-memo-add:hover { border-color: #8f2d3c; }
 .mki-body .mn-toggle-h { cursor: pointer; }
+/* 표: 칸을 찌그러뜨리지 말고 옆으로 스크롤 */
+.mn-body table, .mk-rich table { display: block; width: max-content; max-width: 100%; overflow-x: auto; }
+.mn-body td, .mn-body th, .mk-rich td, .mk-rich th { word-break: keep-all; overflow-wrap: normal; min-width: 64px; }
+.mn-body td, .mk-rich td { white-space: nowrap; }
+.mn-body td:has(> p + p), .mk-rich td:has(> p + p) { white-space: normal; }
