@@ -97,20 +97,7 @@ export default function Marketing() {
       <section className="mk-main">
         {sec === 'pipeline' && <Pipeline posts={of('post')} projects={of('project')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} canImport={admin && !acc.auditor} me={acc.email} />}
         {sec === 'projects' && (
-          <Table
-            title="Projects"
-            kind="project"
-            rows={of('project')}
-            cols={[
-              ['title', '프로젝트'],
-              ['status', '상태'],
-              ['start', '시작'],
-              ['end', '끝'],
-              ['note', '메모'],
-            ]}
-            canEdit={canEdit}
-            onEdit={setEdit}
-          />
+          <Projects rows={of('project')} posts={list} canEdit={canEdit} me={acc.email} />
         )}
         {sec === 'creators' && <Creators canEdit={canEdit} by={acc.email} />}
         {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} canEdit={canEdit} me={acc.email} />}
@@ -437,51 +424,171 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
   );
 }
 
-/* ---------- 📋 목록형 (프로젝트 · 크리에이터 · 미팅) ---------- */
-function Table({ title, kind, rows, cols, canEdit, onEdit }: { title: string; kind: MktKind; rows: MktItem[]; cols: [keyof MktItem, string][]; canEdit: boolean; onEdit: (it: Partial<MktItem> & { kind: MktKind }) => void }) {
+/* ---------- ▦ Projects: 왼쪽 목록 · 오른쪽 문서 (Meetings 와 같은 모양) ---------- */
+const PJ_ST = ['준비', '진행', '끝'] as const;
+function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktItem[]; canEdit: boolean; me: string }) {
+  const nameOf = useNameOf();
+  const stRank = (x: MktItem) => (x.status === '진행' ? 0 : x.status === '끝' ? 2 : 1);
+  const list = [...rows].sort((a, b) => stRank(a) - stRank(b) || (b.start ?? '').localeCompare(a.start ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
+  const [sel, setSel] = useState<string | null>(null);
+  const [draft, setDraft] = useState<Partial<MktItem> | null>(null);
+  const [q, setQ] = useState('');
+  const [resetN, setResetN] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const cur = draft ?? list.find((r) => r.id === (sel ?? list[0]?.id)) ?? null;
+  const ql = q.trim().toLowerCase();
+  const shown = ql ? list.filter((r) => `${r.title} ${r.status ?? ''} ${r.note ?? ''} ${textOfHtml(r.bodyHtml)}`.toLowerCase().includes(ql)) : list;
+  const dirty = !!draft;
+  const pick = (id: string) => {
+    if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
+    setDraft(null);
+    setSel(id);
+    setEditing(false);
+  };
+  const set = (p: Partial<MktItem>) => setDraft({ ...(cur ?? {}), ...p });
+  const save = async () => {
+    if (!draft) return;
+    const id = await saveMkt({ ...draft, kind: 'project', status: draft.status || '준비', title: (draft.title ?? '').trim() || '이름 없는 프로젝트' } as MktItem, me);
+    setDraft(null);
+    setSel(id);
+    setEditing(false);
+    setResetN((n) => n + 1);
+  };
+  const add = () => {
+    if (dirty && !confirm('고친 내용을 저장하지 않고 넘어갈까요?')) return;
+    setDraft({ kind: 'project', status: '준비', start: isoOf(new Date()), title: '', bodyHtml: '' });
+    setResetN((n) => n + 1);
+    setEditing(true);
+  };
+  const cancel = () => {
+    if (dirty && !confirm('고친 내용을 버릴까요?')) return;
+    setDraft(null);
+    setResetN((n) => n + 1);
+    setEditing(false);
+  };
+  const remove = async () => {
+    if (!cur?.id || !confirm(`'${cur.title}' 프로젝트를 지울까요? (연결된 일정은 남아요)`)) return;
+    await deleteMkt(cur.id);
+    setDraft(null);
+    setSel(null);
+    setEditing(false);
+  };
+  const isEdit = canEdit && !!cur && (editing || !cur.id);
+  const period = (x: Partial<MktItem>) => [x.start, x.end].filter(Boolean).map((d) => d!.replace(/-/g, '.')).join(' ~ ');
+  const linked = cur?.id ? posts.filter((x) => x.kind === 'post' && x.project === cur.id).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [];
+  const body = (x: Partial<MktItem>) => (x.bodyHtml != null ? x.bodyHtml : htmlOf({ ...x, body: x.body ?? x.note } as MktItem));
   return (
     <>
-      <h2 className="mk-h">{title}</h2>
-      <div className="mk-bar">
-        <span className="muted small">{rows.length}개</span>
-        {canEdit && (
-          <button className="primary mk-new" onClick={() => onEdit({ kind, ...(kind === 'meeting' ? { date: isoOf(new Date()) } : {}), ...(kind === 'project' ? { status: '준비' } : {}) })}>
-            새로 만들기
-          </button>
-        )}
-      </div>
-      <table className="mk-table">
-        <thead>
-          <tr>
-            {cols.map(([, l]) => (
-              <th key={l}>{l}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} onClick={() => onEdit(r)}>
-              {cols.map(([k]) => (
-                <td key={k} className={k === 'note' ? 'mk-note' : ''}>
-                  {k === 'title' ? <b>{r.title}</b> : k === 'date' || k === 'start' || k === 'end' ? md(r[k] as string) : String(r[k] ?? '')}
-                </td>
-              ))}
-            </tr>
+      <h2 className="mk-h">Projects</h2>
+      <div className="mkm2">
+        <aside className="mkm2-list">
+          <div className="mkm2-tools">
+            <input className="mkt-q" placeholder="🔍 프로젝트 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+            {canEdit && (
+              <button className="primary mk-new" onClick={add}>
+                ＋ 프로젝트
+              </button>
+            )}
+          </div>
+          {shown.map((r) => (
+            <button key={r.id} className={`mkm2-item ${cur?.id === r.id && !(draft && !draft.id) ? 'on' : ''}`} onClick={() => pick(r.id)}>
+              <span className={`mkpj-st st-${PJ_ST.indexOf((r.status ?? '준비') as (typeof PJ_ST)[number])}`}>{r.status || '준비'}</span>
+              <b>{r.title || '이름 없음'}</b>
+              <small className="muted">{period(r)}</small>
+            </button>
           ))}
-          {!rows.length && (
-            <tr>
-              <td colSpan={cols.length} className="muted small">
-                아직 없어요{canEdit ? ' · 새로 만들기로 추가해 주세요' : ''}
-              </td>
-            </tr>
+          {!shown.length && <p className="muted small">{ql ? '찾는 프로젝트가 없어요' : '아직 프로젝트가 없어요'}</p>}
+        </aside>
+        <article className="mkm2-doc">
+          {!cur ? (
+            <p className="muted">왼쪽에서 프로젝트를 고르거나 ＋ 프로젝트로 새로 만들어 주세요.</p>
+          ) : isEdit ? (
+            <>
+              <input className="mkm2-title" value={cur.title ?? ''} onChange={(e) => set({ title: e.target.value })} placeholder="프로젝트 이름" />
+              <div className="mkm2-meta">
+                <label>
+                  <span>상태</span>
+                  <select value={cur.status ?? '준비'} onChange={(e) => set({ status: e.target.value })}>
+                    {PJ_ST.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  <span>시작</span>
+                  <input type="date" value={cur.start ?? ''} onChange={(e) => set({ start: e.target.value })} />
+                </label>
+                <label>
+                  <span>끝</span>
+                  <input type="date" value={cur.end ?? ''} min={cur.start} onChange={(e) => set({ end: e.target.value })} />
+                </label>
+              </div>
+              <RichEdit docKey={`pj-${cur.id ?? 'new'}-${resetN}`} value={body(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="목표 · 진행 상황 · 할 일을 적거나 노션에서 복사해 붙여 주세요" />
+              <div className="mkm2-foot">
+                {cur.id && (
+                  <button className="link danger small" onClick={() => void remove()}>
+                    🗑 지우기
+                  </button>
+                )}
+                <span style={{ flex: 1 }} />
+                <button onClick={cancel}>{cur.id ? '취소' : '안 만들기'}</button>
+                <button className="primary mk-new" disabled={!dirty} onClick={() => void save()}>
+                  💾 저장
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="mkp">
+              <div className="mkp-top">
+                <span className="mkp-kicker">Project</span>
+                {canEdit && (
+                  <button className="mkp-edit" onClick={() => (setEditing(true), setResetN((n) => n + 1))}>
+                    ✏️ 수정
+                  </button>
+                )}
+              </div>
+              <h1 className="mkp-title">{cur.title || '이름 없는 프로젝트'}</h1>
+              <dl className="mkp-meta">
+                <div>
+                  <dt>상태</dt>
+                  <dd>
+                    <span className={`mkpj-st st-${PJ_ST.indexOf((cur.status ?? '준비') as (typeof PJ_ST)[number])}`}>{cur.status || '준비'}</span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>기간</dt>
+                  <dd>{period(cur) || '—'}</dd>
+                </div>
+                {cur.createdBy && (
+                  <div>
+                    <dt>만든 사람</dt>
+                    <dd>{nameOf(cur.createdBy)}</dd>
+                  </div>
+                )}
+              </dl>
+              {textOfHtml(body(cur)).trim() ? <RichView html={body(cur)} /> : <p className="muted">아직 내용이 없어요{canEdit ? ' — ✏️ 수정을 눌러 적어 주세요' : ''}</p>}
+              <h3 className="mkpj-h">연결된 일정 {linked.length > 0 && <small>{linked.length}</small>}</h3>
+              {linked.length ? (
+                <ul className="mk-linked">
+                  {linked.map((x) => (
+                    <li key={x.id} style={{ '--t': etypeOf(x.etype).color } as CSSProperties}>
+                      <i />
+                      <span className="mono">{md(x.date)}</span> {x.title}
+                      {x.etype === 'upload' && uploaded(x) ? ' ✓' : ''}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted small">아직 없어요 — 달력 일정에서 이 프로젝트를 고르면 여기 모여요</p>
+              )}
+            </div>
           )}
-        </tbody>
-      </table>
+        </article>
+      </div>
     </>
   );
 }
 
-/* ---------- 👥 크리에이터: 전체 · 진행된 (CSV 표) ---------- */
 function Creators({ canEdit, by }: { canEdit: boolean; by: string }) {
   const [tab, setTab] = useState(CREATOR_TABLES[0].id);
   const cur = CREATOR_TABLES.find((c) => c.id === tab)!;

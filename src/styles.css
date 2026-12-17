@@ -11700,3 +11700,11 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 html.pz-open.pz-mono-on { filter: grayscale(1); }
 .pz-mono-btn { border-radius: 999px; padding: 5px 12px; font-size: 13px; background: rgba(255, 255, 255, 0.85); }
 .pz-mono-btn.on { background: #2b2b2b; color: #fff; border-color: #2b2b2b; }
+/* 마케팅 Projects 목록 · 문서 */
+.mkpj-st { display: inline-block; font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #f2ece9; color: #8a7a75; white-space: nowrap; }
+.mkpj-st.st-0 { background: #fff1d6; color: #9a6500; }
+.mkpj-st.st-1 { background: #e7f1ff; color: #2f63b0; }
+.mkpj-st.st-2 { background: #eceae9; color: #8a8380; }
+.mkpj-h { margin: 30px 0 10px; padding-top: 18px; border-top: 1px solid #efe6e3; font-size: 15px; font-weight: 700; color: #1f1715; }
+.mkpj-h small { margin-left: 4px; font-size: 12px; color: #a89893; }
+.mkm2-item .mkpj-st { grid-row: span 2; justify-self: start; align-self: start; margin-top: 2px; width: 42px; box-sizing: border-box; padding: 1px 0; text-align: center; }
