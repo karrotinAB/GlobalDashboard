@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
 import { isPlazaPerson, usePeople } from './AddressBook';
-import { isLastTurn, myTurn, useMyTeleTurns } from '../lib/tele';
+import { myTurn, useMyTeleTurns } from '../lib/tele';
 import { isPersonal } from '../lib/team';
 import { markSeen as markReportSeen, useReportAlertList, type CheckRole } from '../lib/reports';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
@@ -67,7 +67,11 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
   }, [open]);
   if (!on) return null;
   const unread = rows.filter((a) => !isSeen(a.id));
-  const total = unread.length + reps.length + teles.length + invites.length;
+  // 광장 게임 알림은 한 줄로 합침 (초대 · 내 차례)
+  const gameN = teles.length + invites.length;
+  const gameKeys = [...teles.map(teleKey), ...invites.map((g) => `inv:${g.id}`)];
+  const gameAt = [...teles, ...invites].map((g) => g.updatedAt || g.createdAt || '').sort().pop();
+  const total = unread.length + reps.length + (gameN ? 1 : 0);
   const openReport = (x: (typeof reps)[number]) => {
     setOpen(false);
     markReportSeen(x.r); // 열어 보면 확인한 걸로 (보고방 빨간 점도 꺼짐)
@@ -92,7 +96,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
             <div className="nbell-head">
               <b>🔔 알림</b>
               {total > 1 && (
-                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele([...teles.map(teleKey), ...invites.map((g) => `inv:${g.id}`)]))}>
+                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(gameKeys))}>
                   모두 확인
                 </button>
               )}
@@ -101,40 +105,34 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
               <p className="muted small nbell-empty">확인 안 한 알림이 없어요</p>
             ) : (
               <ul className="nbell-list">
-                {invites.map((g) => (
-                  <li key={`i-${g.id}`}>
-                    <span className="nbell-ic">💌</span>
-                    <button className="nbell-t nbell-open" onClick={() => (setOpen(false), hideTele([`inv:${g.id}`]), (window.location.hash = '/plaza?board=game'))} title="광장 › 게임에서 보기">
-                      <span className="nbell-kind">텔레스트레이션 · 초대</span>
-                      <b className="nbell-name">게임에 초대됐어요</b>
-                      <span className="nbell-no">
-                        {who(g.creator)}님의 게임 · 내 차례는 {g.chain.indexOf(access.email) + 1}번째 ({g.chain.length}명)
-                      </span>
-                    </button>
-                    <span className="nbell-side">
-                      <button className="small" onClick={() => hideTele([`inv:${g.id}`])}>
-                        확인
-                      </button>
-                      <span className="muted small nbell-sub">{g.createdAt ? alertTime(Date.parse(g.createdAt)) : ''}</span>
-                    </span>
-                  </li>
-                ))}
-                {teles.map((g) => (
-                  <li key={`t-${g.id}`}>
+                {gameN > 0 && (
+                  <li key="tele">
                     <span className="nbell-ic">🎨</span>
-                    <button className="nbell-t nbell-open" onClick={() => openTele(g)} title="광장 › 게임 › 텔레스트레이션에서 열기">
-                      <span className="nbell-kind">텔레스트레이션 · 내 차례</span>
-                      <b className="nbell-name">{isLastTurn(g) ? '그림 보고 단어 맞히기' : '그림 이어 그리기'}</b>
-                      <span className="nbell-no">{who(g.chain[g.turn - 1] ?? g.creator)}님이 넘겼어요</span>
+                    <button
+                      className="nbell-t nbell-open"
+                      onClick={() => {
+                        // 내 차례 게임이 딱 하나면 바로 그 게임 · 아니면 광장 › 게임
+                        if (teles.length === 1 && !invites.length) return openTele(teles[0]);
+                        setOpen(false);
+                        hideTele(gameKeys);
+                        window.location.hash = '/plaza?board=game';
+                      }}
+                      title="광장 › 게임에서 보기"
+                    >
+                      <span className="nbell-kind">광장 · 텔레스트레이션</span>
+                      <b className="nbell-name">
+                        게임에 초대됐습니다 {gameN > 1 && <span className="nbell-cnt">{gameN}</span>}
+                      </b>
+                      <span className="nbell-no">{[teles.length && `내 차례 ${teles.length}개`, invites.length && `기다리는 게임 ${invites.length}개`].filter(Boolean).join(' · ')}</span>
                     </button>
                     <span className="nbell-side">
-                      <button className="small" onClick={() => hideTele([teleKey(g)])}>
+                      <button className="small" onClick={() => hideTele(gameKeys)}>
                         확인
                       </button>
-                      <span className="muted small nbell-sub">{g.updatedAt || g.createdAt ? alertTime(Date.parse(g.updatedAt || g.createdAt)) : ''}</span>
+                      {gameAt && <span className="muted small nbell-sub">{alertTime(Date.parse(gameAt))}</span>}
                     </span>
                   </li>
-                ))}
+                )}
                 {reps.map((x) => (
                   <li key={`r-${x.r.id}`}>
                     <span className="nbell-ic">📑</span>

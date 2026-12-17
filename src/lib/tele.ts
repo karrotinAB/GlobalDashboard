@@ -129,7 +129,7 @@ export function useMyTeleTurns(me: string | undefined, on: boolean): TeleGame[] 
       return;
     }
     return onSnapshot(
-      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(1000)),
+      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(40)),
       (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).filter((g) => g.status === 'play')),
       () => setList([]),
     );
