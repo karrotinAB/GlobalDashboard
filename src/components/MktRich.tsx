@@ -1,7 +1,8 @@
 // ✍️ 마케팅 회의록 편집기: 노션에서 복사해 붙여도 굵게 · 기울임 · 목록(1. a. i.) · 줄 간격이 그대로
 //   저장은 HTML (sanitizeHtml 로 걸러서) — 예전 글(**굵게** 표시 글)은 처음 열 때 HTML 로 바꿔 보여줌
 import { useEffect, useRef, useState } from 'react';
-import { sanitizeHtml } from '../lib/manuals';
+import { fileBlockHtml, sanitizeHtml, uploadManualImage } from '../lib/manuals';
+import { toggleFilePreview } from '../pages/Manual';
 import { applyBold, boldTexts, looksLikeMdList, mdToHtml } from './mdPaste';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -18,7 +19,18 @@ export const htmlOf = (it: { bodyHtml?: string; body?: string; note?: string }) 
 export const textOfHtml = (h?: string) => (h ? (new DOMParser().parseFromString(h, 'text/html').body.textContent ?? '') : '');
 
 export function RichView({ html }: { html: string }) {
-  return <div className="mk-rich mk-rich-view" dangerouslySetInnerHTML={{ __html: todoify(sanitizeHtml(html)) }} />;
+  return (
+    <div
+      className="mk-rich mk-rich-view"
+      onClick={(e) => {
+        const fa = (e.target as HTMLElement).closest('a.mn-file') as HTMLAnchorElement | null;
+        if (!fa) return;
+        e.preventDefault();
+        toggleFilePreview(fa);
+      }}
+      dangerouslySetInnerHTML={{ __html: todoify(sanitizeHtml(html)) }}
+    />
+  );
 }
 
 /** 할 일 목록: 줄 앞 '[ ]' · '[x]' (노션 체크박스 복사) → 진짜 체크박스 줄 (ul.mn-todo > li[data-checked]) */
@@ -48,12 +60,22 @@ export function todoify(html: string): string {
   return box.innerHTML;
 }
 
-export function RichEdit({ value, onChange, placeholder, docKey }: { value: string; onChange: (html: string) => void; placeholder?: string; docKey: string }) {
+/** 파일 칸은 한 덩어리 (글자처럼 지워지거나 고쳐지지 않게) */
+const lockFiles = (el: HTMLElement) => el.querySelectorAll('a.mn-file').forEach((a) => a.setAttribute('contenteditable', 'false'));
+
+/** fileKey 를 주면 📎 파일 넣기 (커서 자리에 파일 칸) · 끌어다 놓기도 됨 */
+export function RichEdit({ value, onChange, placeholder, docKey, fileKey }: { value: string; onChange: (html: string) => void; placeholder?: string; docKey: string; fileKey?: string }) {
+  const fileIn = useRef<HTMLInputElement>(null);
+  const saved = useRef<Range | null>(null);
+  const [upMsg, setUpMsg] = useState('');
   const ref = useRef<HTMLDivElement>(null);
   const [bubble, setBubble] = useState<{ x: number; y: number } | null>(null);
   // 다른 회의록으로 바뀔 때만 내용을 새로 넣음 (쓰는 중에는 커서 그대로)
   useEffect(() => {
-    if (ref.current) ref.current.innerHTML = todoify(sanitizeHtml(value));
+    if (ref.current) {
+      ref.current.innerHTML = todoify(sanitizeHtml(value));
+      lockFiles(ref.current);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docKey]);
   // 노션처럼: 글자를 고르면 바로 위에 서식 막대
@@ -74,6 +96,41 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
     };
   }, []);
   const emit = () => ref.current && onChange(ref.current.innerHTML);
+  const keepSel = () => {
+    const s = window.getSelection();
+    const el = ref.current;
+    saved.current = s && s.rangeCount && el && el.contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
+  };
+  const addFiles = async (files: File[]) => {
+    const el = ref.current;
+    if (!el || !fileKey || !files.length) return;
+    const big = files.filter((f) => f.size > 50 * 1024 * 1024);
+    const ok = files.filter((f) => f.size <= 50 * 1024 * 1024);
+    let html = '';
+    for (const [i, f] of ok.entries()) {
+      setUpMsg(`올리는 중… ${i + 1}/${ok.length}`);
+      try {
+        html += fileBlockHtml(await uploadManualImage(fileKey, f), f.name, f.size);
+      } catch (e) {
+        setUpMsg(`못 올렸어요: ${f.name} (${e instanceof Error ? e.message : String(e)})`);
+        return;
+      }
+    }
+    setUpMsg(big.length ? `50MB 넘는 파일은 빼고 올렸어요: ${big.map((f) => f.name).join(', ')} — 드라이브 링크로 넣어 주세요` : '');
+    if (!html) return;
+    const r = saved.current;
+    const frag = document.createRange().createContextualFragment(html);
+    if (r && el.contains(r.startContainer)) {
+      // 커서가 있던 줄 바로 밑에
+      let blk: Node | null = r.startContainer;
+      while (blk && blk.parentNode !== el) blk = blk.parentNode;
+      if (blk) el.insertBefore(frag, blk.nextSibling);
+      else el.appendChild(frag);
+    } else el.appendChild(frag);
+    if (el.lastElementChild?.querySelector('a.mn-file')) el.insertAdjacentHTML('beforeend', '<p><br></p>');
+    lockFiles(el);
+    emit();
+  };
   const cmd = (c: string, v?: string) => {
     document.execCommand(c, false, v);
     emit();
@@ -140,6 +197,16 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
         onInput={emit}
         onPaste={paste}
         onKeyDown={shortcut}
+        onKeyUp={keepSel}
+        onMouseUp={keepSel}
+        onBlur={keepSel}
+        onDragOver={(e) => fileKey && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+        onDrop={(e) => {
+          if (!fileKey || !e.dataTransfer.files.length) return;
+          e.preventDefault();
+          keepSel();
+          void addFiles([...e.dataTransfer.files]);
+        }}
         onMouseDown={(e) => {
           // 체크박스(줄 왼쪽 네모) 누르면 체크 · 해제
           const li = (e.target as HTMLElement).closest('li');
@@ -174,6 +241,25 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
           <B c="removeFormat" t="서식 지우기">
             ⌫
           </B>
+        </div>
+      )}
+      {fileKey && (
+        <div className="mk-rich-files">
+          <button type="button" className="ghost small" onMouseDown={(e) => e.preventDefault()} onClick={() => fileIn.current?.click()}>
+            📎 파일 넣기
+          </button>
+          <span className="muted small">{upMsg || '커서 있는 줄 밑에 들어가요 · 파일을 끌어다 놓아도 돼요 (50MB까지)'}</span>
+          <input
+            ref={fileIn}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              const fs = [...(e.target.files ?? [])];
+              e.target.value = '';
+              void addFiles(fs);
+            }}
+          />
         </div>
       )}
       <p className="mk-rich-hint muted small">글자를 고르면 서식 막대가 떠요 · 줄 앞에 1. · - · [] 를 치면 목록 · 체크박스 · Tab 들여쓰기 · 노션에서 붙여넣어도 그대로</p>

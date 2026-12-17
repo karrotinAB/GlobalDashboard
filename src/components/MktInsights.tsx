@@ -42,7 +42,7 @@ function SecGuide({ s, g, canEdit, onSave }: { s: (typeof SECTIONS)[number]; g: 
         <label className="mki-g-f">
           <span>자세한 안내 (어떤 자료를 · 어떻게 넣는지 · 채널 · 데이터 종류 · 주의할 점)</span>
         </label>
-        <RichEdit docKey={`g-${s.key}-${n}`} value={edit.body ?? ''} onChange={(body) => setEdit({ ...edit, body })} placeholder="노션 안내 페이지를 복사해 붙여 넣어도 돼요" />
+        <RichEdit docKey={`g-${s.key}-${n}`} fileKey="mkt-guide" value={edit.body ?? ''} onChange={(body) => setEdit({ ...edit, body })} placeholder="노션 안내 페이지를 복사해 붙여 넣어도 돼요" />
         <div className="mkm2-foot">
           <span style={{ flex: 1 }} />
           <button onClick={() => setEdit(null)}>취소</button>
@@ -394,7 +394,7 @@ function Extras({ it, canEdit, me }: { it: MktItem; canEdit: boolean; me: string
     <div className="mki-extras">
       {memo !== null ? (
         <div className="mki-x-memo">
-          <RichEdit docKey={`x-${it.id}-${n}`} value={memo} onChange={setMemo} placeholder="메모 · 분석 기준 · 설명 (노션에서 붙여 넣어도 돼요)" />
+          <RichEdit docKey={`x-${it.id}-${n}`} fileKey={`mkt-${it.id}`} value={memo} onChange={setMemo} placeholder="메모 · 분석 기준 · 설명 (노션에서 붙여 넣어도 돼요)" />
           <div className="mkm2-foot">
             <span style={{ flex: 1 }} />
             <button onClick={() => setMemo(null)}>취소</button>

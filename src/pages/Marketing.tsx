@@ -375,7 +375,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
                   <input value={cur.author ?? ''} onChange={(e) => set({ author: e.target.value })} placeholder={nameOf(cur.createdBy || me) || '이름'} />
                 </label>
               </div>
-              <RichEdit docKey={`${cur.id ?? 'new'}-${resetN}`} value={htmlOf(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="회의 내용을 적거나 노션에서 복사해 붙여 주세요" />
+              <RichEdit docKey={`${cur.id ?? 'new'}-${resetN}`} fileKey="mkt-meeting" value={htmlOf(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="회의 내용을 적거나 노션에서 복사해 붙여 주세요" />
               <div className="mkm2-foot">
                 <span className="muted small">{cur.id ? '달력에도 보여요' : '저장하면 달력에도 미팅으로 들어가요'}</span>
                 <span style={{ flex: 1 }} />
@@ -537,7 +537,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
                   <input value={cur.author ?? ''} onChange={(e) => set({ author: e.target.value })} placeholder={nameOf(cur.createdBy || me) || '이름'} />
                 </label>
               </div>
-              <RichEdit docKey={`pj-${cur.id ?? 'new'}-${resetN}`} value={body(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="목표 · 진행 상황 · 할 일을 적거나 노션에서 복사해 붙여 주세요" />
+              <RichEdit docKey={`pj-${cur.id ?? 'new'}-${resetN}`} fileKey="mkt-project" value={body(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="목표 · 진행 상황 · 할 일을 적거나 노션에서 복사해 붙여 주세요" />
               <div className="mkm2-foot">
                 {cur.id && (
                   <button className="link danger small" onClick={() => void remove()}>

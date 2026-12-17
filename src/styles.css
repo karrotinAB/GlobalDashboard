@@ -11801,3 +11801,10 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 /* 표: 칸을 찌그러뜨리지 말고 옆으로 스크롤 */
 .mn-body table, .mk-rich table { display: block; width: max-content; max-width: 100%; overflow-x: auto; }
 .mn-body td, .mn-body th, .mk-rich td, .mk-rich th { word-break: keep-all; overflow-wrap: normal; min-width: 80px; max-width: 360px; }
+/* 마케팅 글 안 파일 칸 */
+.mk-rich a.mn-file { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 1px solid #e6dcd8; border-radius: 8px; background: #faf7f6; color: rgb(55, 53, 47); text-decoration: none; font-size: 14px; cursor: pointer; user-select: none; }
+.mk-rich a.mn-file:hover { background: #f3ecea; }
+.mk-rich-view a.mn-file::after { content: '▾ 미리보기'; margin-left: 8px; font-size: 11.5px; color: var(--muted); }
+.mk-rich-view a.mn-file.open::after { content: '▴ 접기'; }
+.mk-rich .mn-file-prev { margin: 4px 0 12px; border: 1px solid #e6dcd8; border-radius: 10px; overflow: hidden; background: #faf7f6; }
+.mk-rich-files { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
