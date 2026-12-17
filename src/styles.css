@@ -11716,3 +11716,11 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mkpj-icbtn:hover { background: #f4ecea; }
 .mkpj-titlerow .mn-icon-pick { top: calc(100% + 4px); }
 .mkpj-tic { margin-right: 10px; }
+/* 회의록 · 프로젝트: 체크박스 줄 */
+.mk-rich ul.mn-todo { list-style: none; padding-left: 2px; }
+.mk-rich ul.mn-todo > li { position: relative; padding-left: 28px; }
+.mk-rich ul.mn-todo > li::before { content: ''; position: absolute; left: 2px; top: 0.45em; width: 15px; height: 15px; border: 1.5px solid #b9aca7; border-radius: 4px; background: #fff; box-sizing: border-box; }
+.mk-rich-edit ul.mn-todo > li::before { cursor: pointer; }
+.mk-rich ul.mn-todo > li[data-checked="true"] { color: #a89e9a; text-decoration: line-through; }
+.mk-rich ul.mn-todo > li[data-checked="true"]::before { background: #8f2d3c; border-color: #8f2d3c; }
+.mk-rich ul.mn-todo > li[data-checked="true"]::after { content: '✓'; position: absolute; left: 5px; top: 0.18em; color: #fff; font-size: 12px; font-weight: 800; }
