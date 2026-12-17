@@ -257,7 +257,7 @@ function Sub({ p }: { p: MktItem }) {
   const txt = p.etype === 'upload' ? (uploaded(p) ? '✓ 완료' : '예정') : p.etype === 'event' ? (p.end && p.end !== p.date ? `~${md(p.end)}` : '') : p.place || '';
   return (
     <span className={`mk-pill ${p.etype === 'upload' && uploaded(p) ? 'ok' : ''}`} style={{ '--t': t.color } as CSSProperties}>
-      <i />
+      {(p.etype ?? 'upload') !== 'upload' && <i />}
       {t.label}
       {txt && ` · ${txt}`}
     </span>

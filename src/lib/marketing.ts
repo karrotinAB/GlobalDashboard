@@ -129,7 +129,7 @@ export async function deleteMkt(id: string) {
 }
 
 /** 설정 문서 (members · brand) */
-export function useMktConfig<T extends object>(key: 'members' | 'brand' | 'brandOutline', on = true): T | null {
+export function useMktConfig<T extends object>(key: 'members' | 'brand' | 'brandOutline' | 'insightGuide', on = true): T | null {
   const [v, setV] = useState<T | null>(null);
   useEffect(() => {
     if (!on) return;
@@ -148,7 +148,7 @@ export function useMktConfig<T extends object>(key: 'members' | 'brand' | 'brand
   return v;
 }
 
-export async function saveMktConfig(key: 'members' | 'brand' | 'brandOutline', data: object) {
+export async function saveMktConfig(key: 'members' | 'brand' | 'brandOutline' | 'insightGuide', data: object) {
   if (DATA_MODE === 'local') {
     const all = readLocal<Record<string, object>>(LSC, {});
     all[key] = data;

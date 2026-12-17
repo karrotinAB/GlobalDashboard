@@ -11724,3 +11724,26 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mk-rich ul.mn-todo > li[data-checked="true"] { color: #a89e9a; text-decoration: line-through; }
 .mk-rich ul.mn-todo > li[data-checked="true"]::before { background: #8f2d3c; border-color: #8f2d3c; }
 .mk-rich ul.mn-todo > li[data-checked="true"]::after { content: '✓'; position: absolute; left: 5px; top: 0.18em; color: #fff; font-size: 12px; font-weight: 800; }
+/* Insights: 위 세 칸 소개 카드 · 섹션 안내 */
+.mki-over { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 4px 0 14px; }
+@media (max-width: 800px) { .mki-over { grid-template-columns: 1fr; } }
+.mki-oc { text-align: left; border: 1px solid #eadcd8; border-top: 3px solid var(--sc); background: #fff; border-radius: 12px; padding: 12px 14px; cursor: pointer; transition: box-shadow 0.12s, opacity 0.12s; }
+.mki-oc:hover { box-shadow: 0 4px 14px rgba(80, 40, 40, 0.08); }
+.mki-oc.on { box-shadow: 0 0 0 2px var(--sc); }
+.mki-oc.dim { opacity: 0.55; }
+.mki-oc-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.mki-oc-h b { font-family: var(--mk-en); font-size: 15px; color: var(--sc); }
+.mki-oc-h small { font-size: 12px; color: #a89893; font-weight: 600; }
+.mki-oc ul { margin: 0; padding-left: 18px; font-size: 13px; color: #5b4f4b; line-height: 1.7; }
+.mki-guide { background: #fff; border: 1px solid #eadcd8; border-left: 3px solid var(--sc); border-radius: 10px; padding: 10px 16px; margin: 0 0 14px; }
+.mki-guide > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+.mki-guide > summary::-webkit-details-marker { display: none; }
+.mki-guide > summary::before { content: '▸'; color: var(--sc); transition: transform 0.15s; }
+.mki-guide[open] > summary::before { transform: rotate(90deg); }
+.mki-guide > summary .mkp-edit { margin-left: auto; }
+.mki-guide[open] > .mk-rich-view { margin-top: 10px; padding-top: 10px; border-top: 1px solid #f1e8e5; }
+.mki-guide.edit { display: flex; flex-direction: column; gap: 8px; }
+.mki-g-f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #8a7a75; }
+.mki-g-f textarea { font-size: 14px; }
+/* 예전에 가져온 노션 페이지: 아이콘 그림(svg)이 크게 나오던 것 숨김 */
+.mn-body img[src*="notion.so/icons"], .mn-body img[src*="notion-emojis"], .mk-rich img[src*="notion.so/icons"], .mki-body img[src*="notion.so/icons"] { display: none !important; }

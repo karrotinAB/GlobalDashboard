@@ -4,7 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNameOf } from './AddressBook';
 import { deleteManual, drivePreview, sanitizeHtml, useManuals, type ManualPage } from '../lib/manuals';
-import { deleteMkt, saveMkt, type MktItem } from '../lib/marketing';
+import { deleteMkt, saveMkt, saveMktConfig, useMktConfig, type MktItem } from '../lib/marketing';
+import { RichEdit, RichView, textOfHtml } from './MktRich';
 import { MarkArea, MarkView } from './MarkText';
 import { MktTableBox, parseCsv, readCsvFile, saveMktTable, useMktTable } from './MktTable';
 
@@ -19,6 +20,61 @@ export const CREATOR_TABLES = [
   { id: 'creators_outreach', label: '전체 크리에이터 관리', file: 'Outreach List' },
   { id: 'creators_active', label: '진행된 크리에이터 관리', file: 'Active Creator List' },
 ];
+/** 섹션 안내: 카드에 보이는 짧은 줄 + 눌러서 보는 자세한 안내 (mktConfig/insightGuide) */
+type Guide = { lines?: string; body?: string };
+const GUIDE_DEFAULT: Record<SecKey, string> = {
+  archive: 'CSV · export · 수기 정리 데이터\n월별 · 캠페인별 누적\n원본 / 정리본 보관',
+  report: '분석 결과 정리\n채널별 · 캠페인별 리포트\n핵심 인사이트와 다음 액션',
+  research: '웹 검색 리서치\n트렌드 · 경쟁사 · 시장 조사\n레퍼런스 · 벤치마킹 · 아이디어',
+};
+function SecGuide({ s, g, canEdit, onSave }: { s: (typeof SECTIONS)[number]; g: Guide; canEdit: boolean; onSave: (g: Guide) => Promise<void> }) {
+  const [edit, setEdit] = useState<Guide | null>(null);
+  const [n, setN] = useState(0);
+  const has = !!textOfHtml(g.body).trim();
+  if (edit)
+    return (
+      <div className="mki-guide edit" style={{ '--sc': s.color } as React.CSSProperties}>
+        <label className="mki-g-f">
+          <span>카드에 보이는 짧은 설명 (한 줄에 하나)</span>
+          <textarea rows={4} value={edit.lines ?? ''} onChange={(e) => setEdit({ ...edit, lines: e.target.value })} />
+        </label>
+        <label className="mki-g-f">
+          <span>자세한 안내 (어떤 자료를 · 어떻게 넣는지 · 채널 · 데이터 종류 · 주의할 점)</span>
+        </label>
+        <RichEdit docKey={`g-${s.key}-${n}`} value={edit.body ?? ''} onChange={(body) => setEdit({ ...edit, body })} placeholder="노션 안내 페이지를 복사해 붙여 넣어도 돼요" />
+        <div className="mkm2-foot">
+          <span style={{ flex: 1 }} />
+          <button onClick={() => setEdit(null)}>취소</button>
+          <button className="primary mk-new" onClick={() => void onSave(edit).then(() => setEdit(null))}>
+            💾 저장
+          </button>
+        </div>
+      </div>
+    );
+  if (!has && !canEdit) return null;
+  return (
+    <details className="mki-guide" style={{ '--sc': s.color } as React.CSSProperties}>
+      <summary>
+        <b>📌 {s.label} 안내</b>
+        <span className="muted small">{has ? '눌러서 펼치기' : '아직 안내가 없어요'}</span>
+        {canEdit && (
+          <button
+            className="mkp-edit"
+            onClick={(e) => {
+              e.preventDefault();
+              setEdit({ lines: g.lines ?? GUIDE_DEFAULT[s.key], body: g.body ?? '' });
+              setN((x) => x + 1);
+            }}
+          >
+            ✏️ 수정
+          </button>
+        )}
+      </summary>
+      {has && <RichView html={g.body!} />}
+    </details>
+  );
+}
+
 const SRC_LABEL = { page: '📄 페이지', table: '📊 표', link: '🔗 링크', text: '✍️ 글' } as const;
 export type GroupOpt = { id: string; label: string };
 const textOf = (html: string) => {
@@ -34,6 +90,8 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<(Partial<MktItem> & { section: SecKey }) | null>(null);
+  const guides = useMktConfig<Partial<Record<SecKey, Guide>>>('insightGuide') ?? {};
+  const saveGuide = (k: SecKey, g: Guide) => saveMktConfig('insightGuide', { ...Object.fromEntries(SECTIONS.map((x) => [x.key, guides[x.key] ?? {}])), [k]: g });
   const pageById = useMemo(() => new Map((pages ?? []).map((p) => [p.id, p])), [pages]);
   const titleOf = (it: MktItem) => it.title || (it.pageId ? pageById.get(it.pageId)?.title : '') || '제목 없음';
   const summaryOf = (it: MktItem) => {
@@ -52,18 +110,35 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
   return (
     <>
       <h2 className="mk-h">Insights / Analytics</h2>
-      <p className="muted small mki-intro">인수인계 자료실이에요. 처음 오신 분은 🗂 원본 데이터 → 📈 분석 보고서 → 🔬 리서치 순서로 보면 흐름이 잡혀요.</p>
-      <div className="mki-bar">
-        <span className="mk-views">
-          <button className={!sec ? 'on' : ''} onClick={() => setSec('')}>
-            전체 {items.length}
-          </button>
-          {SECTIONS.map((s) => (
-            <button key={s.key} className={sec === s.key ? 'on' : ''} onClick={() => setSec(s.key)}>
-              {s.icon} {s.label} {items.filter((x) => x.section === s.key).length}
+      <p className="muted small mki-intro">데이터를 모으고(🗂) → 분석하고(📈) → 공부한 것(🔬)까지 한 번에 보는 인수인계 자료실이에요. 카드를 누르면 그 칸만 보고, 안내도 볼 수 있어요.</p>
+      <div className="mki-over">
+        {SECTIONS.map((s) => {
+          const lines = (guides[s.key]?.lines ?? GUIDE_DEFAULT[s.key]).split('\n').map((x) => x.trim()).filter(Boolean);
+          return (
+            <button key={s.key} className={`mki-oc ${sec === s.key ? 'on' : ''} ${sec && sec !== s.key ? 'dim' : ''}`} style={{ '--sc': s.color } as React.CSSProperties} onClick={() => setSec(sec === s.key ? '' : s.key)}>
+              <span className="mki-oc-h">
+                <b>
+                  {s.icon} {s.label}
+                </b>
+                <small>{items.filter((x) => x.section === s.key).length}</small>
+              </span>
+              <ul>
+                {lines.slice(0, 4).map((l) => (
+                  <li key={l}>{l}</li>
+                ))}
+              </ul>
             </button>
-          ))}
-        </span>
+          );
+        })}
+      </div>
+      <div className="mki-bar">
+        {sec ? (
+          <button className="link small" onClick={() => setSec('')}>
+            ← 전체 보기
+          </button>
+        ) : (
+          <span className="muted small">전체 {items.length}개</span>
+        )}
         <input className="mkt-q" placeholder="🔍 자료 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {SECTIONS.filter((s) => !sec || s.key === sec).map((s, si) => {
@@ -77,6 +152,7 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
               </b>
               <span className="muted small">{s.desc}</span>
             </div>
+            {sec && <SecGuide s={s} g={guides[s.key] ?? {}} canEdit={canEdit} onSave={(g) => saveGuide(s.key, g)} />}
             <div className="mki-grid">
               {list.map((it) => (
                 <button key={it.id} className="mki-card" onClick={() => setOpen(it.id)}>

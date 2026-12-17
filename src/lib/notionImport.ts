@@ -18,6 +18,8 @@ const NOTION: Record<string, { fg: string; bg: string }> = {
   pink: { fg: '#b8457a', bg: '#fbe4ef' },
   red: { fg: '#c4362c', bg: '#fde8e6' },
 };
+/** 노션 아이콘 그림 (콜아웃 · 제목 앞 아이콘) */
+const NOTION_ICON = 'img.icon, img.notion-static-icon, .notion-static-icon, img[src*="notion.so/icons"], img[src*="notion-emojis"], img[src*="/icons/"][src$=".svg"]';
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 
 type Entries = Map<string, Uint8Array>;
@@ -116,12 +118,17 @@ function fromNotionHtml(text: string) {
   body.querySelectorAll('figure.callout').forEach((f) => {
     const d = doc.createElement('div');
     d.className = 'mn-callout';
-    const parts = [...f.children];
-    const content = parts.length > 1 ? parts.slice(1) : parts;
+    // 노션 아이콘(📢 같은 그림 · 이모지)은 빼기 — 그림으로 들어오면 화면만큼 크게 나옴
+    f.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
+    const parts = [...f.children].filter((c) => c.textContent?.trim() || c.querySelector('img'));
+    const iconOnly = (c: Element) => !c.querySelector('img') && /^\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*$/u.test(c.textContent?.trim() ?? '');
+    const content = parts.length > 1 && iconOnly(parts[0]) ? parts.slice(1) : parts;
     content.forEach((c) => d.appendChild(c));
     if ((f as HTMLElement).style.backgroundColor) d.style.backgroundColor = (f as HTMLElement).style.backgroundColor;
     f.replaceWith(d);
   });
+  // 남은 노션 아이콘 그림도 빼기
+  body.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
   // 사진 (figure.image) · 캡션
   body.querySelectorAll('figure.image, figure').forEach((f) => {
     const img = f.querySelector('img');
@@ -213,6 +220,7 @@ async function fromNotionMd(text: string) {
     d.innerHTML = a.innerHTML.replace(/^(\s*(?:<p>)?\s*)\p{Extended_Pictographic}\uFE0F?\s*/u, '$1'); // 맨 앞 아이콘 빼기
     a.replaceWith(d);
   });
+  doc.querySelectorAll(NOTION_ICON).forEach((i) => i.remove());
   doc.querySelectorAll('img').forEach((i) => i.classList.add('mn-img-l'));
   return { title, icon: undefined as string | undefined, html: doc.body.innerHTML };
 }
