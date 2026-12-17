@@ -34,6 +34,20 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const games = useTeleGames(me);
   const [view, setView] = useState<View>(openId ? { k: 'play', id: openId } : { k: 'lobby' });
   const [starOnly, setStarOnly] = useState(false); // 훅은 아래 return 들보다 위에
+  const [q, setQ] = useState('');
+  const [words, setWords] = useState<Record<string, string>>({});
+  // 단어 찾기를 시작하면 끝난 게임 단어를 한 번씩 읽어 둠 (한 번 읽은 건 기억)
+  const doneIds = (games ?? []).filter((x) => x.status === 'done').map((x) => x.id).join(',');
+  useEffect(() => {
+    if (!q.trim() || !doneIds) return;
+    let live = true;
+    const need = doneIds.split(',').filter((id) => !(id in words));
+    if (need.length) void Promise.all(need.map((id) => doneWord(id).then((w) => [id, w] as const))).then((xs) => live && setWords((m) => ({ ...m, ...Object.fromEntries(xs) })));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q !== '', doneIds]);
   const myName = nameOf(me) || me.split('@')[0];
   const g = view.k === 'play' || view.k === 'see' ? (games ?? []).find((x) => x.id === view.id) : undefined;
 
@@ -48,6 +62,10 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
   const endOf = (x: TeleGame) => x.doneAt || x.updatedAt || x.createdAt || '';
   const done = list.filter((x) => x.status === 'done').sort((a, b) => endOf(b).localeCompare(endOf(a)));
   const starred = done.filter((x) => x.stars?.includes(me));
+  const norm = (t?: string) => (t ?? '').replace(/\s+/g, '').toLowerCase();
+  const nq = norm(q);
+  const hit = (x: TeleGame) => !nq || [words[x.id], x.guess, x.creatorName, ...(x.names ? Object.values(x.names) : [])].some((t) => norm(t).includes(nq));
+  const shown = (starOnly ? starred : done).filter(hit);
   // 시작은 몇 번이든 · 오늘 만든 게임 수만큼 다음 단어로 (하루 안에 같은 단어 안 나옴)
   const madeToday = list.filter((x) => x.creator === me && x.date === todayKey()).length;
   return (
@@ -63,10 +81,11 @@ export default function Tele({ openId }: { openId?: string | null } = {}) {
             <button className={`tl-staronly ${starOnly ? 'on' : ''}`} onClick={() => setStarOnly((v) => !v)}>
               ⭐ 즐겨찾기만 {starred.length > 0 && starred.length}
             </button>
+            <input className="tl-q" placeholder="🔍 단어 · 답 · 이름 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
           </>
         }
-        empty={starOnly ? '⭐ 누른 게임이 없어요 — 게임 오른쪽 ☆을 눌러 보세요' : '아직 끝난 게임이 없어요'}
-        list={starOnly ? starred : done}
+        empty={nq ? `'${q.trim()}' 가 들어간 끝난 게임이 없어요` : starOnly ? '⭐ 누른 게임이 없어요 — 게임 오른쪽 ☆을 눌러 보세요' : '아직 끝난 게임이 없어요'}
+        list={shown}
         me={me}
         nameOf={nameOf}
         action={() => '흐름 보기'}

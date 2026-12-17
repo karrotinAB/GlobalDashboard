@@ -11814,3 +11814,4 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .mki-card .mki-sum { overflow-wrap: anywhere; min-width: 0; }
 .mk-bubble .mk-bh { font-size: 12px; font-weight: 700; letter-spacing: -0.2px; }
 .mk-rich { font-size: 15.5px; }
+.tl-q { margin-left: 8px; font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid #e6dcd9; background: #fff; width: 170px; vertical-align: middle; font-weight: 400; }
