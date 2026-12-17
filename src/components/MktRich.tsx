@@ -57,7 +57,9 @@ export function RichEdit({ value, onChange, placeholder, docKey }: { value: stri
     e.preventDefault();
     let out: string;
     // 노션 목록(들여쓰기 단계)은 글 쪽이 정확 → 목록으로 만들고 굵게는 HTML 에서 가져옴
-    if (looksLikeMdList(text)) out = applyBold(mdToHtml(text), html ? boldTexts(html) : []);
+    // 표가 들어 있으면 HTML 그대로 (글 쪽에는 표 모양이 없어서)
+    if (html && /<table[\s>]/i.test(html)) out = html;
+    else if (looksLikeMdList(text)) out = applyBold(mdToHtml(text), html ? boldTexts(html) : []);
     else if (html) out = html;
     else out = mdToHtml(text);
     document.execCommand('insertHTML', false, sanitizeHtml(out));

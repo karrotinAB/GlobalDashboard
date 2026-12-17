@@ -11689,3 +11689,10 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
   .tl-list li > button:last-child { margin-left: auto; }
   .pz-draw-tools { flex-wrap: wrap; gap: 8px; }
 }
+/* 회의록 · 표 (노션에서 붙여 넣은 표) */
+.mk-rich table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; }
+.mk-rich th, .mk-rich td { border: 1px solid #e8dfdc; padding: 7px 10px; text-align: left; vertical-align: top; line-height: 1.5; }
+.mk-rich th, .mk-rich tr:first-child td { background: #faf6f4; font-weight: 600; color: #5a4a46; }
+.mk-rich td p, .mk-rich th p { margin: 0; padding: 0; }
+.mk-rich h1, .mk-rich h2, .mk-rich h3 { font-weight: 700; color: #1f1715; margin: 18px 0 8px; line-height: 1.35; }
+.mk-rich h1 { font-size: 22px; } .mk-rich h2 { font-size: 19px; } .mk-rich h3 { font-size: 17px; }
