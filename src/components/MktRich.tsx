@@ -232,6 +232,19 @@ export function RichEdit({ value, onChange, placeholder, docKey, fileKey }: { va
             <s>S</s>
           </B>
           <span className="mk-bubble-sep" />
+          <B c="formatBlock" v="<h1>" t="큰 제목">
+            <span className="mk-bh">H1</span>
+          </B>
+          <B c="formatBlock" v="<h2>" t="중간 제목">
+            <span className="mk-bh">H2</span>
+          </B>
+          <B c="formatBlock" v="<h3>" t="작은 제목">
+            <span className="mk-bh">H3</span>
+          </B>
+          <B c="formatBlock" v="<p>" t="본문 글씨로">
+            <span className="mk-bh">본문</span>
+          </B>
+          <span className="mk-bubble-sep" />
           <B c="hiliteColor" v="#fff2a8" t="형광펜">
             <span className="mk-hl">형광펜</span>
           </B>
