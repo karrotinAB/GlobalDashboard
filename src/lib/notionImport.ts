@@ -115,7 +115,8 @@ function fromNotionHtml(text: string) {
     });
   });
   // 콜아웃: 아이콘 칸은 빼고 내용만 💡 상자로
-  body.querySelectorAll('figure.callout').forEach((f) => {
+  // 노션 콜아웃: 예전 내보내기는 <figure class=callout>, 요즘은 <aside class=callout data-notion-callout>
+  body.querySelectorAll('figure.callout, aside.callout, [data-notion-callout]').forEach((f) => {
     const d = doc.createElement('div');
     d.className = 'mn-callout';
     // 노션 아이콘(📢 같은 그림 · 이모지)은 빼기 — 그림으로 들어오면 화면만큼 크게 나옴
