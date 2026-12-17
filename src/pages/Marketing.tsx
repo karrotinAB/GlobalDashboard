@@ -98,7 +98,7 @@ export default function Marketing() {
       <section className="mk-main">
         {sec === 'pipeline' && <Pipeline posts={of('post')} projects={of('project')} month={month} setMonth={setMonth} canEdit={canEdit} onEdit={setEdit} canImport={admin && !acc.auditor} me={acc.email} />}
         {sec === 'projects' && (
-          <Projects rows={of('project')} posts={list} canEdit={canEdit} me={acc.email} />
+          <Projects rows={of('project')} canEdit={canEdit} me={acc.email} />
         )}
         {sec === 'creators' && <Creators canEdit={canEdit} by={acc.email} />}
         {sec === 'meetings' && <Meetings rows={of('post').filter((p) => p.etype === 'meeting')} canEdit={canEdit} me={acc.email} />}
@@ -471,7 +471,7 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
     setEditing(false);
   };
   const remove = async () => {
-    if (!cur?.id || !confirm(`'${cur.title}' 프로젝트를 지울까요? (연결된 일정은 남아요)`)) return;
+    if (!cur?.id || !confirm(`'${cur.title}' 프로젝트를 지울까요?`)) return;
     await deleteMkt(cur.id);
     setDraft(null);
     setSel(null);
@@ -479,7 +479,6 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
   };
   const isEdit = canEdit && !!cur && (editing || !cur.id);
   const period = (x: Partial<MktItem>) => [x.start, x.end].filter(Boolean).map((d) => d!.replace(/-/g, '.')).join(' ~ ');
-  const linked = cur?.id ? posts.filter((x) => x.kind === 'post' && x.project === cur.id).sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [];
   const body = (x: Partial<MktItem>) => (x.bodyHtml != null ? x.bodyHtml : htmlOf({ ...x, body: x.body ?? x.note } as MktItem));
   return (
     <>
@@ -578,20 +577,6 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
                 )}
               </dl>
               {textOfHtml(body(cur)).trim() ? <RichView html={body(cur)} /> : <p className="muted">아직 내용이 없어요{canEdit ? ' — ✏️ 수정을 눌러 적어 주세요' : ''}</p>}
-              <h3 className="mkpj-h">연결된 일정 {linked.length > 0 && <small>{linked.length}</small>}</h3>
-              {linked.length ? (
-                <ul className="mk-linked">
-                  {linked.map((x) => (
-                    <li key={x.id} style={{ '--t': etypeOf(x.etype).color } as CSSProperties}>
-                      <i />
-                      <span className="mono">{md(x.date)}</span> {x.title}
-                      {x.etype === 'upload' && uploaded(x) ? ' ✓' : ''}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="muted small">아직 없어요 — 달력 일정에서 이 프로젝트를 고르면 여기 모여요</p>
-              )}
             </div>
           )}
         </article>
