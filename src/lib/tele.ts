@@ -176,7 +176,10 @@ export function doneWord(id: string): Promise<string> {
         () => '',
       ),
     );
-  return wordCache.get(id)!;
+  // 못 읽은 결과('')는 기억하지 않음: 게임이 막 끝난 직후엔 아직 못 읽을 수 있어서 (→ 다음에 다시 읽기)
+  const p = wordCache.get(id)!;
+  void p.then((w) => !w && wordCache.get(id) === p && wordCache.delete(id));
+  return p;
 }
 export async function fullGame(g: TeleGame): Promise<{ steps: TeleStep[]; word: string }> {
   const [ss, w] = await Promise.all([getDocs(collection(db, 'teleGames', g.id, 'steps')), getDoc(doc(db, 'teleGames', g.id, 'secret', 'word'))]);

@@ -99,12 +99,24 @@ function DoneWord({ g }: { g: TeleGame }) {
   const [word, setWord] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void doneWord(g.id).then((w) => live && setWord(w));
+    void doneWord(g.id).then((w) => {
+      if (!live) return;
+      setWord(w);
+      // 막 끝난 게임: 단어가 아직 안 열렸으면 잠깐 뒤 다시
+      if (!w) setTimeout(() => live && void doneWord(g.id).then((x) => live && setWord(x)), 2500);
+    });
     return () => {
       live = false;
     };
-  }, [g.id]);
+  }, [g.id, g.status]);
   if (word === null) return null;
+  // 단어를 못 읽었으면 맞다 · 틀리다를 말하지 않음
+  if (!word)
+    return g.guess ? (
+      <span className="tl-li-word">
+        답 <b>{g.guess}</b>
+      </span>
+    ) : null;
   const ok = sameWord(word, g.guess);
   return (
     <span className={`tl-li-word ${ok ? 'ok' : 'no'}`}>
