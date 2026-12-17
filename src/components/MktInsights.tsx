@@ -165,7 +165,7 @@ export default function MktInsights({ items, canEdit, me, myName }: { items: Mkt
               {list.map((it) => (
                 <button key={it.id} className="mki-card" onClick={() => setOpen(it.id)}>
                   <span className="mki-ic">{it.icon || (it.src === 'table' ? '📊' : it.src === 'link' ? '🔗' : '📄')}</span>
-                  <b className="mki-t">{titleOf(it)}</b>
+                  <b className="mki-t" title={titleOf(it)}>{titleOf(it)}</b>
                   <span className="mki-meta">
                     <span className="mki-src">{SRC_LABEL[it.src ?? 'page']}</span>
                     {it.period && <span className="mki-period">🗓 {it.period}</span>}
