@@ -370,10 +370,14 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
                   <span>장소</span>
                   <input value={cur.place ?? ''} onChange={(e) => set({ place: e.target.value })} placeholder="회의실 · 온라인" />
                 </label>
+                <label>
+                  <span>쓴 사람</span>
+                  <input value={cur.author ?? ''} onChange={(e) => set({ author: e.target.value })} placeholder={nameOf(cur.createdBy || me) || '이름'} />
+                </label>
               </div>
               <RichEdit docKey={`${cur.id ?? 'new'}-${resetN}`} value={htmlOf(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="회의 내용을 적거나 노션에서 복사해 붙여 주세요" />
               <div className="mkm2-foot">
-                <span className="muted small">{cur.id ? `${nameOf(cur.createdBy) || ''} · 달력에도 보여요` : '저장하면 달력에도 미팅으로 들어가요'}</span>
+                <span className="muted small">{cur.id ? '달력에도 보여요' : '저장하면 달력에도 미팅으로 들어가요'}</span>
                 <span style={{ flex: 1 }} />
                 <button onClick={cancel}>{cur.id ? '취소' : '안 쓰기'}</button>
                 <button className="primary mk-new" disabled={!dirty} onClick={() => void save()}>
@@ -409,10 +413,10 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
                     <dd>{cur.place}</dd>
                   </div>
                 )}
-                {cur.createdBy && (
+                {(cur.author || cur.createdBy) && (
                   <div>
                     <dt>쓴 사람</dt>
-                    <dd>{nameOf(cur.createdBy)}</dd>
+                    <dd>{cur.author || nameOf(cur.createdBy)}</dd>
                   </div>
                 )}
               </dl>
@@ -528,6 +532,10 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
                   <span>끝</span>
                   <input type="date" value={cur.end ?? ''} min={cur.start} onChange={(e) => set({ end: e.target.value })} />
                 </label>
+                <label>
+                  <span>담당</span>
+                  <input value={cur.author ?? ''} onChange={(e) => set({ author: e.target.value })} placeholder={nameOf(cur.createdBy || me) || '이름'} />
+                </label>
               </div>
               <RichEdit docKey={`pj-${cur.id ?? 'new'}-${resetN}`} value={body(cur)} onChange={(bodyHtml) => set({ bodyHtml })} placeholder="목표 · 진행 상황 · 할 일을 적거나 노션에서 복사해 붙여 주세요" />
               <div className="mkm2-foot">
@@ -562,10 +570,10 @@ function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktIte
                   <dt>기간</dt>
                   <dd>{period(cur) || '—'}</dd>
                 </div>
-                {cur.createdBy && (
+                {(cur.author || cur.createdBy) && (
                   <div>
-                    <dt>만든 사람</dt>
-                    <dd>{nameOf(cur.createdBy)}</dd>
+                    <dt>담당</dt>
+                    <dd>{cur.author || nameOf(cur.createdBy)}</dd>
                   </div>
                 )}
               </dl>

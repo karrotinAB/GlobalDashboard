@@ -44,6 +44,7 @@ export interface MktItem {
   pageId?: string; // 매뉴얼 저장소(scope 'mkt')의 페이지
   tableId?: string; // mktTables
   icon?: string;
+  author?: string; // 회의록 · 프로젝트: 실제로 쓴 사람 (올린 사람과 다를 때)
   period?: string; // 예) 4/10 ~ 5/8
   createdBy?: string;
   at?: string;
