@@ -6,6 +6,7 @@ import { useNameOf } from './AddressBook';
 import { deleteManual, drivePreview, sanitizeHtml, uploadManualImage, useManuals, type ManualPage } from '../lib/manuals';
 import { deleteMkt, saveMkt, saveMktConfig, useMktConfig, type MktItem } from '../lib/marketing';
 import { RichEdit, RichView, textOfHtml } from './MktRich';
+import { toggleFilePreview } from '../pages/Manual';
 import { MarkArea, MarkView } from './MarkText';
 import { MktTableBox, parseCsv, readCsvFile, saveMktTable, useMktTable } from './MktTable';
 
@@ -299,7 +300,22 @@ export function Reader({ it, pages, canEdit, nameOf, onBack, onEdit, adding, set
                   {page.icon} {page.title}
                 </h3>
               )}
-              <div className="mn-body mn-read mki-body" dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.html) }} />
+              <div
+                className="mn-body mn-read mki-body"
+                onClick={(e) => {
+                  const el = e.target as HTMLElement;
+                  const fa = el.closest('a.mn-file') as HTMLAnchorElement | null;
+                  if (fa) {
+                    e.preventDefault();
+                    toggleFilePreview(fa);
+                    return;
+                  }
+                  const th = el.closest('.mn-toggle-h') as HTMLElement | null;
+                  const t = th?.parentElement;
+                  if (t?.classList.contains('mn-toggle')) t.setAttribute('data-open', t.getAttribute('data-open') === 'true' ? 'false' : 'true');
+                }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(page.html) }}
+              />
               {kids.length > 0 && (
                 <div className="mki-kids">
                   <b className="small">하위 페이지</b>

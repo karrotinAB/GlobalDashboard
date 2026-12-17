@@ -745,7 +745,7 @@ function fileName(a: HTMLAnchorElement) {
     return '';
   }
 }
-function toggleFilePreview(a: HTMLAnchorElement) {
+export function toggleFilePreview(a: HTMLAnchorElement) {
   const host = (a.closest('p, li, div.mn-callout') as HTMLElement | null) ?? a;
   const next = host.nextElementSibling;
   if (next?.classList.contains('mn-file-prev')) {
