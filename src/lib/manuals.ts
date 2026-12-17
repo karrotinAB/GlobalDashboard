@@ -2,6 +2,7 @@
 //   manuals/{id} = { title, icon, parentId, order, html, createdAt, createdBy, updatedAt, updatedBy, updatedName }
 //   사진: Storage manuals/{id}/{파일} · 로컬 모드는 이 브라우저(localStorage)에 글자로
 //   html 은 저장할 때 · 보여줄 때 둘 다 sanitizeHtml 로 걸러냄 (허락한 태그 · 속성만)
+import { nameMeta } from './fileMeta';
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -175,7 +176,7 @@ export async function uploadManualImage(pageId: string, file: File): Promise<str
   }
   const name = (file.name || 'image.png').replace(/[^\w.\-가-힣]/g, '_');
   const r = storageRef(storage, `manuals/${pageId}/${Date.now()}-${name}`);
-  await withTimeout(uploadBytes(r, file, { contentType: mimeOf(file.name, file.type) }), 60000, '사진 올리기가 1분 넘게 안 끝나요 (deploy.bat 로 사진 저장 규칙이 올라갔는지 · 인터넷 확인)');
+  await withTimeout(uploadBytes(r, file, nameMeta(file.name || name, mimeOf(file.name, file.type))), 60000, '사진 올리기가 1분 넘게 안 끝나요 (deploy.bat 로 사진 저장 규칙이 올라갔는지 · 인터넷 확인)');
   return getDownloadURL(r);
 }
 

@@ -1,4 +1,5 @@
 // 무역사무 요청 공용 도우미: 정렬, 남은 업무 계산, 변경 기록, 사진 올리기
+import { nameMeta } from './fileMeta';
 import { deleteObject, getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import { storage } from '../firebase';
 import { useMemo } from 'react';
@@ -145,7 +146,7 @@ export async function uploadRequestFile(reqId: string, file: File): Promise<Requ
   const name = file.name || `사진-${uid()}.png`;
   const path = `requests/${reqId}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
-  await uploadBytes(r, file);
+  await uploadBytes(r, file, nameMeta(name));
   return { name, url: await getDownloadURL(r), path };
 }
 
@@ -155,7 +156,7 @@ export async function uploadShipFile(folder: string, file: File): Promise<Reques
   const name = file.name || `사진-${uid()}.png`;
   const path = `ship/${folder}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
-  await uploadBytes(r, file);
+  await uploadBytes(r, file, nameMeta(name));
   return { name, url: await getDownloadURL(r), path };
 }
 

@@ -1,6 +1,7 @@
 // 계약서 보관함 (도구함): 업체별 계약서 원본 파일 + OCR 텍스트 → 조항으로 나눠 검색
 //   contracts/{id}: { company, title, signedAt?, files[], text (OCR 원문), createdAt, by }
 //   조항 나누기는 화면에서 그때그때 (원문만 저장 → 나누는 규칙을 고쳐도 바로 반영)
+import { nameMeta } from './fileMeta';
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -102,7 +103,7 @@ export async function uploadContractFile(id: string, file: File): Promise<Contra
   const name = file.name || `계약서-${Date.now()}`;
   const path = `contracts/${id}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
-  await uploadBytes(r, file);
+  await uploadBytes(r, file, nameMeta(name));
   return { name, url: await getDownloadURL(r), path };
 }
 

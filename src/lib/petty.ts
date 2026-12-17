@@ -2,6 +2,7 @@
 //   pcCfg/main: { managers: string[] (전도금 담당자 이메일, 관리자가 정함), purposes: string[] (용도, 담당자가 관리) }
 //   pcAccounts/{이메일}: { name, bank, account }  (내 계좌, 저장해 두고 계속 씀)
 //   pcEntries/{id}: 전도금 내역 · 교통비 한 줄씩 (쓴 사람 이메일로 구분)
+import { nameMeta } from './fileMeta';
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, onSnapshot, query, setDoc, where } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -211,7 +212,7 @@ export async function uploadReceipt(email: string, file: File): Promise<PettyFil
   const owner = auth.currentUser?.email?.toLowerCase() || email;
   const path = `petty/${owner}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
-  await uploadBytes(r, file);
+  await uploadBytes(r, file, nameMeta(name));
   return { name, url: await getDownloadURL(r), path, ...(await pdfPreview(file, `${path}-preview.jpg`)) };
 }
 /** PDF 면 내용을 그림으로 바꿔 같이 올림 (실패해도 영수증 올리기는 그대로) */

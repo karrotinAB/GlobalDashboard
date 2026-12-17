@@ -2,6 +2,7 @@
 //   polls/{id} = { kind: 'vote' | 'survey', title, desc, questions, audience(볼 사람), voters(참여할 사람), endsAt, anonymous, files(사진), links,
 //                  responses: { 이메일: { at, answers: { 질문id: [보기id…] | '주관식 답' } } } }
 //   익명: 화면에 누가 골랐는지 안 보여줌 (한 사람 한 번만 하려고 이메일로 저장은 함)
+import { nameMeta } from './fileMeta';
 import { useEffect, useState } from 'react';
 import { collection, deleteDoc, doc, FieldPath, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
@@ -128,6 +129,6 @@ export async function uploadBoardFile(folder: 'polls' | 'notices', pollId: strin
   const name = file.name || `사진-${Date.now()}.png`;
   const path = `${folder}/${pollId}/${Date.now()}-${name.replace(/[^\w.\-가-힣]/g, '_')}`;
   const r = storageRef(storage, path);
-  await uploadBytes(r, file);
+  await uploadBytes(r, file, nameMeta(name));
   return { name, url: await getDownloadURL(r), path };
 }
