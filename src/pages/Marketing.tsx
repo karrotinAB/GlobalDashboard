@@ -430,7 +430,7 @@ function Meetings({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me
 }
 
 /* ---------- ▦ Projects: 왼쪽 목록 · 오른쪽 문서 (Meetings 와 같은 모양) ---------- */
-function Projects({ rows, posts, canEdit, me }: { rows: MktItem[]; posts: MktItem[]; canEdit: boolean; me: string }) {
+function Projects({ rows, canEdit, me }: { rows: MktItem[]; canEdit: boolean; me: string }) {
   const nameOf = useNameOf();
   const list = [...rows].sort((a, b) => (b.start ?? '').localeCompare(a.start ?? '') || (a.title ?? '').localeCompare(b.title ?? ''));
   const [iconPick, setIconPick] = useState(false);
