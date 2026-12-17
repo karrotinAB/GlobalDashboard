@@ -113,7 +113,7 @@ export function useTeleGames(me: string | undefined): TeleGame[] | null {
       return;
     }
     return onSnapshot(
-      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(60)),
+      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(1000)),
       (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))),
       () => setList([]),
     );
@@ -129,7 +129,7 @@ export function useMyTeleTurns(me: string | undefined, on: boolean): TeleGame[] 
       return;
     }
     return onSnapshot(
-      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(40)),
+      query(collection(db, 'teleGames'), where('chain', 'array-contains', me), limit(1000)),
       (snap) => setList(snap.docs.map((d) => ({ ...(d.data() as TeleGame), id: d.id })).filter((g) => g.status === 'play')),
       () => setList([]),
     );
