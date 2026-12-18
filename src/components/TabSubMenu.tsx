@@ -20,6 +20,7 @@ export const TAB_SUBS: Record<string, Item[]> = {
     { label: '✍️ Claim Note', ls: { 'gd:claimTab': 'write' } },
   ],
   tship: [
+    { label: '🔗 주문 묶기', ls: { 'gd:tshipTab': 'bundle' } },
     { label: '📋 목록', ls: { 'gd:tshipTab': 'ship', 'gd:shipView:trade': 'list' } },
     { label: '📅 달력', ls: { 'gd:tshipTab': 'ship', 'gd:shipView:trade': 'cal' } },
     { label: '📦 관리부 패킹', ls: { 'gd:tshipTab': 'pack' } },
