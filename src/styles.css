@@ -11836,3 +11836,28 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .tl-peek-on img { user-select: none; -webkit-user-drag: none; }
 .tl-peek-left { position: absolute; top: 8px; right: 8px; background: #8f2d3c; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .tl-peek-off { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 220px; border: 2px dashed #e6dcd9; border-radius: 12px; background: #faf6f4; color: #7a6a65; font-size: 14px; }
+/* 무역사무 › 출고 관리 › 🔗 주문 묶기 */
+.tbd-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tbd-bar .search { flex: 1; min-width: 180px; }
+.tbd-done { display: inline-flex; align-items: center; gap: 4px; }
+.tbd-main { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 14px; margin-top: 12px; align-items: start; }
+.tbd-cos { display: flex; flex-direction: column; gap: 4px; max-height: 70vh; overflow: auto; }
+.tbd-cos button { display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px solid transparent; background: transparent; cursor: pointer; font-size: 14px; color: #3b2a27; }
+.tbd-cos button:hover { background: #fff; }
+.tbd-cos button.on { background: #fff; border-color: #e6d6d2; font-weight: 700; box-shadow: 0 2px 8px rgba(80, 40, 40, 0.06); }
+.tbd-cos button small { color: #a0928e; font-weight: 600; }
+.tbd-list { padding: 14px 16px; min-height: 200px; }
+.tbd-h { margin: 0 0 10px; font-size: 17px; }
+.tbd-bundle { border-left: 4px solid; border-radius: 8px; background: #fbf7f6; padding: 4px 6px 4px 8px; margin: 8px 0; }
+.tbd-bh { display: flex; align-items: center; gap: 8px; font-weight: 700; padding: 6px 4px; cursor: pointer; }
+.tbd-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto 110px; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid #f0e6e3; cursor: pointer; font-size: 14px; }
+.tbd-row:hover { background: #fdf9f8; }
+.tbd-row.on { background: #fff4f2; }
+.tbd-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbd-tags { display: flex; gap: 4px; }
+.tbd-tags i { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #eef3ea; color: #4d6a3e; white-space: nowrap; }
+.tbd-amt { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.tbd-act { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tbd-act input { min-width: 220px; }
+.tbd-msg { margin-top: 10px; }
+@media (max-width: 760px) { .tbd-main { grid-template-columns: 1fr; } .tbd-cos { max-height: 200px; } .tbd-row { grid-template-columns: 20px minmax(0, 1fr) auto; } .tbd-tags, .tbd-row .mono { display: none; } }

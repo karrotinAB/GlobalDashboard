@@ -9,21 +9,24 @@ import { DATA_MODE, useSpaceData } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { ShipBoard } from './Shipping';
 import OrdersPacking from './OrdersPacking';
+import TradeBundler from '../components/TradeBundler';
 import type { Claim, Company, Order } from '../types';
 
 type Tagged = Order & { team?: string };
 
 export default function TradeShipping({ readOnly = false }: { readOnly?: boolean } = {}) {
   // 무역사무: 🚚 출고 관리 · 📦 관리부 패킹 (팀장님 · 이사님 보기 화면은 출고 관리만)
-  const [tab, setTab] = useState<'ship' | 'pack'>(() => {
+  type T = 'bundle' | 'ship' | 'pack';
+  const asTab = (v: string | null): T => (readOnly ? 'ship' : v === 'pack' || v === 'bundle' ? v : 'ship');
+  const [tab, setTab] = useState<T>(() => {
     try {
-      return !readOnly && localStorage.getItem('gd:tshipTab') === 'pack' ? 'pack' : 'ship';
+      return asTab(localStorage.getItem('gd:tshipTab'));
     } catch {
       return 'ship';
     }
   });
-  useLsTab('gd:tshipTab', (v) => setTab(v === 'pack' ? 'pack' : 'ship'));
-  const pickTab = (t: 'ship' | 'pack') => {
+  useLsTab('gd:tshipTab', (v) => setTab(asTab(v)));
+  const pickTab = (t: T) => {
     setTab(t);
     try {
       localStorage.setItem('gd:tshipTab', t);
@@ -40,6 +43,32 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
     }
     pickTab('ship');
   };
+  const bar = (on: 'bundle' | 'pack') => (
+    <div className="sh-viewbar">
+      <span className="seg">
+        <button className={on === 'bundle' ? 'on' : ''} onClick={() => pickTab('bundle')}>
+          🔗 주문 묶기
+        </button>
+        <button onClick={() => goShip('list')}>📋 목록</button>
+        <button onClick={() => goShip('cal')}>📅 달력</button>
+        <button className={on === 'pack' ? 'on' : ''} onClick={() => pickTab('pack')}>
+          📦 관리부 패킹
+        </button>
+      </span>
+    </div>
+  );
+  if (tab === 'bundle' && !readOnly)
+    return (
+      <div className="page">
+        <div className="page-head">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1>출고 관리</h1>
+            <p className="muted">조를 고르고 업체를 고르면 그 업체 주문이 나와요. 골라서 묶으면 그 조 주문 관리 · 출고 관리에도 같은 묶음으로 보여요.</p>
+          </div>
+        </div>
+        <TradeBundler tabs={bar('bundle')} />
+      </div>
+    );
   if (tab === 'pack' && !readOnly)
     return (
       <OrdersPacking
@@ -47,6 +76,7 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
         tabs={
           <div className="sh-viewbar">
             <span className="seg">
+              <button onClick={() => pickTab('bundle')}>🔗 주문 묶기</button>
               <button onClick={() => goShip('list')}>📋 목록</button>
               <button onClick={() => goShip('cal')}>📅 달력</button>
               <button className="on">📦 관리부 패킹</button>
@@ -55,10 +85,10 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
         }
       />
     );
-  return <TradeShipBoard readOnly={readOnly} viewExtra={readOnly ? undefined : <button onClick={() => pickTab('pack')}>📦 관리부 패킹</button>} />;
+  return <TradeShipBoard readOnly={readOnly} viewPre={readOnly ? undefined : <button onClick={() => pickTab('bundle')}>🔗 주문 묶기</button>} viewExtra={readOnly ? undefined : <button onClick={() => pickTab('pack')}>📦 관리부 패킹</button>} />;
 }
 
-function TradeShipBoard({ readOnly, viewExtra }: { readOnly: boolean; viewExtra?: ReactNode }) {
+function TradeShipBoard({ readOnly, viewExtra, viewPre }: { readOnly: boolean; viewExtra?: ReactNode; viewPre?: ReactNode }) {
   const t1 = useSpaceData('1', ['orders', 'companies', 'claims']);
   const t2 = useSpaceData('2', ['orders', 'companies', 'claims']);
   const t3 = useSpaceData('3', ['orders', 'companies', 'claims']);
@@ -123,7 +153,7 @@ function TradeShipBoard({ readOnly, viewExtra }: { readOnly: boolean; viewExtra?
   return (
     <>
       {err && <p className="warn small page">주문을 못 불러왔어요 (서버 규칙을 새로 올렸는지 확인 — deploy.bat): {err}</p>}
-      {loading && !orders.length ? <p className="muted small page">불러오는 중…</p> : <ShipBoard mode="trade" readOnly={readOnly} viewExtra={viewExtra} orders={orders} claims={claims} companies={companies} saveOrders={saveOrders} />}
+      {loading && !orders.length ? <p className="muted small page">불러오는 중…</p> : <ShipBoard mode="trade" readOnly={readOnly} viewPre={viewPre} viewExtra={viewExtra} orders={orders} claims={claims} companies={companies} saveOrders={saveOrders} />}
     </>
   );
 }

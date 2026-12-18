@@ -57,7 +57,7 @@ export default function Shipping() {
 }
 
 /** 출고 관리 화면 (조 · 무역사무 같이 씀) */
-export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, readOnly = false, tabs, viewExtra }: { mode: Mode; orders: Order[]; claims?: Claim[]; companies: Company[]; saveOrders: (os: Order[]) => Promise<void> | void; readOnly?: boolean; tabs?: ReactNode; viewExtra?: ReactNode }) {
+export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, readOnly = false, tabs, viewExtra, viewPre }: { mode: Mode; viewPre?: ReactNode; orders: Order[]; claims?: Claim[]; companies: Company[]; saveOrders: (os: Order[]) => Promise<void> | void; readOnly?: boolean; tabs?: ReactNode; viewExtra?: ReactNode }) {
   const trade = mode === 'trade';
   const acc = useAccess();
   const me = acc.accountName || acc.email.split('@')[0] || '알 수 없음';
@@ -439,6 +439,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
       {/* 맨 위: 목록 · 달력 */}
       <div className="sh-viewbar">
         <span className="seg">
+          {viewPre}
           <button className={view === 'list' ? 'on' : ''} onClick={() => pickView('list')}>
             📋 목록
           </button>
