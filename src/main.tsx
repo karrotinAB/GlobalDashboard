@@ -22,6 +22,22 @@ window.addEventListener('vite:preloadError', (e) => {
   window.location.reload();
 });
 
+// 날짜 칸: 연도는 언제나 4자리까지만 (브라우저 기본은 6자리라 20262 처럼 들어감)
+//   사이트 어디든 · 나중에 새로 만드는 페이지도 — 화면에 생기는 날짜 칸마다 max 를 자동으로 붙임
+const DATE_MAX: Record<string, string> = { date: '9999-12-31', 'datetime-local': '9999-12-31T23:59', month: '9999-12', week: '9999-W52' };
+const capYear = (root: ParentNode) =>
+  root.querySelectorAll?.('input[type="date"]:not([max]), input[type="datetime-local"]:not([max]), input[type="month"]:not([max]), input[type="week"]:not([max])').forEach((el) => {
+    const i = el as HTMLInputElement;
+    i.max = DATE_MAX[i.type] ?? '';
+  });
+new MutationObserver((ms) => {
+  for (const m of ms) {
+    if (m.type === 'attributes') capYear(m.target.parentNode ?? document);
+    else m.addedNodes.forEach((n) => n.nodeType === 1 && (((n as Element).matches?.('input') ? capYear(n.parentNode ?? document) : capYear(n as Element))));
+  }
+}).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type'] });
+capYear(document);
+
 // 글사부 출근 (#/office): 메뉴에 없음 · 링크로만. 대시보드 데이터를 안 불러오고 서버가 모아 준 것만 보여줌
 const Office = lazy(() => import('./pages/Office'));
 const isOffice = () => /^#\/?office\b/.test(window.location.hash);

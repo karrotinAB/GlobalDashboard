@@ -14,6 +14,7 @@ import { packShownOf } from '../lib/packDone';
 import { useStoreNames } from '../lib/storeNames';
 import { useStoreRegions } from '../lib/sales';
 import { useAccess } from './AuthGate';
+import { useIsMobile } from '../lib/useMobile';
 import { isDomesticExport, type Company, type Order, type ShipInfo } from '../types';
 
 type T = Order & { team: string };
@@ -73,6 +74,8 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: ReactNode; canEditInfo: boolean; onBundle?: (team: string, o: Order) => void }) {
   const access = useAccess();
+  const mobile = useIsMobile();
+  const [mMore, setMMore] = useState(60);
   const t1 = useSpaceData('1', ['orders', 'companies']);
   const t2 = useSpaceData('2', ['orders', 'companies']);
   const t3 = useSpaceData('3', ['orders', 'companies']);
@@ -524,6 +527,87 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       </p>
       {loading && !orders.length ? (
         <p className="muted small">불러오는 중…</p>
+      ) : mobile ? (
+        // 휴대폰: 주문마다 카드 한 장 (최신이 맨 위) — 지금 단계 금액 · 날짜 · 박스 수 · 팔렛트 · 비고
+        <div className="psh-cards">
+          {[...shown]
+            .reverse()
+            .slice(0, mMore)
+            .map((r) => {
+              const o = r.o;
+              const col = (k: string) => cols.find((c) => c.key === k)!;
+              const T = (k: string) => col(k).text(r);
+              const amt = r.stage === 1 ? [T('f1'), T('k1')] : r.stage === 2 ? [T('f2'), T('k2')] : [T('f3'), T('k3')];
+              const name = names[o.storeCode ?? ''] || o.name || '(이름 없음)';
+              return (
+                <div key={`${o.team}|${o.id}`} className="psh-card" style={{ borderLeftColor: o.bundle?.color || '#e3d7d3', background: rowBg(r) || '#fff' }}>
+                  <div className="psh-card-h">
+                    <span className={`psh-stage s${r.stage}`}>{['', '주문', '패킹', '출고'][r.stage]}</span>
+                    <b>{name}</b>
+                    {canGo(o) && (
+                      <button type="button" className="psh-go" onClick={() => goTo(o)} title={goLabel}>
+                        ↗
+                      </button>
+                    )}
+                  </div>
+                  <div className="psh-card-sub muted small">
+                    {o.storeCode || '코드 없음'} · 주문 {md(o.orderDate)} · {o.team}조{o.bundle ? ` · 🔗 ${o.bundle.name || '묶음'}` : ''}
+                    {r.region ? ` · ${r.region}` : ''}
+                  </div>
+                  <div className="psh-card-amt">
+                    {amt[0] && <b>{amt[0]}</b>}
+                    {amt[1] && <span>{amt[1]}</span>}
+                  </div>
+                  <div className="psh-card-dates small">
+                    {r.stage === 1 && (
+                      <span>
+                        패킹 예정 <b>{md(r.plan)}</b> ({bizDays(r.start, r.plan)}일)
+                      </span>
+                    )}
+                    {r.stage === 2 && r.packDone && (
+                      <span>
+                        패킹 완료 <b>{md(r.packDone)}</b>
+                      </span>
+                    )}
+                    {r.stage === 3 && r.outDay && (
+                      <span>
+                        출고 <b>{md(r.outDay)}</b>
+                      </span>
+                    )}
+                    {r.fxDate && (
+                      <span>
+                        송금 <b>{md(r.fxDate)}</b>
+                      </span>
+                    )}
+                  </div>
+                  <div className="psh-card-in">
+                    {r.stage >= 2 && (
+                      <label>
+                        박스 <NumIn v={o.boxCount} onSave={(v) => void save(o, { boxCount: v })} />
+                      </label>
+                    )}
+                    <label>
+                      팔렛트 <NumIn v={o.palletQty} onSave={(v) => void save(o, { palletQty: v })} />
+                    </label>
+                    {admin && (
+                      <label>
+                        출고일 {col('out').edit!(r)}
+                      </label>
+                    )}
+                    <label className="wide">
+                      비고 <TextIn v={o.schedNote} onSave={(v) => void save(o, { schedNote: v })} />
+                    </label>
+                  </div>
+                </div>
+              );
+            })}
+          {shown.length > mMore && (
+            <button type="button" className="psh-more" onClick={() => setMMore((n) => n + 60)}>
+              지난 주문 더 보기 ({shown.length - mMore}건)
+            </button>
+          )}
+          {!shown.length && <p className="muted small c">해당하는 주문이 없어요</p>}
+        </div>
       ) : (
         <div className="psh-wrap" ref={wrap}>
           <table

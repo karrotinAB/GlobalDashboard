@@ -4,6 +4,7 @@
 //   외화정리 · 수출면장 · 배차 · 관리부출고 ○ → ● (관리부출고는 날짜 = 주문 관리 '출고일')
 //   ON BOARD ☐ · 출고마감 · 결재서류 ○
 //   저장: 묶음이면 묶음 안 주문마다 bundle.ship 에 같이, 묶음 아니면 order.ship (주문 관리 묶음과 같은 방식)
+import { useIsMobile } from '../lib/useMobile';
 import PackSchedule from '../components/PackSchedule';
 import { isDomesticExport } from '../types';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -995,6 +996,9 @@ function ShipCalendar({ groups, coName, onLabel, onOpen, kinds }: { groups: Grou
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
   const [edit, setEdit] = useState<{ key: string; v: string } | null>(null);
+  // 휴대폰: 칸에는 색 점만 · 날짜를 누르면 아래에 그날 일정 목록
+  const mobile = useIsMobile();
+  const [pick, setPick] = useState(() => ymd(new Date()));
   const labelOf = (g: Group) => g.ship.calLabel || g.name.slice(0, 5);
   const events = useMemo(() => {
     const out: CalEv[] = [];
@@ -1024,6 +1028,82 @@ function ShipCalendar({ groups, coName, onLabel, onOpen, kinds }: { groups: Grou
   const weeks = days[35].getMonth() !== month.getMonth() ? 5 : 6;
   const todayIso = ymd(new Date());
   const go = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  if (mobile) {
+    const picked = byDate.get(pick) ?? [];
+    const pd = new Date(`${pick}T00:00:00`);
+    return (
+      <div className="card sh-cal sh-mcal">
+        <div className="sh-mcal-head">
+          <button onClick={() => go(-1)} aria-label="이전 달">
+            ‹
+          </button>
+          <b>
+            {month.getFullYear()}년 {month.getMonth() + 1}월
+          </b>
+          <button onClick={() => go(1)} aria-label="다음 달">
+            ›
+          </button>
+          <button
+            className="sh-mcal-today"
+            onClick={() => {
+              const d = new Date();
+              setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+              setPick(ymd(d));
+            }}
+          >
+            오늘
+          </button>
+        </div>
+        <div className="sh-mcal-grid">
+          {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
+            <span key={w} className={`sh-mcal-w ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}`}>
+              {w}
+            </span>
+          ))}
+          {days.slice(0, weeks * 7).map((d) => {
+            const iso = ymd(d);
+            const evs = byDate.get(iso) ?? [];
+            const kindsHere = [...new Set(evs.map((e) => e.kind === 'eta' ? 'etd' : e.kind))];
+            return (
+              <button
+                key={iso}
+                className={`sh-mcal-d ${d.getMonth() !== month.getMonth() ? 'other' : ''} ${iso === todayIso ? 'today' : ''} ${iso === pick ? 'on' : ''} ${d.getDay() === 0 ? 'sun' : d.getDay() === 6 ? 'sat' : ''}`}
+                onClick={() => setPick(iso)}
+              >
+                <span className="n">{d.getDate()}</span>
+                <span className="dots">
+                  {kindsHere.slice(0, 4).map((k) => (
+                    <i key={k} className={`k-${k}`} />
+                  ))}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="sh-cal-legend small sh-mcal-legend">
+          <i className="k-doc" /> DOC CLS <i className="k-cargo" /> CARGO CLS <i className="k-etd" /> ETD · ETA <i className="k-out" /> 출고
+        </div>
+        <div className="sh-mcal-list">
+          <div className="sh-mcal-lh">
+            {pd.getMonth() + 1}월 {pd.getDate()}일 ({'일월화수목금토'[pd.getDay()]}) <span className="muted">· {picked.length}건</span>
+          </div>
+          {picked.length ? (
+            picked.map((e, i) => (
+              <button key={`${e.g.key}-${e.kind}-${i}`} className={`sh-mcal-ev k-${e.kind}`} onClick={() => onOpen(e.g)}>
+                <span className="tag">{KIND_LABEL[e.kind]}</span>
+                <span className="t">{e.text.replace(` ${KIND_LABEL[e.kind]}`, '')}</span>
+                <span className="go">›</span>
+              </button>
+            ))
+          ) : (
+            <p className="muted small" style={{ margin: '6px 2px' }}>
+              이날은 일정이 없어요
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="card sh-cal">
       <div className="sh-cal-head">
