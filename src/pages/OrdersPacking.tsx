@@ -370,12 +370,15 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           for (const [sat, byCo] of palletByDay) for (const g of byCo.values()) for (const b of g) satOf.set(b.key, sat);
           const rows = bars.map((b) => {
             const shipDays = b.os.map((o) => shipOf(o).slice(0, 10));
-            const shippedAll = b.os.every((o) => o.shipped || !!shipOf(o));
-            const shippedSome = !shippedAll && b.os.some((o) => o.shipped || !!shipOf(o));
+            // 출고: 출고 체크 했거나 관리부 출고일이 오늘 · 지난 날 (앞으로의 날짜는 '예정' — 아직 출고 전)
+            const out = (o: Order) => o.shipped || (!!shipOf(o) && shipOf(o).slice(0, 10) <= today);
+            const shippedAll = b.os.every(out);
+            const shippedSome = !shippedAll && b.os.some(out);
+            const planDay = !shippedAll ? shipDays.filter((d) => d > today).sort()[0] : undefined;
             const shipDay = shippedAll ? shipDays.filter(Boolean).sort().at(-1) : undefined;
             const palDone = b.box || b.approved;
             const st = shippedAll ? 'ship-done' : !b.done ? 'pack' : !palDone ? 'pal' : 'ship';
-            return { b, shippedAll, shippedSome, shipDay, palDone, st, sat: satOf.get(b.key) };
+            return { b, shippedAll, shippedSome, shipDay, planDay, palDone, st, sat: satOf.get(b.key) };
           });
           const order = { pack: 0, pal: 1, ship: 2, 'ship-done': 3 } as const;
           const shownRows = rows
@@ -416,7 +419,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
                 </span>
                 <span className="psc-p">
                   <small>출고</small>
-                  {r.shippedAll ? <span className="ps ok">★ {r.shipDay ? md(r.shipDay) : '완료'}</span> : r.shippedSome ? <span className="ps now">일부</span> : <span className="ps na">-</span>}
+                  {r.shippedAll ? <span className="ps ok">★ {r.shipDay ? md(r.shipDay) : '완료'}</span> : r.shippedSome ? <span className="ps now">일부</span> : r.planDay ? <span className="ps na" title="관리부 출고일 (예정)">{md(r.planDay)} 예정</span> : <span className="ps na">-</span>}
                 </span>
               </>
             );
