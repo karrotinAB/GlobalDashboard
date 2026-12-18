@@ -77,7 +77,7 @@ export default function Shipping() {
         <div className="page-head">
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1>출고 관리</h1>
-            <p className="muted">1~3조 주문을 해외 주문 건 스케줄 모양으로 봐요 (보기 전용 · 박스 수 · 팔렛트 수량만 적어요). 다른 칸은 주문 관리에서 고쳐요.</p>
+            <p className="muted">1~3조 주문을 해외 주문 건 스케줄 모양으로 봐요 — 박스 수 · 비고 · 팔렛트 수량은 여기서 적고, 다른 칸은 주문 관리에서 고쳐요 (매장명 옆 ↗).</p>
           </div>
         </div>
         <PackSchedule
@@ -85,16 +85,16 @@ export default function Shipping() {
           tabs={
             <div className="sh-viewbar">
               <span className="seg">
+                <button className="on">📊 패킹스케줄</button>
                 <button onClick={() => go('list')}>📋 목록</button>
                 <button onClick={() => go('cal')}>📅 달력</button>
-                <button className="on">📊 패킹스케줄</button>
               </span>
             </div>
           }
         />
       </div>
     );
-  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} viewExtra={<button onClick={() => go('sched')}>📊 패킹스케줄</button>} />;
+  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} viewPre={<button onClick={() => go('sched')}>📊 패킹스케줄</button>} />;
 }
 
 /** 출고 관리 화면 (조 · 무역사무 같이 씀) */

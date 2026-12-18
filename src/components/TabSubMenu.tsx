@@ -12,9 +12,9 @@ export const TAB_SUBS: Record<string, Item[]> = {
     { label: '🏪 오픈주문관리', ls: { 'gd:ordersTab': 'open' } },
   ],
   shipping: [
+    { label: '📊 패킹스케줄', ls: { 'gd:shipView': 'sched' } },
     { label: '📋 목록', ls: { 'gd:shipView': 'list' } },
     { label: '📅 달력', ls: { 'gd:shipView': 'cal' } },
-    { label: '📊 패킹스케줄', ls: { 'gd:shipView': 'sched' } },
   ],
   claims: [
     { label: '🔗 연결하기', ls: { 'gd:claimTab': 'link' } },
