@@ -183,14 +183,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
         : [{ ...g.orders[0], ship, ...sd }],
     );
   };
-  // 예전에 관리부출고 날짜만 쓰고 주문 관리 '출고' 는 안 된 것 → 한 번 맞춤 (고칠 수 있는 사람 화면에서만)
-  const synced = useRef(false);
-  useEffect(() => {
-    if (readOnly || synced.current || !groups.length) return;
-    synced.current = true;
-    const fix = groups.filter((g) => g.shipDate).flatMap((g) => g.orders.filter((o) => !o.shipped && !o.closed));
-    if (fix.length) void saveOrders(fix.map((o) => ({ ...o, shipped: true })));
-  }, [groups, readOnly, saveOrders]);
+  // (예전엔 출고 관리를 열면 관리부출고 날짜가 있는 주문을 '출고' 로 자동 체크했음 → 뺌: 날짜는 예정일 수 있어서, 출고 체크는 직접)
   // 기록 문장 만들기
   const dotD = (d?: string | null) => (d ? d.replace(/-/g, '.') : '');
   const describe = (g: Group, patch: Partial<ShipInfo>, shipDate?: string | null): string[] => {
