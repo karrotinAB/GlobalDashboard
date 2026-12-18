@@ -425,10 +425,16 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       </span>
     );
   };
-  const thCls = (c: Col, extra = '') => [c.g ? `g${c.g}` : '', c.bl ? 'bl' : '', extra].filter(Boolean).join(' ') || undefined;
+  // 왼쪽 4열 (연도 · 매장코드 · 매장명 · 주문일) 고정 — 옆으로 밀어도 남음
+  const STICK: Record<string, [number, number]> = { y: [0, 56], code: [56, 84], name: [140, 230], od: [370, admin ? 128 : 66] };
+  const stk = (c: Col, bg?: string) => {
+    const v = STICK[c.key];
+    return v ? { left: v[0], width: v[1], minWidth: v[1], maxWidth: v[1], ...(bg !== undefined ? { background: bg || '#fff' } : {}) } : undefined;
+  };
+  const thCls = (c: Col, extra = '') => [c.g ? `g${c.g}` : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', extra].filter(Boolean).join(' ') || undefined;
   const row1: ReactNode[] = [];
   cols.forEach((c, i) => {
-    if (!c.gl) row1.push(<th key={c.key} rowSpan={2} className={thCls(c)}>{head(c)}</th>);
+    if (!c.gl) row1.push(<th key={c.key} rowSpan={2} className={thCls(c)} style={stk(c)}>{head(c)}</th>);
     else if (cols[i - 1]?.gl !== c.gl) {
       const n = cols.filter((x) => x.gl === c.gl).length;
       row1.push(<th key={`g-${c.key}`} colSpan={n} className={thCls(c, 'grp')}>{c.gl}</th>);
@@ -549,7 +555,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 return (
                   <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
                     {cols.map((c, ci) => (
-                      <td key={c.key} data-r={ri} data-c={ci} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
+                      <td key={c.key} data-r={ri} data-c={ci} style={stk(c, rowBg(r))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
                         {c.cell ? c.cell(r) : admin && c.edit ? c.edit(r) : c.text(r)}
                       </td>
                     ))}

@@ -11934,3 +11934,11 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .psh-date i { position: absolute; left: 7px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11.5px; color: #a89590; pointer-events: none; }
 .psh-date input.empty:focus + i { display: none; }
 .psh-total { display: inline-flex; align-items: center; gap: 10px; padding: 4px 12px; border-radius: 999px; background: #f6efed; color: #6b5a56; font-size: 12.5px; font-variant-numeric: tabular-nums; } .psh-total b { color: #2f2422; }
+/* 패킹스케줄: 왼쪽 4열 고정 */
+.psh-t th.stk, .psh-t td.stk { position: sticky; z-index: 1; overflow: hidden; text-overflow: ellipsis; }
+.psh-t thead th.stk { z-index: 4; background: #f6efed; }
+.psh-t .stk-end { box-shadow: 3px 0 4px -2px rgba(60, 30, 25, 0.18); border-right: 1px solid #d9ccc8; }
+.psh-t td.psh-name { max-width: none; }
+.psh-t td.stk input { width: 100%; min-width: 0; box-sizing: border-box; }
+.psh-t td.stk .psh-date { display: block; }
+.psh-t td.stk input.psh-text { min-width: 0; }
