@@ -16,6 +16,8 @@ const curOf = (r) => String(r?.CURRENCY ?? '').trim().toUpperCase();
 const leadOf = (r) => Number(r?.LEAD_TIME_DAYS);
 // 출고율 정책: OUT_RATE_POLICY = '프랜차이즈 출고율' → 매장 설정에서 기본 로열티 매장
 const policyOf = (r) => String(r?.OUT_RATE_POLICY ?? '').trim();
+// 지역: REGION = '동부' / '서부' — 패킹스케줄 '동부/서부'
+const regionOf = (r) => String(r?.REGION ?? '').trim();
 
 async function safeCall(params, key, fetchImpl) {
   try {
@@ -27,7 +29,7 @@ async function safeCall(params, key, fetchImpl) {
 
 /** 매장코드 4자리 → { STORE_ID: 이름 } */
 // forms 를 넘기면 { STORE_ID: 수출 형태 }, nicks 를 넘기면 { STORE_ID: 업체 약자 } 도 같이 채움
-export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, currencies, leads, policies } = {}) {
+export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, currencies, leads, policies, regions } = {}) {
   const out = {};
   const add = (rows, fallbackId) => {
     for (const r of rows) {
@@ -38,6 +40,7 @@ export async function branchesOf(code, key, { fetchImpl = fetch, forms, nicks, c
         if (nicks && nickOf(r)) nicks[id] = nickOf(r);
         if (currencies && /^[A-Z]{3}$/.test(curOf(r))) currencies[id] = curOf(r);
         if (policies && policyOf(r)) policies[id] = policyOf(r);
+        if (regions && regionOf(r)) regions[id] = regionOf(r);
         if (leads && r?.LEAD_TIME_DAYS != null && Number.isFinite(leadOf(r)) && leadOf(r) >= 0) leads[id] = leadOf(r);
       }
     }

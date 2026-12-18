@@ -182,7 +182,9 @@ export const isFranchisePolicy = (p?: string) => {
   const v = (p ?? '').replace(/\s+/g, '');
   return v.includes('프랜차이즈출고율') || v === '02';
 };
-function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies') {
+/** 지점별 지역 (거래처 정보 REGION: 동부 / 서부) — storeBranches/{코드}.regions · 패킹스케줄 */
+export const useStoreRegions = (codes: string[]) => useBranchField(codes, 'regions')[0];
+function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies' | 'regions') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
   const [has, setHas] = useState<string[]>([]);
