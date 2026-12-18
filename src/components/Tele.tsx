@@ -417,9 +417,36 @@ function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }
   const [guess, setGuess] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // 앞 그림 불러오기: 8초 안에 안 오면 다시 (최대 3번) · 그래도 안 되면 '다시 불러오기'
+  const [tryN, setTryN] = useState(0);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    void prevStep(g).then(setPrev, () => setPrev(null));
-  }, [g.id, g.turn]); // eslint-disable-line react-hooks/exhaustive-deps
+    let live = true;
+    setPrev(undefined);
+    setSlow(false);
+    const load = (left: number) => {
+      const t = setTimeout(() => {
+        if (!live) return;
+        setSlow(true);
+        if (left > 0) load(left - 1);
+        else setPrev(null);
+      }, 8000);
+      prevStep(g).then(
+        (x) => {
+          clearTimeout(t);
+          if (live) setPrev(x);
+        },
+        () => {
+          clearTimeout(t);
+          if (live) setPrev(null);
+        },
+      );
+    };
+    load(2);
+    return () => {
+      live = false;
+    };
+  }, [g.id, g.turn, tryN]); // eslint-disable-line react-hooks/exhaustive-deps
   // 앞 그림은 잠깐만: 처음 10초 · 다시 보기는 누를 때마다 5초 (따라 그리지 못하게 · 정답 맞히기 차례는 계속 보임)
   const last = isLastTurn(g);
   const [peek, setPeek] = useState(0); // 남은 초
@@ -468,7 +495,7 @@ function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }
       <div className="tl-prev">
         <span className="muted small">{prevName}의 그림 — {last ? '무슨 단어일까요?' : '이게 뭘까요? 생각한 걸 그려서 다음 사람에게'}</span>
         {prev === undefined ? (
-          <p className="muted small">불러오는 중…</p>
+          <p className="muted small">{slow ? '인터넷이 느려서 다시 불러오는 중…' : '불러오는 중…'}</p>
         ) : prev?.img && !last && peek <= 0 ? (
           <div className="tl-peek-off">
             <span>🙈 앞사람 그림은 가려져 있어요</span>
@@ -481,7 +508,14 @@ function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }
             <img src={prev.img} alt={`${prevName}의 그림`} onContextMenu={(e) => e.preventDefault()} draggable={false} />
             {!last && <span className="tl-peek-left">{peek}초</span>}
           </div>
-        ) : <p className="pz-err">앞 그림을 못 불러왔어요 (보안 규칙을 올렸는지 확인 — deploy.bat)</p>}
+        ) : (
+          <p className="pz-err">
+            앞 그림을 못 불러왔어요{' '}
+            <button className="link small" onClick={() => setTryN((n) => n + 1)}>
+              ↻ 다시 불러오기
+            </button>
+          </p>
+        )}
       </div>
       {last ? (
         <div className="tl-guess">
