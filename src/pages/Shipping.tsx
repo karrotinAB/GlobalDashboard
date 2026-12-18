@@ -4,6 +4,7 @@
 //   외화정리 · 수출면장 · 배차 · 관리부출고 ○ → ● (관리부출고는 날짜 = 주문 관리 '출고일')
 //   ON BOARD ☐ · 출고마감 · 결재서류 ○
 //   저장: 묶음이면 묶음 안 주문마다 bundle.ship 에 같이, 묶음 아니면 order.ship (주문 관리 묶음과 같은 방식)
+import PackSchedule from '../components/PackSchedule';
 import { isDomesticExport } from '../types';
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useLookups, useStore } from '../data/store';
@@ -52,8 +53,48 @@ export default function Shipping() {
   const { data, saveMany } = useStore();
   const { companies } = useLookups();
   // 팀장님 · 이사님 (개인 공간): 무역사무처럼 1~3조 전부 · 보기만
+  // 📊 패킹스케줄: 1~3조 전부 (목록 · 달력 옆 탭 · gd:shipView = 'sched')
+  const [sched, setSched] = useState(() => {
+    try {
+      return localStorage.getItem('gd:shipView') === 'sched';
+    } catch {
+      return false;
+    }
+  });
+  useLsTab('gd:shipView', (v) => setSched(v === 'sched'));
+  const go = (v: 'list' | 'cal' | 'sched') => {
+    try {
+      localStorage.setItem('gd:shipView', v);
+    } catch {
+      /* 무시 */
+    }
+    setSched(v === 'sched');
+  };
   if (isPersonal(useAccess().viewTeam)) return <TradeShipping readOnly />;
-  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} />;
+  if (sched)
+    return (
+      <div className="page">
+        <div className="page-head">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1>출고 관리</h1>
+            <p className="muted">1~3조 주문을 해외 주문 건 스케줄 모양으로 봐요 (보기 전용 · 박스 수 · 팔렛트 수량만 적어요). 다른 칸은 주문 관리에서 고쳐요.</p>
+          </div>
+        </div>
+        <PackSchedule
+          canEditInfo={false}
+          tabs={
+            <div className="sh-viewbar">
+              <span className="seg">
+                <button onClick={() => go('list')}>📋 목록</button>
+                <button onClick={() => go('cal')}>📅 달력</button>
+                <button className="on">📊 패킹스케줄</button>
+              </span>
+            </div>
+          }
+        />
+      </div>
+    );
+  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} viewExtra={<button onClick={() => go('sched')}>📊 패킹스케줄</button>} />;
 }
 
 /** 출고 관리 화면 (조 · 무역사무 같이 씀) */

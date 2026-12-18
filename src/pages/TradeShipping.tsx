@@ -10,14 +10,15 @@ import { physName, TEAMS } from '../lib/team';
 import { ShipBoard } from './Shipping';
 import OrdersPacking from './OrdersPacking';
 import TradeBundler from '../components/TradeBundler';
+import PackSchedule from '../components/PackSchedule';
 import type { Claim, Company, Order } from '../types';
 
 type Tagged = Order & { team?: string };
 
 export default function TradeShipping({ readOnly = false }: { readOnly?: boolean } = {}) {
   // 무역사무: 🚚 출고 관리 · 📦 관리부 패킹 (팀장님 · 이사님 보기 화면은 출고 관리만)
-  type T = 'bundle' | 'ship' | 'pack';
-  const asTab = (v: string | null): T => (readOnly ? 'ship' : v === 'pack' || v === 'bundle' ? v : 'ship');
+  type T = 'bundle' | 'ship' | 'pack' | 'sched';
+  const asTab = (v: string | null): T => (v === 'sched' ? 'sched' : readOnly ? 'ship' : v === 'pack' || v === 'bundle' ? v : 'ship');
   const [tab, setTab] = useState<T>(() => {
     try {
       return asTab(localStorage.getItem('gd:tshipTab'));
@@ -43,20 +44,39 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
     }
     pickTab('ship');
   };
-  const bar = (on: 'bundle' | 'pack') => (
+  const bar = (on: 'bundle' | 'pack' | 'sched') => (
     <div className="sh-viewbar">
       <span className="seg">
-        <button className={on === 'bundle' ? 'on' : ''} onClick={() => pickTab('bundle')}>
-          🔗 주문 묶기
-        </button>
+        {!readOnly && (
+          <button className={on === 'bundle' ? 'on' : ''} onClick={() => pickTab('bundle')}>
+            🔗 주문 묶기
+          </button>
+        )}
         <button onClick={() => goShip('list')}>📋 목록</button>
         <button onClick={() => goShip('cal')}>📅 달력</button>
-        <button className={on === 'pack' ? 'on' : ''} onClick={() => pickTab('pack')}>
-          📦 관리부 패킹
+        {!readOnly && (
+          <button className={on === 'pack' ? 'on' : ''} onClick={() => pickTab('pack')}>
+            📦 관리부 패킹
+          </button>
+        )}
+        <button className={on === 'sched' ? 'on' : ''} onClick={() => pickTab('sched')}>
+          📊 패킹스케줄
         </button>
       </span>
     </div>
   );
+  if (tab === 'sched')
+    return (
+      <div className="page">
+        <div className="page-head">
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <h1>출고 관리</h1>
+            <p className="muted">1~3조 주문을 해외 주문 건 스케줄 모양으로 봐요 (보기 전용 · 박스 수 · 팔렛트 수량만 적어요).</p>
+          </div>
+        </div>
+        <PackSchedule tabs={bar('sched')} canEditInfo={!readOnly} />
+      </div>
+    );
   if (tab === 'bundle' && !readOnly)
     return (
       <div className="page">
@@ -80,12 +100,24 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
               <button onClick={() => goShip('list')}>📋 목록</button>
               <button onClick={() => goShip('cal')}>📅 달력</button>
               <button className="on">📦 관리부 패킹</button>
+              <button onClick={() => pickTab('sched')}>📊 패킹스케줄</button>
             </span>
           </div>
         }
       />
     );
-  return <TradeShipBoard readOnly={readOnly} viewPre={readOnly ? undefined : <button onClick={() => pickTab('bundle')}>🔗 주문 묶기</button>} viewExtra={readOnly ? undefined : <button onClick={() => pickTab('pack')}>📦 관리부 패킹</button>} />;
+  return (
+    <TradeShipBoard
+      readOnly={readOnly}
+      viewPre={readOnly ? undefined : <button onClick={() => pickTab('bundle')}>🔗 주문 묶기</button>}
+      viewExtra={
+        <>
+          {!readOnly && <button onClick={() => pickTab('pack')}>📦 관리부 패킹</button>}
+          <button onClick={() => pickTab('sched')}>📊 패킹스케줄</button>
+        </>
+      }
+    />
+  );
 }
 
 function TradeShipBoard({ readOnly, viewExtra, viewPre }: { readOnly: boolean; viewExtra?: ReactNode; viewPre?: ReactNode }) {

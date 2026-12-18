@@ -14,6 +14,7 @@ export const TAB_SUBS: Record<string, Item[]> = {
   shipping: [
     { label: '📋 목록', ls: { 'gd:shipView': 'list' } },
     { label: '📅 달력', ls: { 'gd:shipView': 'cal' } },
+    { label: '📊 패킹스케줄', ls: { 'gd:shipView': 'sched' } },
   ],
   claims: [
     { label: '🔗 연결하기', ls: { 'gd:claimTab': 'link' } },
@@ -24,6 +25,7 @@ export const TAB_SUBS: Record<string, Item[]> = {
     { label: '📋 목록', ls: { 'gd:tshipTab': 'ship', 'gd:shipView:trade': 'list' } },
     { label: '📅 달력', ls: { 'gd:tshipTab': 'ship', 'gd:shipView:trade': 'cal' } },
     { label: '📦 관리부 패킹', ls: { 'gd:tshipTab': 'pack' } },
+    { label: '📊 패킹스케줄', ls: { 'gd:tshipTab': 'sched' } },
   ],
 };
 
