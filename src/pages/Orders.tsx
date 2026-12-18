@@ -469,9 +469,9 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const recolorBundle = (b: OrderBundle, color: string) =>
     saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: { ...b, color } })));
   // 묶음 출고일: 묶음 안 주문 모두에 같이 저장 (묶음 정보는 주문마다 들어 있음)
-  //   날짜를 쓰면 출고 체크도 · 지우면 출고 체크도 풂 (출고 관리 '관리부출고' 와 같은 것)
+  //   날짜만 적음 — 출고 체크(완료)는 따로 눌러야 함 (주문 관리에서는 날짜를 써도 완료로 안 넘어감)
   const setBundleShip = (b: OrderBundle, shipDate?: string) =>
-    saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, shipped: !!shipDate, bundle: { ...b, ...o.bundle!, shipDate: shipDate || undefined } })));
+    saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, bundle: { ...b, ...o.bundle!, shipDate: shipDate || undefined } })));
   // 묶음 패킹 완료일: 묶음 안 주문 모두에 한 번에
   const setBundlePacking = (b: OrderBundle, v: string) =>
     saveMany('orders', data.orders.filter((o) => o.bundle?.id === b.id).map((o) => ({ ...o, packing: v.trim() || undefined })));
@@ -1137,7 +1137,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
                     {bundle ? (
                       <DateCell value={bundle.shipDate} onSave={(v) => setBundleShip(bundle, v)} />
                     ) : (
-                      <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined, shipped: !!v })} />
+                      <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined })} />
                     )}
                     {bundle && <span className="muted small">묶음</span>}
                   </dd>
@@ -1303,7 +1303,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           {bundle ? (
             bundle.shipDate ? <span className="muted small" title="묶음 출고일 (묶음 머리줄에서 바꿔요)">{bundle.shipDate.replace(/-/g, '.')}</span> : null
           ) : (
-            <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined, shipped: !!v })} />
+            <DateCell value={o.shipDate} onSave={(v) => patch({ shipDate: v || undefined })} />
           )}
         </td>
         <td className="c-onote">
