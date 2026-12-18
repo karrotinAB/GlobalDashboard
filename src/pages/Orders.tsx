@@ -1739,7 +1739,10 @@ function SavedErp({ o, onEditInvoice }: { o: Order; onEditInvoice?: (o: Order) =
 
 /** 주문 관리: 📋 주문 리스트 · 📦 관리부 패킹 (달력) */
 export default function Orders() {
+  // ↗ 로 특정 주문을 열고 오면 (#/orders?…&o=주문) 언제나 주문 리스트로 — 마지막에 본 탭(오픈주문관리 등)으로 가지 않게
+  const focusing = () => /[?&]o=[^&]+/.test(window.location.hash);
   const [tab, setTab] = useState<'list' | 'pack' | 'open'>(() => {
+    if (focusing()) return 'list';
     try {
       const t = localStorage.getItem('gd:ordersTab');
       return t === 'pack' || t === 'open' ? t : 'list';
@@ -1748,6 +1751,11 @@ export default function Orders() {
     }
   });
   useLsTab('gd:ordersTab', (v) => setTab(v === 'pack' || v === 'open' ? v : 'list'));
+  useEffect(() => {
+    const on = () => focusing() && setTab('list');
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
   const pickTab = (t: 'list' | 'pack' | 'open') => {
     setTab(t);
     try {

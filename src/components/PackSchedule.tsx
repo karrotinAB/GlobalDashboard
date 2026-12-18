@@ -234,7 +234,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       text: (r) => names[r.o.storeCode ?? ''] || '',
       cell: (r) => (
         <span className="psh-name-in" title={hint}>
-          <span>{names[r.o.storeCode ?? ''] || ''}</span>
+          {names[r.o.storeCode ?? ''] ? <span>{names[r.o.storeCode ?? '']}</span> : <span className="muted" title="매장코드가 없는 주문 — 주문 이름">{r.o.name || '(이름 없음)'}</span>}
           {canGo(r.o) ? (
             <button type="button" className="psh-go" title={`${goLabel} (${r.o.team}조)`} onClick={() => goTo(r.o)}>
               ↗
