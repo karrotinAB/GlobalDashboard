@@ -28,13 +28,44 @@ function DueTag({ kind, openDate, lead, linked }: { kind: string; openDate?: str
     </span>
   );
 }
-/** 오픈일 옆: release date · 리드타임 (ERP 에 리드타임이 없으면 안내) */
-function ReleaseInfo({ openDate, lead }: { openDate?: string; lead?: number }) {
-  if (!openDate) return <span className="muted small op-rel">오픈일을 넣으면 항목마다 '언제까지 주문' 이 나와요</span>;
-  if (lead === undefined) return <span className="muted small op-rel">ERP 리드타임(LEAD_TIME_DAYS)이 없어서 주문 기한을 못 정해요</span>;
+/** 오픈일 옆: release date · 리드타임 (ERP 값 · 눌러서 직접 고치기 — 예측이라 누구나) */
+function ReleaseInfo({ openDate, lead, erpLead, onSave }: { openDate?: string; lead?: number; erpLead?: number; onSave?: (v: number | undefined) => void }) {
+  const [edit, setEdit] = useState(false);
+  const [t, setT] = useState('');
+  const own = lead !== undefined && lead !== erpLead;
+  const open = () => {
+    if (!onSave) return;
+    setT(lead === undefined ? '' : String(lead));
+    setEdit(true);
+  };
+  const done = () => {
+    setEdit(false);
+    const n = t.trim() === '' ? undefined : Math.round(Number(t));
+    if (n !== undefined && (!Number.isFinite(n) || n < 0)) return;
+    if (n !== lead) onSave?.(n === erpLead ? undefined : n);
+  };
+  const leadBox = edit ? (
+    <input className="op-lead-in" autoFocus inputMode="numeric" value={t} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => (e.key === 'Enter' ? (e.target as HTMLInputElement).blur() : e.key === 'Escape' && setEdit(false))} placeholder="일" />
+  ) : (
+    <button type="button" className={`op-lead ${own ? 'own' : ''}`} disabled={!onSave} onClick={open} title={onSave ? `리드타임은 예측이라 직접 고칠 수 있어요${erpLead !== undefined ? ` (ERP ${erpLead}일)` : ''}` : undefined}>
+      리드타임 {lead === undefined ? '?' : `${lead}일`}
+      {onSave && ' ✎'}
+    </button>
+  );
+  if (!openDate)
+    return (
+      <span className="muted small op-rel">
+        오픈일을 넣으면 항목마다 '언제까지 주문' 이 나와요 · {leadBox}
+      </span>
+    );
   return (
     <span className="muted small op-rel" title="release date = 오픈일 − 1주 − 리드타임">
-      release {dot(releaseDate(openDate, lead))} · 리드타임 {lead}일
+      {lead === undefined ? 'ERP 리드타임이 없어서 주문 기한을 못 정해요 — 직접 넣어 주세요' : `release ${dot(releaseDate(openDate, lead))}`} · {leadBox}
+      {own && onSave && (
+        <button type="button" className="link small" onClick={() => onSave(undefined)} title="ERP 리드타임으로 되돌리기">
+          ↺ ERP {erpLead === undefined ? '없음' : `${erpLead}일`}
+        </button>
+      )}
     </span>
   );
 }
@@ -77,7 +108,8 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
   // ERP 거래처 정보의 리드타임 (매장코드 앞 4자리로 불러온 지점별 LEAD_TIME_DAYS)
   const leads = useStoreLeads([...shown.map((s) => s.storeId.slice(0, 4)).filter((c) => c.length === 4), ...shown.flatMap((s) => companies.get(s.companyId)?.storeCodes ?? [])]);
   //   임시 매장(ERP 코드 없음)은 그 업체 다른 매장들의 리드타임 (가장 많은 값)
-  const leadOf = (st: OpenStore): number | undefined => {
+  const leadOf = (st: OpenStore): number | undefined => (typeof st.leadDays === 'number' ? st.leadDays : erpLeadOf(st));
+  const erpLeadOf = (st: OpenStore): number | undefined => {
     if (st.storeId && typeof leads[st.storeId] === 'number') return leads[st.storeId];
     const codes = companies.get(st.companyId)?.storeCodes ?? [];
     const n = new Map<number, number>();
@@ -134,11 +166,11 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
       ) : (
         shown.length > 1 ? (
           // 여러 매장: 한 표로 (항목 = 줄 · 매장 = 칸) — 여러 매장에 같이 넣은 주문은 그 매장 칸들을 가로질러 하나로
-          <MultiView stores={shown} all={stores ?? []} leadOf={leadOf} companies={companies} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={flip} />
+          <MultiView stores={shown} all={stores ?? []} leadOf={leadOf} erpLeadOf={erpLeadOf} companies={companies} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} onClose={flip} />
         ) : (
           <div className="op-grid">
             {shown.map((s) => (
-              <StoreCard key={s.id} s={s} all={stores ?? []} lead={leadOf(s)} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
+              <StoreCard key={s.id} s={s} all={stores ?? []} lead={leadOf(s)} erpLead={erpLeadOf(s)} c={companies.get(s.companyId)} orders={orders} orderById={orderById} linkCount={linkCount} canEdit={canEdit} sharedFrom={s.team !== team ? s.team : undefined} onClose={() => flip(s.id)} />
             ))}
           </div>
         )
@@ -166,7 +198,7 @@ export default function OpenOrders({ tabs }: { tabs: ReactNode }) {
 }
 
 /** 매장 한 장: 항목마다 연결한 주문 · 진행 단계 */
-function StoreCard({ s, all, lead, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; all: OpenStore[]; lead?: number; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
+function StoreCard({ s, all, lead, erpLead, c, orders, orderById, linkCount, canEdit, sharedFrom, onClose }: { s: OpenStore; all: OpenStore[]; lead?: number; erpLead?: number; c?: Company; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; sharedFrom?: string; onClose: () => void }) {
   const save = (next: Partial<OpenStore>) => void saveOpenStore({ ...s, ...next });
   const [picking, setPicking] = useState<string | null>(null); // 주문 고르는 창을 연 항목
   const [adding, setAdding] = useState<string | null>(null); // '+ 주문 항목 추가' 를 누르면 그 자리에 이름 칸
@@ -201,7 +233,7 @@ function StoreCard({ s, all, lead, c, orders, orderById, linkCount, canEdit, sha
         <label className="small op-open">
           오픈일 <input type="date" value={s.openDate ?? ''} disabled={!canEdit} onChange={(e) => save({ openDate: e.target.value || undefined })} />
         </label>
-        <ReleaseInfo openDate={s.openDate} lead={lead} />
+        <ReleaseInfo openDate={s.openDate} lead={lead} erpLead={erpLead} onSave={canEdit ? (v) => save({ leadDays: v }) : undefined} />
         <button className="icon-btn" title="이 매장 닫기 (화면에서만)" onClick={onClose}>
           ✕
         </button>
@@ -422,7 +454,7 @@ function CreateStore({ team, companies, existing, by, onClose, onMade }: { team:
  *  - 한 매장에만 연결한 주문 = 그 매장 칸에
  *  - 여러 매장에 같이 연결한 주문 (합쳐서 넣은 주문) = 그 매장들 칸을 가로지르는 띠 하나
  *  - '합쳐서 연결': 주문 하나를 이 줄의 모든 매장에 한 번에 */
-function MultiView({ stores, all, leadOf, companies, orders, orderById, linkCount, canEdit, onClose }: { stores: OpenStore[]; all: OpenStore[]; leadOf: (st: OpenStore) => number | undefined; companies: Map<string, Company>; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: (id: string) => void }) {
+function MultiView({ stores, all, leadOf, erpLeadOf, companies, orders, orderById, linkCount, canEdit, onClose }: { stores: OpenStore[]; all: OpenStore[]; leadOf: (st: OpenStore) => number | undefined; erpLeadOf: (st: OpenStore) => number | undefined; companies: Map<string, Company>; orders: Order[]; orderById: Map<string, Order>; linkCount: Map<string, Set<string>>; canEdit: boolean; onClose: (id: string) => void }) {
   // 줄: 첫 매장 항목 순서 → 다른 매장에만 있는 항목은 뒤에 (이름이 같으면 같은 줄)
   const rows: string[] = [];
   for (const st of stores) for (const sec of st.sections) if (!rows.includes(sec.label)) rows.push(sec.label);
@@ -488,7 +520,7 @@ function MultiView({ stores, all, leadOf, companies, orders, orderById, linkCoun
                 <label className="small op-open">
                   오픈 <input type="date" value={st.openDate ?? ''} disabled={!canEdit} onChange={(e) => void saveOpenStore({ ...st, openDate: e.target.value || undefined })} />
                 </label>
-                <ReleaseInfo openDate={st.openDate} lead={leadOf(st)} />
+                <ReleaseInfo openDate={st.openDate} lead={leadOf(st)} erpLead={erpLeadOf(st)} onSave={canEdit ? (v) => void saveOpenStore({ ...st, leadDays: v }) : undefined} />
               </div>
               <button className="icon-btn" title="이 매장 빼고 보기" onClick={() => onClose(st.id)}>
                 ✕

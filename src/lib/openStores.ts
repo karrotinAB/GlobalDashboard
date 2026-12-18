@@ -22,6 +22,7 @@ export interface OpenStore {
   manual?: boolean; // 임시로 직접 넣은 매장 (ERP 매장과 아직 연결 안 됨) — 연결하면 ERP 코드 · 이름으로 바뀜
   manualName?: string; // 연결 전에 쓰던 이름 (참고)
   openDate?: string;
+  leadDays?: number; // 직접 고친 리드타임 (일) — 없으면 ERP LEAD_TIME_DAYS (예측이라 누구나 고칠 수 있음)
   memo?: string;
   sections: OpenSection[];
   createdAt: string;

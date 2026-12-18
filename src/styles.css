@@ -11879,3 +11879,11 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .psh-t td.psh-in { padding: 2px 4px; }
 .psh-t td.psh-in input { width: 64px; padding: 3px 6px; border: 1px solid #e3d7d3; border-radius: 6px; background: #fffdf9; text-align: right; font: inherit; }
 .psh-t tbody tr:hover td { background: rgba(143, 45, 60, 0.04); }
+/* 오픈주문관리: 항목 이름 옆 '까지 주문 필요' 가 주문 칸에 안 먹히게 (좁으면 아래 줄로) · 리드타임 직접 고치기 */
+.op-sec-name { flex-wrap: wrap; min-width: 0; row-gap: 3px; }
+.op-sec-name > .op-due { margin-left: 0; }
+.op-lead { border: 1px dashed transparent; background: none; padding: 0 4px; border-radius: 6px; font: inherit; color: inherit; cursor: pointer; }
+.op-lead:hover:not(:disabled) { border-color: #d9c8c3; background: #fff; }
+.op-lead:disabled { cursor: default; }
+.op-lead.own { color: #8f2d3c; font-weight: 700; }
+.op-lead-in { width: 54px; padding: 1px 6px; border: 1px solid #d9c8c3; border-radius: 6px; font: inherit; }
