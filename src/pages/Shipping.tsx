@@ -389,8 +389,10 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     </>
   );
   const curOf = (g: Group) => fxc.curOf(g.orders[0]);
-  // 패킹 승인 금액: 그 업체 수출 통화로 — 원화로 거래하는 업체(수출 통화 KRW)는 원화 금액, 아니면 외화 금액
-  const packing = (g: Group) => g.approved.reduce((a, o) => a + ((curOf(g) === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0);
+  // 출고 금액: 그 업체 수출 통화로 — 원화로 거래하는 업체(수출 통화 KRW)는 원화 금액, 아니면 외화 금액
+  //   묶음은 묶음 안 주문 모두 합친 최종 묶음 금액 (주문 관리 묶음 합계와 같음 · 승인 안 받는 주문도 포함)
+  const amtOf = (g: Group, os: Order[]) => os.reduce((a, o) => a + ((curOf(g) === 'KRW' ? o.amountKRW : o.amountForeign) ?? 0), 0);
+  const packing = (g: Group) => amtOf(g, g.orders);
   // 클레임 연결: 이 출고에서 빼고 받을 클레임 금액 → 입금 받아야 하는 금액 = 패킹 승인 − 클레임 (같은 통화만 뺌)
   const claimTeam = (c: Claim) => (c as Claim & { team?: string }).team;
   const claimCur = (c: Claim) => (c.currency === 'FOREIGN' ? companyById.get(c.companyId ?? '')?.exportCurrency || 'USD' : c.currency || 'KRW');
@@ -539,7 +541,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
               <thead>
                 <tr>
                   <th className="sh-name-h">묶음 · 출고 일정</th>
-                  <th className="r">패킹 승인 금액</th>
+                  <th className="r" title="묶음은 묶음 안 주문 모두 합친 최종 묶음 금액">최종 금액</th>
                   <th className="sh-th-team" title="조원이 쓰는 칸">실제 입금</th>
                   <th className="sh-c">외화정리</th>
                   <th className="sh-c">수출면장</th>
@@ -577,7 +579,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                           )}
                         </td>
                         <td className="r sh-amt">
-                          {fmtCur(cur, packing(g)) || '-'}
+                          <span title={g.orders.length > 1 && g.approved.length !== g.orders.length ? `묶음 전체 ${g.orders.length}개 합계 · 승인된 ${g.approved.length}개만 ${fmtCur(cur, amtOf(g, g.approved))}` : undefined}>{fmtCur(cur, packing(g)) || '-'}</span>
                           {(() => {
                             const ex = expected(g);
                             return ex ? (
