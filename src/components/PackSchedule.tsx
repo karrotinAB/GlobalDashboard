@@ -678,18 +678,32 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
   );
 }
 
-/** 날짜 칸 (관리자): 고르면 바로 저장 · 지우면 비움 */
+/** 날짜 칸 (관리자): 다 쓰고 나가거나 Enter · 달력에서 고르면 저장 — 연도는 4자리(2000~2099)만
+ *  (치는 중간에 저장하면 연도가 0002 → 20262 처럼 늘어나서, 입력 중에는 저장하지 않음) */
 function DateIn({ v, ph, onSave }: { v?: string; ph?: string; onSave: (v: string | undefined) => void }) {
   const cur = (v ?? '').slice(0, 10);
+  const [t, setT] = useState<string | null>(null);
+  const shown = t ?? cur;
+  const ok = (x: string) => x === '' || /^20\d{2}-\d{2}-\d{2}$/.test(x);
+  const commit = () => {
+    if (t === null) return;
+    const x = t;
+    setT(null);
+    if (x !== cur && ok(x)) onSave(x || undefined);
+  };
   return (
     <span className="psh-date">
       <input
         type="date"
-        value={cur}
-        onChange={(e) => e.target.value !== cur && onSave(e.target.value || undefined)}
-        className={cur ? '' : 'empty'}
+        min="2000-01-01"
+        max="2099-12-31"
+        value={shown}
+        onChange={(e) => setT(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        className={`${shown ? '' : 'empty'} ${t !== null && !ok(t) ? 'bad' : ''}`}
       />
-      {!cur && ph && <i>{ph}</i>}
+      {!shown && ph && <i>{ph}</i>}
     </span>
   );
 }

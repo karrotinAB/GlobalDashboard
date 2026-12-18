@@ -11943,3 +11943,4 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .psh-t td.stk .psh-date { display: block; }
 .psh-t td.stk input.psh-text { min-width: 0; }
 .psh-total small { font-size: 10.5px; color: #8a7a75; font-weight: 600; margin-right: 1px; }
+.psh-date input.bad { border-color: #c0392b; background: #fdeeee; }
