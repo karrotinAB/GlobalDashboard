@@ -11,6 +11,7 @@ export interface OpenSection {
   kind: string; // store · stock · supply · acrylic · sample · shelf · hook · custom
   label: string;
   orderIds: string[];
+  due?: string; // 직접 고친 '까지 주문 필요' 날짜 (YYYY-MM-DD) — 없으면 오픈일 · 리드타임으로 계산
   optional?: boolean; // 지울 수 있는 기본 항목 (블라인드박스 아크릴장 · 샘플)
 }
 export interface OpenStore {

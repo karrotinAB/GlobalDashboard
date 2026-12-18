@@ -4,15 +4,17 @@
 //     ② 출고 승인: 패킹 완료 금액 · 박스 수 · 패킹 완료일 (관리부 패킹)
 //     ③ 출고 완료 (직수출 = ON BOARD · 구매확인서 · 특판 = 관리부 출고일이 지남): 출고 완료 금액 · 박스 수 · 출고일자
 //   같은 묶음은 같은 색 · 송금일자 = 출고 관리 실제 입금일 · 동부/서부 = 거래처 정보 REGION
-import { useMemo, useState, type ReactNode } from 'react';
-import { deleteField, doc, updateDoc } from 'firebase/firestore';
-import { db } from '../firebase';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { deleteField, doc, writeBatch } from 'firebase/firestore';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../firebase';
 import { DATA_MODE, useSpaceData } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { packShownOf } from '../lib/packDone';
 import { useStoreNames } from '../lib/storeNames';
 import { useStoreRegions } from '../lib/sales';
-import { isDomesticExport, type Company, type Order } from '../types';
+import { useAccess } from './AuthGate';
+import { isDomesticExport, type Company, type Order, type ShipInfo } from '../types';
 
 type T = Order & { team: string };
 const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: '¥', EUR: '€', GBP: '£', KRW: '₩' };
@@ -41,8 +43,36 @@ const money = (n: number | undefined, cur: string) => {
   const d = cur === 'KRW' || cur === 'JPY' ? 0 : 2;
   return n.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 };
+/** start 에서 영업일 n 일 뒤 */
+const addBiz = (start: string, n: number) => {
+  let d = start;
+  for (let k = 0; k < n; ) {
+    d = addDays(d, 1);
+    const w = new Date(`${d}T00:00:00`).getDay();
+    if (w !== 0 && w !== 6) k++;
+  }
+  return d;
+};
+/** 이 날 전에 들어온 주문은 다 출고된 것으로 봄 (예전 주문 정리) */
+const OLD_BEFORE = '2026-10-01';
+const BLANK = '(빈칸)';
+/** 칸 글자 → 숫자 + 통화 기호 (긁은 칸 합계 · 엑셀 붙여넣기) */
+const numOf = (t: string): { n: number; sym: string } | null => {
+  const m = /^\s*([^\d\s.\-]*)\s*(-?[\d,]+(?:\.\d+)?)\s*$/.exec(t);
+  if (!m || !/\d/.test(m[2])) return null;
+  return { n: Number(m[2].replace(/,/g, '')), sym: m[1] };
+};
+/** #rrggbb 를 흰 바탕에 a 만큼 섞은 단색 (엑셀은 투명색을 못 받음) */
+const blend = (hex: string, a: number) => {
+  const h = hex.replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(h)) return '';
+  const ch = (i: number) => Math.round(255 - (255 - parseInt(h.slice(i, i + 2), 16)) * a).toString(16).padStart(2, '0');
+  return `#${ch(0)}${ch(2)}${ch(4)}`;
+};
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; canEditInfo: boolean }) {
+export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: ReactNode; canEditInfo: boolean; onBundle?: (team: string, o: Order) => void }) {
+  const access = useAccess();
   const t1 = useSpaceData('1', ['orders', 'companies']);
   const t2 = useSpaceData('2', ['orders', 'companies']);
   const t3 = useSpaceData('3', ['orders', 'companies']);
@@ -61,65 +91,337 @@ export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; 
   const coById = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies]);
   const codes = useMemo(() => [...new Set(orders.map((o) => (o.storeCode ?? '').trim()).filter(Boolean))], [orders]);
   const names = useStoreNames(codes, true);
-  const regions = useStoreRegions([...new Set(codes.map((c) => c.slice(0, 4)))]);
+  const prefixes = useMemo(() => [...new Set(codes.map((c) => c.slice(0, 4)).filter((c) => /^\d{4}$/.test(c)))].sort(), [codes]);
+  const regions = useStoreRegions(prefixes);
+  // 동부/서부(REGION)가 아직 없는 보관본은 서버가 거래처 정보를 한 번 다시 불러옴 (7일 보관)
+  const prefSig = prefixes.join(',');
+  useEffect(() => {
+    if (DATA_MODE === 'local' || !prefSig) return;
+    const list = prefSig.split(',');
+    for (let i = 0; i < list.length; i += 30) void httpsCallable(functions, 'storeBranches', { timeout: 300000 })({ codes: list.slice(i, i + 30) }).catch(() => {});
+  }, [prefSig]);
 
-  const [range, setRange] = useState<'open' | '3m' | 'all'>('open');
+  const [range, setRange] = useState<'open' | '1' | '2' | '3' | 'all'>('open');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [teamF, setTeamF] = useState('');
   const [q, setQ] = useState('');
   const today = iso(new Date());
 
   const rows = useMemo(() => {
-    const from3 = addDays(today, -92);
     const out = orders
       .filter((o) => o.orderDate && !o.closed && (o.realOrder || o.erp || o.outStatus))
       .map((o) => {
         const co = coById.get(o.companyId ?? '');
-        const cur = (o.fxCode || co?.exportCurrency || 'USD').toUpperCase();
+        const cur = (/^[A-Z]{3}$/i.test(o.fxCode ?? '') ? o.fxCode! : co?.exportCurrency || 'USD').toUpperCase(); // CURR_CODE 가 '02' 같은 ERP 코드일 때가 있음
         const ship = (o.bundle ? o.bundle.ship : o.ship) ?? {};
         const shipDate = (o.bundle?.shipDate || o.shipDate || '').slice(0, 10);
         const domestic = isDomesticExport(co?.exportForm);
+        const plannedOut = domestic ? shipDate || undefined : ship.etd;
         const outDay = domestic ? (o.shipped || (shipDate && shipDate <= today) ? shipDate || undefined : undefined) : ship.onBoard || ship.onBoardDate ? ship.onBoardDate || ship.etd : undefined;
-        const outDone = domestic ? !!(o.shipped || (shipDate && shipDate <= today)) : !!(ship.onBoard || ship.onBoardDate);
+        const outDone = (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE || domestic ? !!(o.shipped || (shipDate && shipDate <= today)) : !!(ship.onBoard || ship.onBoardDate);
         const stage = outDone ? 3 : o.outStatus === 'approved' ? 2 : 1;
         const start = (o.acceptDate || o.orderDate || '').slice(0, 10);
         const packDone = packShownOf(o);
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
-        return { o, co, cur, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: regions[o.storeCode ?? ''] ?? '' };
+        return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: regions[o.storeCode ?? ''] ?? '' };
       })
-      .filter((r) => (range === 'open' ? r.stage < 3 : range === '3m' ? r.start >= from3 : true))
+      .filter((r) => (range === 'open' ? r.stage < 3 : range === 'all' ? true : r.stage === Number(range)))
+      .filter((r) => (!from || (r.o.orderDate ?? '').slice(0, 10) >= from) && (!to || (r.o.orderDate ?? '').slice(0, 10) <= to))
       .filter((r) => !teamF || r.o.team === teamF)
       .filter((r) => {
         const s = q.trim().toLowerCase();
         if (!s) return true;
         return [r.o.name, r.o.note, r.o.storeCode, names[r.o.storeCode ?? ''], r.co?.name, r.o.bundle?.name].some((x) => (x ?? '').toLowerCase().includes(s));
       });
-    // 주문일 순 · 같은 묶음은 붙여서
-    out.sort((a, b) => a.start.localeCompare(b.start) || (a.o.bundle?.id ?? a.o.id).localeCompare(b.o.bundle?.id ?? b.o.id));
-    const firstOf = new Map<string, number>();
-    out.forEach((r, i) => r.o.bundle && !firstOf.has(r.o.bundle.id) && firstOf.set(r.o.bundle.id, i));
-    return out
-      .map((r, i) => ({ r, k: r.o.bundle ? firstOf.get(r.o.bundle.id)! + i / 10000 : i }))
-      .sort((a, b) => a.k - b.k)
-      .map((x) => x.r);
+    // 주문 넣은 순서 (주문일 → 등록일 → 수출번호) · 최신이 맨 아래
+    out.sort((a, b) => (a.o.orderDate ?? '').localeCompare(b.o.orderDate ?? '') || (a.o.createdAt ?? '').localeCompare(b.o.createdAt ?? '') || (a.o.expNo ?? a.o.id).localeCompare(b.o.expNo ?? b.o.id));
+    return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, coById, regions, names, range, teamF, q, today]);
+  }, [orders, coById, regions, names, range, from, to, teamF, q, today]);
 
-  const save = async (o: T, patch: { boxCount?: number; palletQty?: number }) => {
-    const next = { ...o, ...patch } as T;
-    setPatched((p) => ({ ...p, [`${o.team}|${o.id}`]: next }));
+  type Patch = Record<string, unknown>;
+  /** 여러 주문을 한 번에 저장 (묶음이면 묶음 주문 모두) — undefined · '' 는 지움 */
+  const saveMany = async (items: { o: T; patch: Patch }[]) => {
+    if (!items.length) return;
+    const clean = (v: unknown) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
+    setPatched((p) => {
+      const n = { ...p };
+      for (const { o, patch } of items) {
+        const cur = n[`${o.team}|${o.id}`] ?? o;
+        const next = { ...cur } as Record<string, unknown>;
+        for (const [k, v] of Object.entries(patch)) if (v === undefined || v === '') delete next[k];
+        else next[k] = clean(v);
+        n[`${o.team}|${o.id}`] = next as unknown as T;
+      }
+      return n;
+    });
     if (DATA_MODE === 'local') {
-      const key = o.team === '2' ? 'global-dashboard:v3' : `global-dashboard:v3:t${o.team}`;
-      const all = JSON.parse(localStorage.getItem(key) ?? '{}');
-      all.orders = (all.orders ?? []).map((x: Order) => (x.id === o.id ? { ...x, ...patch } : x));
-      localStorage.setItem(key, JSON.stringify(all));
+      for (const t of new Set(items.map((x) => x.o.team))) {
+        const key = t === '2' ? 'global-dashboard:v3' : `global-dashboard:v3:t${t}`;
+        const all = JSON.parse(localStorage.getItem(key) ?? '{}');
+        all.orders = (all.orders ?? []).map((x: Order) => {
+          const it = items.find((i) => i.o.team === t && i.o.id === x.id);
+          if (!it) return x;
+          const next = { ...x } as Record<string, unknown>;
+          for (const [k, v] of Object.entries(it.patch)) if (v === undefined || v === '') delete next[k];
+          else next[k] = clean(v);
+          return next;
+        });
+        localStorage.setItem(key, JSON.stringify(all));
+      }
       return;
     }
-    const upd: Record<string, number | ReturnType<typeof deleteField>> = {};
-    for (const [k, v] of Object.entries(patch)) upd[k] = v === undefined ? deleteField() : v;
-    await updateDoc(doc(db, physName('orders', o.team), o.id), upd).catch((e) => alert(`못 저장했어요: ${(e as Error).message} (서버 규칙을 새로 올렸는지 확인 — deploy.bat)`));
+    const b = writeBatch(db);
+    for (const { o, patch } of items) {
+      const upd: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(patch)) upd[k] = v === undefined || v === '' ? deleteField() : clean(v);
+      b.update(doc(db, physName('orders', o.team), o.id), upd as Record<string, never>);
+    }
+    await b.commit().catch((e) => alert(`못 저장했어요: ${(e as Error).message} (서버 규칙을 새로 올렸는지 확인 — deploy.bat)`));
   };
-  const hint = canEditInfo ? undefined : '주문 관리에서 수정해 주세요';
+  const save = (o: T, patch: Patch) => saveMany([{ o, patch }]);
+  /** 같은 묶음 주문들 (묶음이 아니면 자기만) */
+  const mates = (o: T) => (o.bundle ? orders.filter((x) => x.team === o.team && x.bundle?.id === o.bundle!.id) : [o]);
+  /** 출고 정보(ON BOARD · 실제 입금일 …): 묶음이면 묶음 ship 에, 아니면 주문 ship 에 — 출고 관리와 같이 바뀜 */
+  const saveShip = (o: T, f: (s: ShipInfo) => ShipInfo) =>
+    saveMany(mates(o).map((x) => (x.bundle ? { o: x, patch: { bundle: { ...x.bundle, ship: f(x.bundle.ship ?? {}) } } } : { o: x, patch: { ship: f(x.ship ?? {}) } })));
+  /** 관리부 출고일: 묶음이면 묶음 출고일 · 오늘까지면 출고 완료 표시도 */
+  const saveShipDate = (o: T, d?: string) =>
+    saveMany(
+      mates(o).map((x) => ({
+        o: x,
+        patch: { ...(x.bundle ? { bundle: { ...x.bundle, shipDate: d || undefined } } : { shipDate: d }), ...(d && d <= today ? { shipped: true } : {}) },
+      })),
+    );
+  const saveAmt = (o: T, k: 'amountForeign' | 'amountKRW', v?: number) => save(o, { [k]: v, amountSource: 'manual' });
+  // ↗ 그 주문으로: 무역사무 = 주문 묶기 · 관리자 = 어느 조든 (그 조로 바꿔서) · 조원 = 내 조 주문만
+  const admin = access.role === 'admin' || DATA_MODE === 'local';
+  const canGo = (o: T) => !!onBundle || admin || o.team === access.viewTeam;
+  const goTo = (o: T) => {
+    if (onBundle) return onBundle(o.team, o);
+    const href = `/orders?c=${o.companyId ?? ''}&o=${o.id}`;
+    if (o.team === access.viewTeam) {
+      window.location.hash = href;
+      return;
+    }
+    if (!admin) return;
+    try {
+      localStorage.setItem('gd:viewTeam', o.team);
+      localStorage.removeItem('gd:viewTeam:label');
+    } catch {
+      /* 무시 */
+    }
+    window.location.hash = href;
+    window.location.reload();
+  };
+  const goLabel = onBundle ? '주문 묶기에서 보기' : '주문 관리에서 보기';
+  const hint = canEditInfo ? undefined : '주문 관리에서 수정해 주세요 — 매장명 옆 ↗ 를 누르면 그 주문으로 가요';
   const loading = [t1, t2, t3].some((s) => !s.ready);
+
+  type R = (typeof rows)[number];
+  type Col = { key: string; label: string; gl?: string; g?: 1 | 2 | 3; bl?: boolean; cls?: string; text: (r: R) => string; cell?: (r: R) => ReactNode; edit?: (r: R) => ReactNode };
+  const manual1 = (r: R) => r.o.amountSource === 'manual';
+  const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
+  const kr = (n?: number) => (n === undefined || n === null ? '' : `₩ ${money(n, 'KRW')}`);
+  const cols: Col[] = [
+    { key: 'y', label: '연도', text: (r) => (r.o.orderDate ?? '').slice(0, 4) },
+    { key: 'code', label: '매장코드', cls: 'mono', text: (r) => r.o.storeCode ?? '', edit: (r) => <TextIn v={r.o.storeCode} onSave={(v) => void save(r.o, { storeCode: v })} /> },
+    {
+      key: 'name',
+      label: '매장명',
+      cls: 'psh-name',
+      text: (r) => names[r.o.storeCode ?? ''] || '',
+      cell: (r) => (
+        <span className="psh-name-in" title={hint}>
+          <span>{names[r.o.storeCode ?? ''] || ''}</span>
+          {canGo(r.o) ? (
+            <button type="button" className="psh-go" title={`${goLabel} (${r.o.team}조)`} onClick={() => goTo(r.o)}>
+              ↗
+            </button>
+          ) : (
+            <span className="psh-go off" title={`${r.o.team}조 주문이라 열 수 없어요`}>
+              {r.o.team}조
+            </span>
+          )}
+        </span>
+      ),
+    },
+    { key: 'od', label: '주문일', cls: 'c', text: (r) => md(r.o.orderDate), edit: (r) => <DateIn v={r.o.orderDate} onSave={(v) => v && void save(r.o, { orderDate: v })} /> },
+    { key: 'f1', label: '외화', gl: '주문금액', g: 1, bl: true, cls: 'r', text: (r) => (r.stage === 1 ? fg(r, manual1(r) ? r.o.amountForeign : r.o.planForeign ?? r.o.amountForeign) : ''), edit: (r) => (r.stage === 1 ? <NumIn v={manual1(r) ? r.o.amountForeign : r.o.planForeign ?? r.o.amountForeign} onSave={(v) => void saveAmt(r.o, 'amountForeign', v)} /> : null) },
+    { key: 'k1', label: '원화', gl: '주문금액', g: 1, cls: 'r', text: (r) => (r.stage === 1 ? kr(manual1(r) ? r.o.amountKRW : r.o.planKRW ?? r.o.amountKRW) : ''), edit: (r) => (r.stage === 1 ? <NumIn v={manual1(r) ? r.o.amountKRW : r.o.planKRW ?? r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
+    { key: 'lead', label: '예정 소요시간', g: 1, cls: 'c', text: (r) => (r.stage === 1 ? `${bizDays(r.start, r.plan)}일` : ''), edit: (r) => (r.stage === 1 ? <NumIn v={bizDays(r.start, r.plan)} onSave={(v) => v !== undefined && void save(r.o, { packing: addBiz(r.start, v) })} /> : null) },
+    { key: 'plan', label: '패킹완료 예정일', g: 1, cls: 'c', text: (r) => (r.stage === 1 ? md(r.plan) : ''), edit: (r) => (r.stage === 1 ? <DateIn v={r.plan} onSave={(v) => void save(r.o, { packing: v })} /> : null) },
+    { key: 'f2', label: '외화', gl: '패킹 완료 금액', g: 2, bl: true, cls: 'r', text: (r) => (r.stage === 2 ? fg(r, r.o.amountForeign) : ''), edit: (r) => (r.stage === 2 ? <NumIn v={r.o.amountForeign} onSave={(v) => void saveAmt(r.o, 'amountForeign', v)} /> : null) },
+    { key: 'k2', label: '원화', gl: '패킹 완료 금액', g: 2, cls: 'r', text: (r) => (r.stage === 2 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 2 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
+    { key: 'b2', label: '박스 수', g: 2, cls: 'psh-in', text: (r) => (r.stage === 2 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 2 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
+    { key: 'pd', label: '패킹 완료일', g: 2, cls: 'c', text: (r) => (r.stage === 2 ? md(r.packDone) : ''), edit: (r) => (r.stage < 3 ? <DateIn v={r.packDone} onSave={(v) => void save(r.o, v ? { packListDone: true, packDoneOn: v } : { packDoneOn: undefined })} /> : null) },
+    { key: 'note', label: '비고', cls: 'psh-in psh-note', text: (r) => r.o.schedNote ?? '', cell: (r) => <TextIn v={r.o.schedNote} onSave={(v) => void save(r.o, { schedNote: v })} /> },
+    { key: 'f3', label: '외화', gl: '출고 완료 금액', g: 3, bl: true, cls: 'r', text: (r) => (r.stage === 3 ? fg(r, r.o.amountForeign) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountForeign} onSave={(v) => void saveAmt(r.o, 'amountForeign', v)} /> : null) },
+    { key: 'k3', label: '원화', gl: '출고 완료 금액', g: 3, cls: 'r', text: (r) => (r.stage === 3 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
+    { key: 'b3', label: '박스 수', g: 3, cls: 'psh-in', text: (r) => (r.stage === 3 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 3 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
+    {
+      key: 'out',
+      label: '출고일자',
+      g: 3,
+      cls: 'c',
+      text: (r) => (r.stage === 3 ? md(r.outDay) : ''),
+      // 관리자: 출고일자를 넣으면 출고 칸으로 넘어감 — 직수출 = ON BOARD 날짜 · 구매확인서/특판 = 관리부 출고일 (출고 관리 · 주문 관리와 같이 바뀜)
+      edit: (r) => (
+        <DateIn
+          v={r.stage === 3 ? r.outDay : undefined}
+          ph={r.stage < 3 && r.plannedOut ? `${md(r.plannedOut)} 예정` : undefined}
+          onSave={(v) => void (r.domestic ? saveShipDate(r.o, v) : saveShip(r.o, (s) => ({ ...s, onBoard: !!v, onBoardDate: v || undefined })))}
+        />
+      ),
+    },
+    { key: 'fx', label: '송금일자', bl: true, cls: 'c', text: (r) => md(r.fxDate), edit: (r) => <DateIn v={r.fxDate} onSave={(v) => void saveShip(r.o, (s) => ({ ...s, fxDate: v || undefined }))} /> },
+    { key: 'reg', label: '동부/서부', cls: 'c', text: (r) => r.region },
+    { key: 'pal', label: '팔렛트 수량', cls: 'psh-in', text: (r) => (r.o.palletQty != null ? String(r.o.palletQty) : ''), cell: (r) => <NumIn v={r.o.palletQty} onSave={(v) => void save(r.o, { palletQty: v })} /> },
+  ];
+
+  // 열마다 거르기 (엑셀처럼 값 고르기) — 빼 둔 값 목록
+  const [hide, setHide] = useState<Record<string, string[]>>({});
+  const [pop, setPop] = useState<{ key: string; x: number; y: number } | null>(null);
+  // 묶음(색) 거르기도 같은 방식 — 값 = 묶음 이름 (조 · 색으로 구분)
+  const NOB = '(묶음 없음)';
+  const bundleOf = (r: R) => (r.o.bundle ? `${r.o.bundle.name || '묶음'} · ${r.o.team}조` : NOB);
+  const bundleColor = useMemo(() => {
+    const m: Record<string, string> = {};
+    rows.forEach((r) => r.o.bundle && (m[bundleOf(r)] = r.o.bundle.color || '#999'));
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows]);
+  const shown = rows.filter((r) => cols.every((c) => !hide[c.key]?.length || !hide[c.key].includes(c.text(r) || BLANK)) && !(hide.__bundle ?? []).includes(bundleOf(r)));
+  const anyHide = Object.values(hide).some((v) => v.length);
+
+  // 최신(맨 아래)부터 보이게 — 처음 · 거르기가 바뀔 때 맨 아래로
+  const wrap = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (w) w.scrollTop = w.scrollHeight;
+  }, [shown.length, range, from, to, teamF, loading]);
+
+  // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
+  const [sel, setSel] = useState<{ r0: number; c0: number; r1: number; c1: number } | null>(null);
+  const dragging = useRef(false);
+  useEffect(() => setSel(null), [shown.length, range, teamF]);
+  useEffect(() => {
+    const up = () => (dragging.current = false);
+    document.addEventListener('mouseup', up);
+    return () => document.removeEventListener('mouseup', up);
+  }, []);
+  const box = sel && { ra: Math.min(sel.r0, sel.r1), rb: Math.max(sel.r0, sel.r1), ca: Math.min(sel.c0, sel.c1), cb: Math.max(sel.c0, sel.c1) };
+  const inSel = (ri: number, ci: number) => !!box && ri >= box.ra && ri <= box.rb && ci >= box.ca && ci <= box.cb;
+  const rowBg = (r: R) => (r.o.bundle?.color ? blend(r.o.bundle.color, 0.18) : '');
+  const selCells = () => {
+    if (!box) return [];
+    const out: { r: R; c: Col; t: string }[][] = [];
+    for (let ri = box.ra; ri <= Math.min(box.rb, shown.length - 1); ri++) out.push(cols.slice(box.ca, box.cb + 1).map((c) => ({ r: shown[ri], c, t: c.text(shown[ri]) })));
+    return out;
+  };
+  const sums = (() => {
+    if (!box) return null;
+    const by = new Map<string, number>();
+    let cells = 0;
+    let nums = 0;
+    for (const line of selCells())
+      for (const x of line) {
+        cells++;
+        const v = numOf(x.t);
+        if (!v || ['y', 'code'].includes(x.c.key)) continue;
+        nums++;
+        by.set(v.sym, (by.get(v.sym) ?? 0) + v.n);
+      }
+    return { cells, nums, by: [...by.entries()] };
+  })();
+  const copySel = (e?: ClipboardEvent) => {
+    const lines = selCells();
+    if (!lines.length) return false;
+    const tsv = lines.map((l) => l.map((x) => (numOf(x.t) && !['y', 'code'].includes(x.c.key) ? String(numOf(x.t)!.n) : x.t)).join('\t')).join('\r\n');
+    const html =
+      '<html><head><meta charset="utf-8"></head><body><table style="border-collapse:collapse">' +
+      lines
+        .map((l) => {
+          const bg = rowBg(l[0].r);
+          return (
+            '<tr>' +
+            l
+              .map((x) => {
+                const v = ['y', 'code'].includes(x.c.key) ? null : numOf(x.t);
+                const st = [bg ? `background:${bg}` : '', 'border:.5pt solid #d9d0cd', 'font-size:10pt'];
+                if (v) {
+                  const d = /\.\d/.test(x.t) ? '0.00' : '0';
+                  const fmt = `${v.sym ? `\\0022${v.sym}\\0022\\ ` : ''}\\#\\,\\#\\#${d === '0' ? '0' : '0\\.00'}`; // \0022 = 따옴표 (style 안에서 안 깨지게)
+                  st.push(`mso-number-format:'${fmt}'`, 'text-align:right');
+                  return `<td style="${st.join(';')}" x:num="${v.n}">${v.n}</td>`;
+                }
+                if (['y', 'code'].includes(x.c.key)) st.push("mso-number-format:'\\@'");
+                return `<td style="${st.join(';')}">${esc(x.t)}</td>`;
+              })
+              .join('') +
+            '</tr>'
+          );
+        })
+        .join('') +
+      '</table></body></html>';
+    if (e?.clipboardData) {
+      e.clipboardData.setData('text/plain', tsv);
+      e.clipboardData.setData('text/html', html);
+      e.preventDefault();
+    } else if (navigator.clipboard && 'write' in navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+      void navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([tsv], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+    } else void navigator.clipboard?.writeText(tsv);
+    return true;
+  };
+  const copyRef = useRef(copySel);
+  copyRef.current = copySel;
+  useEffect(() => {
+    const onCopy = (e: ClipboardEvent) => {
+      const a = document.activeElement as HTMLElement | null;
+      if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+      copyRef.current(e);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSel(null);
+    document.addEventListener('copy', onCopy);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('copy', onCopy);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, []);
+  const [copied, setCopied] = useState(false);
+
+  const head = (c: Col) => {
+    const on = !!hide[c.key]?.length;
+    return (
+      <span className="psh-h">
+        {c.label}
+        <button
+          type="button"
+          className={`psh-fbtn ${on ? 'on' : ''}`}
+          title="이 열 거르기"
+          onClick={(e) => {
+            const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setPop(pop?.key === c.key ? null : { key: c.key, x: Math.min(b.left, window.innerWidth - 250), y: b.bottom + 4 });
+          }}
+        >
+          ▾
+        </button>
+      </span>
+    );
+  };
+  const thCls = (c: Col, extra = '') => [c.g ? `g${c.g}` : '', c.bl ? 'bl' : '', extra].filter(Boolean).join(' ') || undefined;
+  const row1: ReactNode[] = [];
+  cols.forEach((c, i) => {
+    if (!c.gl) row1.push(<th key={c.key} rowSpan={2} className={thCls(c)}>{head(c)}</th>);
+    else if (cols[i - 1]?.gl !== c.gl) {
+      const n = cols.filter((x) => x.gl === c.gl).length;
+      row1.push(<th key={`g-${c.key}`} colSpan={n} className={thCls(c, 'grp')}>{c.gl}</th>);
+    }
+  });
+  const bundleCol: Col = { key: '__bundle', label: '묶음 (색)', text: bundleOf };
+  const popCol = pop && (pop.key === '__bundle' ? bundleCol : cols.find((c) => c.key === pop.key));
 
   return (
     <div className="psh">
@@ -129,7 +431,9 @@ export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; 
           {(
             [
               ['open', '출고 전'],
-              ['3m', '최근 3개월'],
+              ['1', '주문'],
+              ['2', '패킹'],
+              ['3', '출고'],
               ['all', '전체'],
             ] as const
           ).map(([k, l]) => (
@@ -137,6 +441,16 @@ export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; 
               {l}
             </button>
           ))}
+        </span>
+        <span className="psh-dates" title="주문일 기간">
+          주문일
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />~
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+          {(from || to) && (
+            <button type="button" className="link small" onClick={() => (setFrom(''), setTo(''))}>
+              ✕
+            </button>
+          )}
         </span>
         <select value={teamF} onChange={(e) => setTeamF(e.target.value)}>
           <option value="">조 전체</option>
@@ -147,99 +461,81 @@ export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; 
           ))}
         </select>
         <input className="search" placeholder="🔍 매장 · 업체 · 주문 · 매장코드" value={q} onChange={(e) => setQ(e.target.value)} />
-        <span className="muted small">{rows.length}줄</span>
+        <button
+          type="button"
+          className={`psh-bbtn psh-fbtn-b ${hide.__bundle?.length ? 'on' : ''}`}
+          onClick={(e) => {
+            const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            setPop(pop?.key === '__bundle' ? null : { key: '__bundle', x: Math.min(b.left, window.innerWidth - 250), y: b.bottom + 4 });
+          }}
+        >
+          🎨 묶음 ▾
+        </button>
+        {anyHide && (
+          <button type="button" className="link small" onClick={() => setHide({})}>
+            열 거르기 모두 풀기
+          </button>
+        )}
+        <span className="muted small">{shown.length}줄</span>
       </div>
       <p className="muted small psh-help">
-        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 팔렛트 수량만 여기서 적어요.
+        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
       </p>
       {loading && !orders.length ? (
         <p className="muted small">불러오는 중…</p>
       ) : (
-        <div className="psh-wrap">
-          <table className="psh-t">
+        <div className="psh-wrap" ref={wrap}>
+          <table
+            className="psh-t"
+            onMouseDown={(e) => {
+              const td = (e.target as HTMLElement).closest('td[data-c]') as HTMLElement | null;
+              if (!td || e.button !== 0) return;
+              if (/^(INPUT|BUTTON)$/.test((e.target as HTMLElement).tagName)) return;
+              e.preventDefault();
+              (document.activeElement as HTMLElement | null)?.blur?.();
+              const ri = Number(td.dataset.r);
+              const ci = Number(td.dataset.c);
+              dragging.current = true;
+              setSel(e.shiftKey && sel ? { ...sel, r1: ri, c1: ci } : { r0: ri, c0: ci, r1: ri, c1: ci });
+            }}
+            onMouseOver={(e) => {
+              if (!dragging.current) return;
+              const td = (e.target as HTMLElement).closest('td[data-c]') as HTMLElement | null;
+              if (!td) return;
+              const ri = Number(td.dataset.r);
+              const ci = Number(td.dataset.c);
+              setSel((s) => (s && (s.r1 !== ri || s.c1 !== ci) ? { ...s, r1: ri, c1: ci } : s));
+            }}
+          >
             <thead>
+              <tr>{row1}</tr>
               <tr>
-                <th rowSpan={2}>연도</th>
-                <th rowSpan={2}>매장코드</th>
-                <th rowSpan={2}>매장명</th>
-                <th rowSpan={2}>주문일</th>
-                <th colSpan={2} className="g1">주문금액</th>
-                <th rowSpan={2} className="g1">예정 소요시간</th>
-                <th rowSpan={2} className="g1">패킹완료 예정일</th>
-                <th colSpan={2} className="g2">패킹 완료 금액</th>
-                <th rowSpan={2} className="g2">박스 수</th>
-                <th rowSpan={2} className="g2">패킹 완료일</th>
-                <th rowSpan={2}>비고</th>
-                <th colSpan={2} className="g3">출고 완료 금액</th>
-                <th rowSpan={2} className="g3">박스 수</th>
-                <th rowSpan={2} className="g3">출고일자</th>
-                <th rowSpan={2}>송금일자</th>
-                <th rowSpan={2}>동부/서부</th>
-                <th rowSpan={2}>팔렛트 수량</th>
-              </tr>
-              <tr>
-                <th className="g1">외화</th>
-                <th className="g1">원화</th>
-                <th className="g2">외화</th>
-                <th className="g2">원화</th>
-                <th className="g3">외화</th>
-                <th className="g3">원화</th>
+                {cols
+                  .filter((c) => c.gl)
+                  .map((c) => (
+                    <th key={c.key} className={thCls(c)}>
+                      {head(c)}
+                    </th>
+                  ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ o, cur, stage, start, plan, packDone, outDay, fxDate, region }) => {
-                const fg = (n?: number) => (n === undefined ? '' : `${SYM[cur] ?? cur} ${money(n, cur)}`);
-                const kr = (n?: number) => (n === undefined ? '' : `₩ ${money(n, 'KRW')}`);
-                const s1 = stage === 1;
-                const s2 = stage === 2;
-                const s3 = stage === 3;
+              {shown.map((r, ri) => {
+                const o = r.o;
                 const bg = o.bundle?.color ? `${o.bundle.color}2e` : undefined;
-                const ro = (v: ReactNode, cls = '') => (
-                  <td className={cls} title={hint}>
-                    {v}
-                  </td>
-                );
-                const box = (
-                  <td className="psh-in">
-                    <NumIn v={o.boxCount} step={1} onSave={(v) => void save(o, { boxCount: v })} />
-                  </td>
-                );
                 return (
-                  <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={o.bundle ? `묶음: ${o.bundle.name || '묶음'} (${o.team}조)` : `${o.team}조`}>
-                    {ro((o.orderDate ?? '').slice(0, 4))}
-                    {ro(o.storeCode ?? '', 'mono')}
-                    {ro(names[o.storeCode ?? ''] || '', 'psh-name')}
-                    {ro(md(o.orderDate))}
-                    {ro(s1 ? fg(o.planForeign ?? o.amountForeign) : '', 'r')}
-                    {ro(s1 ? kr(o.planKRW ?? o.amountKRW) : '', 'r')}
-                    {ro(s1 ? `${bizDays(start, plan)}일` : '', 'c')}
-                    {ro(s1 ? md(plan) : '', 'c')}
-                    {ro(s2 ? fg(o.amountForeign) : '', 'r')}
-                    {ro(s2 ? kr(o.amountKRW) : '', 'r')}
-                    {s2 ? box : ro('')}
-                    {ro(s2 ? md(packDone) : '', 'c')}
-                    {ro(
-                      <>
-                        {o.name}
-                        {o.note && <small className="muted"> · {o.note}</small>}
-                      </>,
-                      'psh-note',
-                    )}
-                    {ro(s3 ? fg(o.amountForeign) : '', 'r')}
-                    {ro(s3 ? kr(o.amountKRW) : '', 'r')}
-                    {s3 ? box : ro('')}
-                    {ro(s3 ? md(outDay) : '', 'c')}
-                    {ro(md(fxDate), 'c')}
-                    {ro(region, 'c')}
-                    <td className="psh-in">
-                      <NumIn v={o.palletQty} step={0.1} onSave={(v) => void save(o, { palletQty: v })} />
-                    </td>
+                  <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
+                    {cols.map((c, ci) => (
+                      <td key={c.key} data-r={ri} data-c={ci} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
+                        {c.cell ? c.cell(r) : admin && c.edit ? c.edit(r) : c.text(r)}
+                      </td>
+                    ))}
                   </tr>
                 );
               })}
-              {!rows.length && (
+              {!shown.length && (
                 <tr>
-                  <td colSpan={20} className="muted small c">
+                  <td colSpan={cols.length} className="muted small c">
                     해당하는 주문이 없어요
                   </td>
                 </tr>
@@ -248,12 +544,130 @@ export default function PackSchedule({ tabs, canEditInfo }: { tabs?: ReactNode; 
           </table>
         </div>
       )}
+      {sums && (sums.cells > 1 || sums.nums > 0) && (
+        <div className="psh-sum">
+          <span>{sums.cells}칸</span>
+          {sums.nums > 0 && <span>숫자 {sums.nums}개</span>}
+          {sums.by.map(([sym, n]) => (
+            <b key={sym}>
+              합계 {sym ? `${sym} ` : ''}
+              {n.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+            </b>
+          ))}
+          <button
+            type="button"
+            className="link small"
+            onClick={() => {
+              copySel();
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? '✓ 복사됨' : '📋 복사 (Ctrl+C)'}
+          </button>
+          <button type="button" className="link small" onClick={() => setSel(null)}>
+            ✕
+          </button>
+        </div>
+      )}
+      {pop && popCol && (
+        <FilterPop
+          x={pop.x}
+          y={pop.y}
+          label={popCol.label}
+          values={[...new Set(rows.map((r) => popCol.text(r) || BLANK))]}
+          hidden={hide[popCol.key] ?? []}
+          colors={popCol.key === '__bundle' ? bundleColor : undefined}
+          onChange={(h) => setHide((m) => ({ ...m, [popCol.key]: h }))}
+          onClose={() => setPop(null)}
+        />
+      )}
     </div>
   );
 }
 
+/** 열 거르기 창: 값마다 체크 (엑셀 필터처럼) */
+function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: { x: number; y: number; label: string; values: string[]; hidden: string[]; colors?: Record<string, string>; onChange: (h: string[]) => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.psh-fbtn, .psh-fbtn-b')) onClose();
+    };
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    document.addEventListener('mousedown', down);
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('mousedown', down);
+      document.removeEventListener('keydown', key);
+    };
+  }, [onClose]);
+  const num = (v: string) => Number(v.replace(/[^\d.\-/]/g, '').replace('/', '.'));
+  const sorted = [...values].sort((a, b) => (a === BLANK ? 1 : b === BLANK ? -1 : Number.isFinite(num(a)) && Number.isFinite(num(b)) && /\d/.test(a) && /\d/.test(b) ? num(a) - num(b) : a.localeCompare(b, 'ko')));
+  const list = sorted.filter((v) => !q.trim() || v.toLowerCase().includes(q.trim().toLowerCase()));
+  const hid = new Set(hidden);
+  return (
+    <div className="psh-pop" ref={ref} style={{ left: x, top: Math.min(y, window.innerHeight - 340) }}>
+      <b className="small">{label}</b>
+      <input autoFocus placeholder="🔍 값 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="psh-pop-acts">
+        <button type="button" className="link small" onClick={() => onChange(hidden.filter((h) => !list.includes(h)))}>
+          모두 고르기
+        </button>
+        <button type="button" className="link small" onClick={() => onChange([...new Set([...hidden, ...list])])}>
+          모두 빼기
+        </button>
+        {q.trim() && (
+          <button type="button" className="link small" onClick={() => onChange(sorted.filter((v) => !list.includes(v)))}>
+            찾은 것만
+          </button>
+        )}
+      </div>
+      <div className="psh-pop-list">
+        {list.map((v) => (
+          <label key={v}>
+            <input type="checkbox" checked={!hid.has(v)} onChange={(e) => onChange(e.target.checked ? hidden.filter((h) => h !== v) : [...hidden, v])} />
+            {colors && <i className="psh-sw" style={{ background: colors[v] ?? 'transparent', borderStyle: colors[v] ? 'solid' : 'dashed' }} />}
+            <span>{v}</span>
+          </label>
+        ))}
+        {!list.length && <span className="muted small">없어요</span>}
+      </div>
+    </div>
+  );
+}
+
+/** 날짜 칸 (관리자): 고르면 바로 저장 · 지우면 비움 */
+function DateIn({ v, ph, onSave }: { v?: string; ph?: string; onSave: (v: string | undefined) => void }) {
+  const cur = (v ?? '').slice(0, 10);
+  return (
+    <span className="psh-date">
+      <input
+        type="date"
+        value={cur}
+        onChange={(e) => e.target.value !== cur && onSave(e.target.value || undefined)}
+        className={cur ? '' : 'empty'}
+      />
+      {!cur && ph && <i>{ph}</i>}
+    </span>
+  );
+}
+
+/** 글 칸 (비고): 다 쓰고 나가거나 Enter 를 누르면 저장 */
+function TextIn({ v, onSave }: { v?: string; onSave: (v: string | undefined) => void }) {
+  const [t, setT] = useState<string | null>(null);
+  const shown = t ?? v ?? '';
+  const done = () => {
+    if (t === null) return;
+    const n = t.trim();
+    setT(null);
+    if (n !== (v ?? '')) onSave(n || undefined);
+  };
+  return <input className="psh-text" value={shown} title={shown || undefined} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+}
+
 /** 숫자 칸: 다 쓰고 나가거나 Enter 를 누르면 저장 */
-function NumIn({ v, step, onSave }: { v?: number; step: number; onSave: (v: number | undefined) => void }) {
+function NumIn({ v, onSave }: { v?: number; onSave: (v: number | undefined) => void }) {
   const [t, setT] = useState<string | null>(null);
   const shown = t ?? (v === undefined || v === null ? '' : String(v));
   const done = () => {
@@ -263,5 +677,5 @@ function NumIn({ v, step, onSave }: { v?: number; step: number; onSave: (v: numb
     if (n !== undefined && !Number.isFinite(n)) return;
     if (n !== v) onSave(n);
   };
-  return <input inputMode="decimal" step={step} value={shown} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+  return <input inputMode="decimal" value={shown} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
 }

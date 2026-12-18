@@ -1,7 +1,7 @@
 // 무역사무 › 🚚 출고 관리 › 🔗 주문 묶기
 //   조(1 · 2 · 3) → 업체 → 그 업체 진행 중 주문을 골라 같이 출고로 묶기 · 묶음에서 빼기
 //   저장: 그 조 주문 문서의 bundle 만 (조원 주문 관리에도 바로 묶여서 보임)
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { deleteField, doc, writeBatch } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE, useSpaceData } from '../data/store';
@@ -36,9 +36,33 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
   const orders = useMemo(() => ((sp.data.orders as Order[] | undefined) ?? []).map((o) => patched[`${team}|${o.id}`] ?? o), [sp.data.orders, patched, team]);
   const companies = (sp.data.companies as Company[] | undefined) ?? [];
   const coName = (id?: string) => companies.find((c) => c.id === id)?.name ?? '업체 없음';
-  const [co, setCo] = useState('');
+  // 패킹스케줄 ↗ 로 오면 그 업체 · 주문을 바로 (한 번만)
+  const [co, setCo] = useState(() => {
+    try {
+      const v = localStorage.getItem('gd:tbundleCo') ?? '';
+      localStorage.removeItem('gd:tbundleCo');
+      return v;
+    } catch {
+      return '';
+    }
+  });
+  const [focusId] = useState(() => {
+    try {
+      const v = localStorage.getItem('gd:tbundleFocus') ?? '';
+      localStorage.removeItem('gd:tbundleFocus');
+      return v;
+    } catch {
+      return '';
+    }
+  });
   const [q, setQ] = useState('');
   const [showDone, setShowDone] = useState(false);
+  // ↗ 로 온 주문이 이미 출고 · 완료면 '완료 · 출고된 주문도' 를 켜 둠
+  const focusOrder = orders.find((o) => o.id === focusId);
+  const focusHidden = !!focusOrder && (focusOrder.closed || focusOrder.shipped);
+  useEffect(() => {
+    if (focusHidden) setShowDone(true);
+  }, [focusHidden]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
   const [msg, setMsg] = useState('');
@@ -167,11 +191,11 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
                         🔗 {u.bundle.name || '묶음'} <span className="muted small">· {u.orders.length}개</span>
                       </label>
                       {u.orders.map((o) => (
-                        <Row key={o.id} o={o} on={sel.has(o.id)} toggle={() => toggle([o.id])} amt={amt(o)} />
+                        <Row key={o.id} focus={o.id === focusId} o={o} on={sel.has(o.id)} toggle={() => toggle([o.id])} amt={amt(o)} />
                       ))}
                     </div>
                   ) : (
-                    <Row key={u.orders[0].id} o={u.orders[0]} on={sel.has(u.orders[0].id)} toggle={() => toggle([u.orders[0].id])} amt={amt(u.orders[0])} />
+                    <Row key={u.orders[0].id} focus={u.orders[0].id === focusId} o={u.orders[0]} on={sel.has(u.orders[0].id)} toggle={() => toggle([u.orders[0].id])} amt={amt(u.orders[0])} />
                   ),
                 )}
               </>
@@ -197,9 +221,9 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
   );
 }
 
-function Row({ o, on, toggle, amt }: { o: Order; on: boolean; toggle: () => void; amt: string }) {
+function Row({ o, on, toggle, amt, focus }: { o: Order; on: boolean; toggle: () => void; amt: string; focus?: boolean }) {
   return (
-    <label className={`tbd-row ${on ? 'on' : ''}`}>
+    <label className={`tbd-row ${on ? 'on' : ''} ${focus ? 'focus' : ''}`} ref={focus ? (el) => el?.scrollIntoView({ block: 'center' }) : undefined}>
       <input type="checkbox" checked={on} onChange={toggle} />
       <span className="tbd-n">{o.name}</span>
       <span className="muted small mono">{(o.orderDate ?? '').replace(/-/g, '.').slice(2)}</span>

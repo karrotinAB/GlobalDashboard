@@ -18,13 +18,50 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 /** 'N.DD까지 주문 필요' — 지났는데 아직 연결한 주문이 없으면 빨갛게 */
-function DueTag({ kind, openDate, lead, linked }: { kind: string; openDate?: string; lead?: number; linked: boolean }) {
-  const due = orderDueOf(kind, openDate, lead);
-  if (!due) return null;
+//   눌러서 날짜를 직접 고칠 수 있음 (항목마다 · 누구나) — 고친 날짜는 진하게, ↺ 로 자동 계산으로 되돌리기
+function DueTag({ kind, openDate, lead, linked, own, onSave }: { kind: string; openDate?: string; lead?: number; linked: boolean; own?: string; onSave?: (v: string | undefined) => void }) {
+  const [edit, setEdit] = useState(false);
+  const auto = orderDueOf(kind, openDate, lead);
+  const due = own || auto;
+  const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
+  if (edit && onSave)
+    return (
+      <span className="op-due-edit" onClick={stop} onKeyDown={stop}>
+        <input
+          type="date"
+          autoFocus
+          defaultValue={due}
+          onBlur={(e) => {
+            setEdit(false);
+            const v = e.target.value;
+            if (v && v !== due) onSave(v === auto ? undefined : v);
+          }}
+          onKeyDown={(e) => (e.key === 'Enter' ? (e.target as HTMLInputElement).blur() : e.key === 'Escape' && setEdit(false))}
+        />
+      </span>
+    );
+  if (!due)
+    return onSave ? (
+      <button type="button" className="op-due add" onClick={(e) => (stop(e), setEdit(true))} title="주문 기한 직접 넣기">
+        + 기한
+      </button>
+    ) : null;
   const late = !linked && due < todayIso();
+  const why = own ? `직접 고친 날짜${auto ? ` (자동 계산: ${dot(auto)})` : ''}` : `오픈일 ${dot(openDate)} − 1주 − 리드타임 ${lead}일 = release ${dot(releaseDate(openDate, lead))} → 이 항목은 거기서 더 빼서 ${dot(due)}`;
   return (
-    <span className={`op-due ${late ? 'late' : ''} ${linked ? 'ok' : ''}`} title={`오픈일 ${dot(openDate)} − 1주 − 리드타임 ${lead}일 = release ${dot(releaseDate(openDate, lead))} → 이 항목은 거기서 더 빼서 ${dot(due)}`}>
-      {Number(due.slice(5, 7))}.{Number(due.slice(8, 10))}까지 주문 필요
+    <span className="op-due-wrap">
+      <span
+        className={`op-due ${late ? 'late' : ''} ${linked ? 'ok' : ''} ${own ? 'own' : ''} ${onSave ? 'can' : ''}`}
+        title={onSave ? `${why} · 눌러서 날짜 고치기` : why}
+        onClick={onSave ? (e) => (stop(e), setEdit(true)) : undefined}
+      >
+        {Number(due.slice(5, 7))}.{Number(due.slice(8, 10))}까지 주문 필요{onSave && ' ✎'}
+      </span>
+      {own && onSave && (
+        <button type="button" className="op-due-reset" title={auto ? `자동 계산(${dot(auto)})으로 되돌리기` : '직접 넣은 기한 지우기'} onClick={(e) => (stop(e), onSave(undefined))}>
+          ↺
+        </button>
+      )}
     </span>
   );
 }
@@ -248,7 +285,7 @@ function StoreCard({ s, all, lead, erpLead, c, orders, orderById, linkCount, can
             <div className="op-sec-name">
               <b>{sec.label}</b>
               {canRemoveSec(sec, c) && sec.kind !== 'custom' && <span className="tag gray small">선택</span>}
-              <DueTag kind={sec.kind} openDate={s.openDate} lead={lead} linked={!!sec.orderIds.length} />
+              <DueTag kind={sec.kind} openDate={s.openDate} lead={lead} linked={!!sec.orderIds.length} own={sec.due} onSave={canEdit ? (v) => setSec(sec.id, (x) => ({ ...x, due: v })) : undefined} />
             </div>
             {/* 주문 칸: 칸 전체를 누르면 주문 고르기 창 */}
             <div
@@ -551,7 +588,7 @@ function MultiView({ stores, all, leadOf, erpLeadOf, companies, orders, orderByI
                     tabIndex={canEdit ? 0 : undefined}
                     onClick={() => canEdit && setPick({ label, store: st.id })}
                   >
-                    {sec && <DueTag kind={sec.kind} openDate={st.openDate} lead={leadOf(st)} linked={!!sec.orderIds.length} />}
+                    {sec && <DueTag kind={sec.kind} openDate={st.openDate} lead={leadOf(st)} linked={!!sec.orderIds.length} own={sec.due} onSave={canEdit ? (v) => void saveOpenStore({ ...st, sections: st.sections.map((x) => (x.id === sec.id ? { ...x, due: v } : x)) }) : undefined} />}
                     {own.map((oid) => chip(oid, () => saveSec(st, label, (ids) => ids.filter((x) => x !== oid))))}
                     {!own.length && <span className="op-slot-ph">{canEdit ? (sec ? '+ 이 매장만' : '+ (항목 없음)') : '-'}</span>}
                   </div>

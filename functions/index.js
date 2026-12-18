@@ -573,7 +573,7 @@ import { branchesOf } from './branches.js';
 
 export const storeBranches = onCall({ region: REGION, timeoutSeconds: 300 }, async (req) => {
   const role = await roleOf(req);
-  if (!['admin', 'member', 'lead', 'director'].includes(role)) throw new HttpsError('permission-denied', '대시보드 사용자만');
+  if (!['admin', 'member', 'lead', 'director', 'trade'].includes(role)) throw new HttpsError('permission-denied', '대시보드 사용자만');
   const codes = (Array.isArray(req.data?.codes) ? req.data.codes : []).map((c) => String(c).trim()).filter((c) => /^\d{4}$/.test(c)).slice(0, 30);
   const refresh = !!req.data?.refresh;
   const key = await apiKey();

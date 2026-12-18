@@ -74,7 +74,20 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
             <p className="muted">1~3조 주문을 해외 주문 건 스케줄 모양으로 봐요 (보기 전용 · 박스 수 · 팔렛트 수량만 적어요).</p>
           </div>
         </div>
-        <PackSchedule tabs={bar('sched')} canEditInfo={!readOnly} />
+        <PackSchedule
+          tabs={bar('sched')}
+          canEditInfo={!readOnly}
+          onBundle={(team, o) => {
+            try {
+              localStorage.setItem('gd:tbundleTeam', team);
+              localStorage.setItem('gd:tbundleCo', o.companyId ?? '');
+              localStorage.setItem('gd:tbundleFocus', o.id);
+            } catch {
+              /* 무시 */
+            }
+            pickTab('bundle');
+          }}
+        />
       </div>
     );
   if (tab === 'bundle' && !readOnly)
