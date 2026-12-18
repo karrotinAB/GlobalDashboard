@@ -157,6 +157,8 @@ function Record({ email, period, who }: { email: string; period: Period; who?: {
   const name = useFullName(email);
   const cfg = usePettyCfg();
   const purposes = cfg?.purposes?.length ? cfg.purposes : DEFAULT_PURPOSES;
+  // 전도금 내역 칸에서는 '교통비'를 안 고르게 (교통비는 아래 교통비 칸에서) — 관리 탭 항목에는 그대로
+  const expensePurposes = purposes.filter((p) => p !== '교통비');
   const all = usePettyEntries(email);
   const pk = periodKey(period);
   const rows = useMemo(() => (all ?? []).filter((e) => entryPeriod(e) === pk), [all, pk]);
@@ -186,7 +188,7 @@ function Record({ email, period, who }: { email: string; period: Period; who?: {
             <span className="muted small">합계 {won(sum(expenses)) || '₩0'}</span>
           </div>
           <EntryTable kind="expense" rows={expenses} purposes={purposes} />
-          <AddEntry kind="expense" email={email} name={name} purposes={purposes} defDate={defDate} curs={curs} fx={fx} period={period} />
+          <AddEntry kind="expense" email={email} name={name} purposes={expensePurposes} defDate={defDate} curs={curs} fx={fx} period={period} />
         </section>
         <section className="card pc-section">
           <div className="pc-sec-head">
