@@ -101,7 +101,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     for (let i = 0; i < list.length; i += 30) void httpsCallable(functions, 'storeBranches', { timeout: 300000 })({ codes: list.slice(i, i + 30) }).catch(() => {});
   }, [prefSig]);
 
-  const [range, setRange] = useState<'open' | '1' | '2' | '3' | 'all'>('open');
+  const [range, setRange] = useState<'1' | '2' | '3' | 'all'>('all');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [teamF, setTeamF] = useState('');
@@ -126,7 +126,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
         return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: regions[o.storeCode ?? ''] ?? '' };
       })
-      .filter((r) => (range === 'open' ? r.stage < 3 : range === 'all' ? true : r.stage === Number(range)))
+      .filter((r) => (range === 'all' ? true : r.stage === Number(range)))
       .filter((r) => (!from || (r.o.orderDate ?? '').slice(0, 10) >= from) && (!to || (r.o.orderDate ?? '').slice(0, 10) <= to))
       .filter((r) => !teamF || r.o.team === teamF)
       .filter((r) => {
@@ -293,6 +293,20 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows]);
   const shown = rows.filter((r) => cols.every((c) => !hide[c.key]?.length || !hide[c.key].includes(c.text(r) || BLANK)) && !(hide.__bundle ?? []).includes(bundleOf(r)));
+  // 주문 · 패킹 · 출고로 거르면 그 단계 금액 합계 (보이는 줄만)
+  const stageSum = (() => {
+    if (range === 'all') return null;
+    let krw = 0;
+    const fx = new Map<string, number>();
+    for (const r of shown) {
+      const pre = r.stage === 1 && !manual1(r);
+      const f = pre ? r.o.planForeign ?? r.o.amountForeign : r.o.amountForeign;
+      const k = pre ? r.o.planKRW ?? r.o.amountKRW : r.o.amountKRW;
+      krw += k ?? 0;
+      if (f) fx.set(r.cur, (fx.get(r.cur) ?? 0) + f);
+    }
+    return { krw, fx: [...fx.entries()] };
+  })();
   const anyHide = Object.values(hide).some((v) => v.length);
 
   // 최신(맨 아래)부터 보이게 — 처음 · 거르기가 바뀔 때 맨 아래로
@@ -430,11 +444,10 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         <span className="seg">
           {(
             [
-              ['open', '출고 전'],
+              ['all', '전체'],
               ['1', '주문'],
               ['2', '패킹'],
               ['3', '출고'],
-              ['all', '전체'],
             ] as const
           ).map(([k, l]) => (
             <button key={k} className={range === k ? 'on' : ''} onClick={() => setRange(k)}>
@@ -477,6 +490,16 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           </button>
         )}
         <span className="muted small">{shown.length}줄</span>
+        {stageSum && (
+          <span className="psh-total" title={`${['', '주문', '패킹 완료', '출고 완료'][Number(range)]} 금액 합계 (지금 보이는 줄)`}>
+            {['', '주문', '패킹', '출고'][Number(range)]} 합계 <b>₩ {Math.round(stageSum.krw).toLocaleString('en-US')}</b>
+            {stageSum.fx.map(([c, n]) => (
+              <b key={c}>
+                {SYM[c] ?? c} {money(n, c)}
+              </b>
+            ))}
+          </span>
+        )}
       </div>
       <p className="muted small psh-help">
         주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
