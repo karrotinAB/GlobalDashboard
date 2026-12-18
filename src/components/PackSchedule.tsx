@@ -490,9 +490,20 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         >
           🎨 묶음 ▾
         </button>
-        {anyHide && (
-          <button type="button" className="link small" onClick={() => setHide({})}>
-            열 거르기 모두 풀기
+        {(anyHide || range !== 'all' || from || to || teamF || q.trim()) && (
+          <button
+            type="button"
+            className="link small"
+            onClick={() => {
+              setHide({});
+              setRange('all');
+              setFrom('');
+              setTo('');
+              setTeamF('');
+              setQ('');
+            }}
+          >
+            필터 모두 풀기
           </button>
         )}
         <span className="muted small">{shown.length}줄</span>
