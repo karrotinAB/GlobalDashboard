@@ -17,7 +17,7 @@ import { useAccess } from './AuthGate';
 import { isDomesticExport, type Company, type Order, type ShipInfo } from '../types';
 
 type T = Order & { team: string };
-const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: '¥', EUR: '€', GBP: '£', KRW: '₩' };
+const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: 'CN¥', EUR: '€', GBP: '£', KRW: '₩' };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => {
   const d = new Date(`${s}T00:00:00`);
@@ -303,7 +303,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       const f = pre ? r.o.planForeign ?? r.o.amountForeign : r.o.amountForeign;
       const k = pre ? r.o.planKRW ?? r.o.amountKRW : r.o.amountKRW;
       krw += k ?? 0;
-      if (f) fx.set(r.cur, (fx.get(r.cur) ?? 0) + f);
+      if (f && r.cur !== 'KRW') fx.set(r.cur, (fx.get(r.cur) ?? 0) + f); // 원화 거래처는 외화 = 원화라 뺌
     }
     return { krw, fx: [...fx.entries()] };
   })();
@@ -498,10 +498,11 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         <span className="muted small">{shown.length}줄</span>
         {stageSum && (
           <span className="psh-total" title={`${['', '주문', '패킹 완료', '출고 완료'][Number(range)]} 금액 합계 (지금 보이는 줄)`}>
-            {['', '주문', '패킹', '출고'][Number(range)]} 합계 <b>₩ {Math.round(stageSum.krw).toLocaleString('en-US')}</b>
+            {['', '주문', '패킹', '출고'][Number(range)]} 합계 · 원화 <b>₩ {Math.round(stageSum.krw).toLocaleString('en-US')}</b>
+            {stageSum.fx.length > 0 && <span>· 외화</span>}
             {stageSum.fx.map(([c, n]) => (
-              <b key={c}>
-                {SYM[c] ?? c} {money(n, c)}
+              <b key={c} title={`${c} 주문 외화 합계`}>
+                <small>{c}</small> {SYM[c] ?? ''} {money(n, c)}
               </b>
             ))}
           </span>
