@@ -420,8 +420,28 @@ function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }
   useEffect(() => {
     void prevStep(g).then(setPrev, () => setPrev(null));
   }, [g.id, g.turn]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!myTurn(g, me)) return <See g={g} onBack={onDone} canDelete={false} />;
+  // 앞 그림은 잠깐만: 처음 10초 · 다시 보기는 누를 때마다 5초 (따라 그리지 못하게 · 정답 맞히기 차례는 계속 보임)
   const last = isLastTurn(g);
+  const [peek, setPeek] = useState(0); // 남은 초
+  const seenKey = `gd:telePeek:${g.id}:${g.turn}`;
+  useEffect(() => {
+    if (last || !prev?.img) return;
+    let first = true;
+    try {
+      first = !localStorage.getItem(seenKey);
+      localStorage.setItem(seenKey, '1');
+    } catch {
+      /* 저장 못 하면 그냥 처음처럼 */
+    }
+    if (first) setPeek(10);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prev, last]);
+  useEffect(() => {
+    if (peek <= 0) return;
+    const t = setTimeout(() => setPeek((x) => x - 1), 1000);
+    return () => clearTimeout(t);
+  }, [peek]);
+  if (!myTurn(g, me)) return <See g={g} onBack={onDone} canDelete={false} />;
   const prevName = g.names[g.turn - 1];
   const nextName = g.names[g.turn + 1];
   const submit = async () => {
@@ -447,7 +467,21 @@ function Play({ g, me, onDone }: { g: TeleGame; me: string; onDone: () => void }
       </div>
       <div className="tl-prev">
         <span className="muted small">{prevName}의 그림 — {last ? '무슨 단어일까요?' : '이게 뭘까요? 생각한 걸 그려서 다음 사람에게'}</span>
-        {prev === undefined ? <p className="muted small">불러오는 중…</p> : prev?.img ? <img src={prev.img} alt={`${prevName}의 그림`} /> : <p className="pz-err">앞 그림을 못 불러왔어요 (보안 규칙을 올렸는지 확인 — deploy.bat)</p>}
+        {prev === undefined ? (
+          <p className="muted small">불러오는 중…</p>
+        ) : prev?.img && !last && peek <= 0 ? (
+          <div className="tl-peek-off">
+            <span>🙈 앞사람 그림은 가려져 있어요</span>
+            <button className="primary" onClick={() => setPeek(5)}>
+              👀 앞사람 그림보기 (5초)
+            </button>
+          </div>
+        ) : prev?.img ? (
+          <div className="tl-peek-on">
+            <img src={prev.img} alt={`${prevName}의 그림`} onContextMenu={(e) => e.preventDefault()} draggable={false} />
+            {!last && <span className="tl-peek-left">{peek}초</span>}
+          </div>
+        ) : <p className="pz-err">앞 그림을 못 불러왔어요 (보안 규칙을 올렸는지 확인 — deploy.bat)</p>}
       </div>
       {last ? (
         <div className="tl-guess">

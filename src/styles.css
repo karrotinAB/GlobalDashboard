@@ -11831,3 +11831,8 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .tl-wa-w button { border: 0; background: none; cursor: pointer; color: #a0928e; font-size: 12px; padding: 0 4px; }
 .tl-wa-hid { margin-top: 12px; }
 .tl-wa-hid > span { margin: 4px 4px 0 0; }
+/* 텔레스트레이션: 앞 그림 잠깐만 보기 */
+.tl-peek-on { position: relative; display: inline-block; max-width: 100%; }
+.tl-peek-on img { user-select: none; -webkit-user-drag: none; }
+.tl-peek-left { position: absolute; top: 8px; right: 8px; background: #8f2d3c; color: #fff; border-radius: 999px; padding: 2px 10px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl-peek-off { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; min-height: 220px; border: 2px dashed #e6dcd9; border-radius: 12px; background: #faf6f4; color: #7a6a65; font-size: 14px; }
