@@ -151,7 +151,7 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
     const moving = orders.filter((o) => sel.has(o.id) || (o.bundle && merging.has(o.bundle.id)) || (existing && o.bundle?.id === existing.id));
     const added = moving.filter((o) => o.bundle?.id !== base.id);
     const whats: string[] = [];
-    if (!existing) whats.push(`🔗 새 묶음${nm ? ` '${nm}'` : ''}으로 묶음 · ${short(moving)}`);
+    if (!existing) whats.push(`🔗 새 묶음${nm ? ` '${nm}'` : ''} 만들어 묶음 · ${short(moving)}`);
     else {
       if (nm && nm !== (existing.name ?? '')) whats.push(`✏️ 묶음 이름 '${existing.name || '묶음'}' → '${nm}'`);
       if (added.length) whats.push(`🔗 묶음에 더함 · ${short(added)}`);
