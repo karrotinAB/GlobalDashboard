@@ -12,7 +12,7 @@ import { DATA_MODE, useSpaceData } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { packShownOf } from '../lib/packDone';
 import { useStoreNames } from '../lib/storeNames';
-import { useStoreNations, useStoreRegions } from '../lib/sales';
+import { useStoreNations, useStoreNicks, useStoreRegions } from '../lib/sales';
 import { useAccess } from './AuthGate';
 import { useIsMobile } from '../lib/useMobile';
 import WeeklyReport from './WeeklyReport';
@@ -114,6 +114,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const prefixes = useMemo(() => [...new Set(codes.map((c) => c.slice(0, 4)).filter((c) => /^\d{4}$/.test(c)))].sort(), [codes]);
   const regions = useStoreRegions(prefixes);
   const nations = useStoreNations(prefixes);
+  const [nicks] = useStoreNicks(prefixes);
   // 동부/서부(REGION)가 아직 없는 보관본은 서버가 거래처 정보를 한 번 다시 불러옴 (7일 보관)
   const prefSig = prefixes.join(',');
   useEffect(() => {
@@ -522,6 +523,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 storeCode: r.o.storeCode ?? '',
                 storeName: names[r.o.storeCode ?? ''] ?? '',
                 nation: nations[r.o.storeCode ?? ''] ?? '',
+                nick: (nicks[r.o.storeCode ?? ''] ?? '').toUpperCase(),
                 domestic: r.domestic,
                 cur: r.cur,
                 stage: r.stage,

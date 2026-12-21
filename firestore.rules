@@ -340,10 +340,6 @@ service cloud.firestore {
       allow write: if id == 'members' ? (signedIn() && role() == 'admin') : mktWrite();
     }
     // 텔레스트레이션 단어 (관리자가 더하기 · 빼기)
-    match /reportConfig/{id} {
-      allow read: if isAny();
-      allow write: if isAdmin() || isTeam() || isTrade();
-    }
     match /teleConfig/{id} {
       allow read: if isAny();
       allow write: if signedIn() && role() == 'admin';

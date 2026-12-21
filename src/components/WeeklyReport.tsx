@@ -2,13 +2,12 @@
  * 📝 주간보고 mode (패킹스케줄 안)
  *  1) 이번 달 매출 정리 — 주문금액 · 패킹금액 · 출고금액 (업체별 합산)
  *  2) 금주 매출 정리 — 전주 업무(이번 주 발생) · 금주 업무(다음 주 출고 예정)
- *  구매확인서 업체 중 나라별로 나눠 써야 하는 곳은 매장코드마다 나라를 적어 두면 따로 묶임 (reportConfig/storeCountry)
+ *  구매확인서 업체는 매장 나라(거래처 정보 NATION)가 둘 이상이면 「업체 (나라)」로 나눠 씀
+ *  외화는 모두 USD 로 (USD 아닌 외화 · 원화 업체는 그날 환율로 바꿈)
  */
-import { useEffect, useMemo, useState } from 'react';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { db } from '../firebase';
-import { DATA_MODE } from '../data/store';
+import { useMemo, useState } from 'react';
 import { TEAMS } from '../lib/team';
+import { rateOn, toUsd, useFxRates, type FxTable } from '../lib/sales';
 
 export type RepRow = {
   id: string;
@@ -17,6 +16,7 @@ export type RepRow = {
   storeCode: string;
   storeName: string;
   nation: string; // 거래처 정보 NATION
+  nick: string; // 거래처 정보 STORE_NICK_NAME (업체 약자)
   domestic: boolean; // 구매확인서 · 특판
   cur: string;
   stage: number; // 1 주문 · 2 패킹 · 3 출고
@@ -30,7 +30,6 @@ export type RepRow = {
 };
 
 const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: 'CN¥', EUR: '€', GBP: '£' };
-const LOCAL = 'gd:storeCountry';
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const md = (s?: string) => (s ? `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}` : '');
 const won = (n: number) => (n ? `₩ ${Math.round(n).toLocaleString('en-US')}` : '');
@@ -40,41 +39,17 @@ const fxStr = (m: Map<string, number>) =>
     .map(([c, n]) => `${SYM[c] ?? c + ' '}${n.toLocaleString('en-US', { minimumFractionDigits: c === 'JPY' ? 0 : 2, maximumFractionDigits: c === 'JPY' ? 0 : 2 })}`)
     .join(' · ');
 
-/** 매장코드 → 나라 (구매확인서 업체 나눠 쓰기) */
-function useStoreCountry(): [Record<string, string>, (m: Record<string, string>) => Promise<void>] {
-  const [map, setMap] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (DATA_MODE === 'local') {
-      try {
-        setMap(JSON.parse(localStorage.getItem(LOCAL) || '{}'));
-      } catch {
-        /* 없으면 빈 칸 */
-      }
-      return;
-    }
-    return onSnapshot(
-      doc(db, 'reportConfig', 'storeCountry'),
-      (d) => setMap((d.data()?.map as Record<string, string>) ?? {}),
-      () => {},
-    );
-  }, []);
-  const save = async (m: Record<string, string>) => {
-    const clean = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v));
-    setMap(clean);
-    if (DATA_MODE === 'local') {
-      localStorage.setItem(LOCAL, JSON.stringify(clean));
-      return;
-    }
-    await setDoc(doc(db, 'reportConfig', 'storeCountry'), { map: clean });
-  };
-  return [map, save];
-}
-
 type Group = { label: string; dates: string[]; krw: number; fx: Map<string, number>; bundles: Set<string> };
 
+const latestUsd = (fx: FxTable) => {
+  const ms = Object.keys(fx.USD ?? {}).sort();
+  const m = ms[ms.length - 1];
+  if (!m) return 0;
+  const ds = Object.keys(fx.USD[m]).sort();
+  return fx.USD[m][ds[ds.length - 1]] ?? 0;
+};
+
 export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; team: string; setTeam: (t: string) => void }) {
-  const [country, saveCountry] = useStoreCountry();
-  const [setup, setSetup] = useState(false);
   const [msg, setMsg] = useState('');
 
   const now = new Date();
@@ -88,8 +63,8 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
   const month = today.slice(0, 7);
   const mNo = now.getMonth() + 1;
 
-  // 나라: 직접 적은 것 > 거래처 정보 NATION · 구매확인서 업체 매장 나라가 둘 이상일 때만 「업체 (나라)」로 나눔
-  const nationOf = (r: RepRow) => (country[r.storeCode] || r.nation || '').trim();
+  // 나라: 거래처 정보 NATION · 구매확인서 업체 매장 나라가 둘 이상일 때만 「업체 (나라)」로 나눔
+  const nationOf = (r: RepRow) => (r.nation || '').trim();
   const multi = new Set<string>();
   {
     const seen = new Map<string, Set<string>>();
@@ -103,11 +78,25 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     }
     seen.forEach((s, co) => s.size > 1 && multi.add(co));
   }
+  // 외화 → USD (그날 환율): USD 업체는 그대로 · 다른 외화는 바꿈 · 원화 업체는 ERP 외화(USD)가 있으면 그대로, 없으면 원화를 달러로
+  const curs = [...new Set(rows.map((r) => r.cur).filter((c) => c !== 'USD' && c !== 'KRW'))];
+  const months = [...new Set([month, ...rows.flatMap((r) => [r.orderDate, r.outDay, r.packDone, r.plannedOut]).filter(Boolean).map((d) => d!.slice(0, 7))])];
+  const fx: FxTable = useFxRates([...curs, 'USD'], months);
+  const usdOf = (r: RepRow, d?: string) => {
+    const day = (d || r.orderDate || today).slice(0, 10);
+    if (r.cur === 'USD') return r.f ?? 0;
+    if (r.cur === 'KRW') {
+      if (r.f && r.f !== r.k) return r.f;
+      const u = rateOn(fx, 'USD', day)?.rate ?? latestUsd(fx);
+      return r.k && u ? r.k / u : 0;
+    }
+    return r.f ? toUsd(fx, r.cur, r.f, day) ?? 0 : 0;
+  };
   const labelOf = (r: RepRow) => {
     const m = /\(([^)]+)\)\s*$/.exec(r.coName);
-    const base = (m ? m[1] : r.coName).trim() || '(업체 없음)';
+    const base = (m ? m[1] : (!r.domestic && r.nick) || r.coName).trim() || '(업체 없음)';
     const c = r.domestic ? nationOf(r) : '';
-    return c && (multi.has(r.coName) || country[r.storeCode]) ? `${base} (${c})` : base;
+    return c && multi.has(r.coName) ? `${base} (${c})` : base;
   };
   const group = (list: RepRow[], dateOf: (r: RepRow) => string | undefined) => {
     const m = new Map<string, Group>();
@@ -117,7 +106,8 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       const d = dateOf(r);
       if (d) g.dates.push(d.slice(0, 10));
       g.krw += r.k ?? 0;
-      if (r.f && r.cur !== 'KRW') g.fx.set(r.cur, (g.fx.get(r.cur) ?? 0) + r.f);
+      const u = usdOf(r, d);
+      if (u) g.fx.set('USD', (g.fx.get('USD') ?? 0) + u);
       if (r.bundle) g.bundles.add(r.bundle);
       m.set(l, g);
     }
@@ -142,7 +132,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, country, wkFrom, wkTo, nxFrom, nxTo, month]);
+  }, [rows, fx, wkFrom, wkTo, nxFrom, nxTo, month]);
 
   const range = (ds: string[]) => {
     if (!ds.length) return '';
@@ -224,14 +214,6 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     );
   };
 
-  // 나라 나누기 설정: 구매확인서 매장 목록
-  const domStores = useMemo(() => {
-    const m = new Map<string, { code: string; name: string; co: string; nation: string }>();
-    for (const r of rows) if (r.domestic && r.storeCode && !m.has(r.storeCode)) m.set(r.storeCode, { code: r.storeCode, name: r.storeName, co: r.coName, nation: r.nation });
-    return [...m.values()].sort((a, b) => a.co.localeCompare(b.co, 'ko') || a.code.localeCompare(b.code));
-  }, [rows]);
-  const [draft, setDraft] = useState<Record<string, string>>({});
-  useEffect(() => setDraft(country), [country, setup]);
 
   return (
     <div className="wr">
@@ -249,41 +231,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
         </span>
         <span style={{ flex: 1 }} />
         {msg && <span className="wr-msg">{msg}</span>}
-        <button type="button" className={`wr-setup-btn ${setup ? 'on' : ''}`} onClick={() => setSetup(!setup)}>
-          🌏 나라 나누기 설정
-        </button>
       </div>
-
-      {setup && (
-        <div className="card wr-setup">
-          <p className="muted small">나라는 거래처 정보(NATION)에서 자동으로 와요. 한 업체에 나라가 둘 이상이면 「업체 (나라)」로 나눠 써요. 틀렸거나 비어 있는 매장만 여기 적으면 그걸 먼저 써요.</p>
-          <div className="wr-setup-list">
-            {domStores.length === 0 && <span className="muted small">구매확인서 주문이 없어요</span>}
-            {domStores.map((s) => (
-              <label key={s.code}>
-                <span className="wr-s-co">{s.co}</span>
-                <span className="wr-s-name">
-                  {s.name || '-'} <small className="muted">{s.code}</small>
-                </span>
-                <input value={draft[s.code] ?? ''} placeholder={s.nation || '나라 (예: 미국)'} onChange={(e) => setDraft({ ...draft, [s.code]: e.target.value })} />
-              </label>
-            ))}
-          </div>
-          <div className="wr-setup-act">
-            <button
-              type="button"
-              className="primary"
-              onClick={() =>
-                void saveCountry(draft)
-                  .then(() => setMsg('저장했어요'))
-                  .catch(() => setMsg('저장 못 했어요 (권한)'))
-              }
-            >
-              저장
-            </button>
-          </div>
-        </div>
-      )}
 
       <h3 className="wr-sec">1) {mNo}월 매출 정리</h3>
       <Table id="wr-ord" title={`1. 총 주문 금액 (${md(wkTo)}까지 주문 · 아직 패킹 전)`} gs={sec.ordered} dateLabel="주문일" />
