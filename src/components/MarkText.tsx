@@ -48,45 +48,63 @@ function toHtml(src: string): string {
       .replace(/(^|[^*])\*(?!\s)([^*\n]+?)\*(?!\*)/g, '$1<i>$2</i>');
   return src.split('\n').map(one).join('<br>');
 }
-/** 꾸민 글(화면) → 저장할 글(기호) */
+/** 꾸민 글(화면) → 저장할 글(기호)
+ *  글자마다 실제로 굵게 · 기울임 · 형광펜인지 따져서 (굵은 글 안의 '보통 굵기'도 풀린 걸로) 줄 단위로 묶어요 */
+type Seg = { t: string; b: boolean; i: boolean; h: boolean };
 function toMark(root: HTMLElement): string {
-  let out = '';
-  const walk = (n: Node, wrap: { b: boolean; i: boolean; h: boolean }) => {
+  const lines: Seg[][] = [[]];
+  const nl = () => lines.push([]);
+  const cur = () => lines[lines.length - 1];
+  const walk = (n: Node, f: { b: boolean; i: boolean; h: boolean }) => {
     if (n.nodeType === 3) {
-      out += n.textContent ?? '';
+      const t = (n.textContent ?? '').replace(/\u00a0/g, ' ');
+      if (t) cur().push({ t, ...f });
       return;
     }
     if (!(n instanceof HTMLElement)) return;
     const tag = n.tagName;
-    if (tag === 'BR') {
-      out += '\n';
-      return;
-    }
+    if (tag === 'BR') return nl();
     const block = tag === 'DIV' || tag === 'P';
-    if (block && out && !out.endsWith('\n')) out += '\n';
+    if (block && cur().length) nl();
     const st = n.style;
-    const b = !wrap.b && (tag === 'B' || tag === 'STRONG' || st.fontWeight === 'bold' || Number(st.fontWeight) >= 600);
-    const i = !wrap.i && (tag === 'I' || tag === 'EM' || st.fontStyle === 'italic');
-    const h = !wrap.h && (tag === 'MARK' || (!!st.backgroundColor && st.backgroundColor !== 'transparent'));
-    const inner = { b: wrap.b || b, i: wrap.i || i, h: wrap.h || h };
-    const before = out.length;
-    n.childNodes.forEach((c) => walk(c, inner));
-    let txt = out.slice(before);
-    // 꾸민 글 앞뒤 빈칸은 기호 밖으로
-    if ((b || i || h) && txt.trim()) {
-      const lead = txt.match(/^\s*/)![0];
-      const tail = txt.match(/\s*$/)![0];
-      let core = txt.trim();
-      if (h) core = `==${core}==`;
-      if (i) core = `*${core}*`;
-      if (b) core = `**${core}**`;
-      txt = lead + core + tail;
-      out = out.slice(0, before) + txt;
-    }
-    if (block && n.nextSibling && !out.endsWith('\n')) out += '\n';
+    const fw = st.fontWeight;
+    let b = f.b;
+    if (tag === 'B' || tag === 'STRONG' || fw === 'bold' || fw === 'bolder' || Number(fw) >= 600) b = true;
+    else if (fw === 'normal' || fw === 'lighter' || (fw && Number(fw) < 600)) b = false;
+    let i = f.i;
+    if (tag === 'I' || tag === 'EM' || st.fontStyle === 'italic') i = true;
+    else if (st.fontStyle === 'normal') i = false;
+    let h = f.h;
+    const bg = st.backgroundColor;
+    if (tag === 'MARK' || (bg && bg !== 'transparent' && bg !== 'initial' && bg !== 'inherit')) h = true;
+    else if (bg === 'transparent') h = false;
+    n.childNodes.forEach((c) => walk(c, { b, i, h }));
+    if (block && n.nextSibling && cur().length) nl();
   };
   root.childNodes.forEach((c) => walk(c, { b: false, i: false, h: false }));
-  return out.replace(/\n$/, '');
+  const line = (segs: Seg[]) => {
+    // 같은 꾸밈끼리 이어 붙이기
+    const runs: Seg[] = [];
+    for (const g of segs) {
+      const l = runs[runs.length - 1];
+      if (l && l.b === g.b && l.i === g.i && l.h === g.h) l.t += g.t;
+      else runs.push({ ...g });
+    }
+    return runs
+      .map((r) => {
+        if (!(r.b || r.i || r.h) || !r.t.trim()) return r.t;
+        // 꾸민 글 앞뒤 빈칸은 기호 밖으로
+        const lead = r.t.match(/^\s*/)![0];
+        const tail = r.t.match(/\s*$/)![0];
+        let core = r.t.trim();
+        if (r.h) core = `==${core}==`;
+        if (r.i) core = `*${core}*`;
+        if (r.b) core = `**${core}**`;
+        return lead + core + tail;
+      })
+      .join('');
+  };
+  return lines.map(line).join('\n').replace(/\n$/, '');
 }
 
 /** 꾸미기 글 칸: 고른 글자에 굵게 · 기울임 · 형광펜이 바로 보이게 (저장은 기호로) */
@@ -166,6 +184,9 @@ export function MarkArea({ value, onChange, rows = 4, placeholder }: { value: st
           if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             document.execCommand('insertLineBreak');
+            // 새 줄은 보통 글씨로 시작 (굵게 · 기울임이 다음 줄로 따라오지 않게)
+            if (document.queryCommandState('bold')) document.execCommand('bold');
+            if (document.queryCommandState('italic')) document.execCommand('italic');
             emit();
             return;
           }
