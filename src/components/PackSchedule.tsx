@@ -314,38 +314,49 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   })();
   const anyHide = Object.values(hide).some((v) => v.length);
 
-  // 최신(맨 아래)부터 보이게 — 처음 · 거르기가 바뀔 때 맨 아래로
+  // 페이지 전체가 굴러감 (표 안에 따로 굴리는 칸 없음)
+  //   · 제목줄: 페이지를 내리면 위 고정 줄(탭 · 검색 줄) 바로 밑에 붙어 따라옴
+  //   · 옆으로 밀기: 화면 맨 아래에 늘 붙어 있는 가로 막대 (표 맨 끝까지 안 내려가도 됨)
+  //   · 처음 열면 · 거르기를 바꾸면 최신(맨 아래)이 보이게 페이지를 내려 둠
   const wrap = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const w = wrap.current;
-    if (w) w.scrollTop = w.scrollHeight;
-  }, [shown.length, range, from, to, teamF, loading]);
-  // 표 안에서 굴리기 시작하면 표를 위쪽 고정 줄(탭 · 검색 줄) 바로 밑에 맞춤 → 제목줄이 늘 보임
-  //   표 높이도 그 밑 남은 화면만큼 (그래서 페이지는 더 안 움직이고 표 안에서만 굴러감)
-  const [wrapH, setWrapH] = useState<number | null>(null);
+  const thead = useRef<HTMLTableSectionElement>(null);
+  const hbar = useRef<HTMLDivElement>(null);
+  const [tw, setTw] = useState(0);
+  const stuckBottom = () => {
+    const bar = document.querySelector('.psh-bar') as HTMLElement | null;
+    if (!bar) return 0;
+    const st = parseFloat(getComputedStyle(bar).top);
+    return (Number.isFinite(st) ? st : 56) + bar.offsetHeight - 2; // 검색 줄 밑에 딱 붙임 (틈으로 줄이 비치지 않게)
+  };
   useEffect(() => {
-    const w = wrap.current;
-    if (!w || mobile) return;
-    const want = () => {
-      const bar = document.querySelector('.psh-bar') as HTMLElement | null;
-      if (!bar) return 12;
-      const stuck = parseFloat(getComputedStyle(bar).top);
-      return (Number.isFinite(stuck) ? stuck : 56) + bar.offsetHeight + 8;
-    };
-    const fit = () => setWrapH(Math.max(260, window.innerHeight - want() - 12));
-    fit();
-    const on = () => {
+    if (mobile) return;
+    const place = () => {
+      const w = wrap.current;
+      const h = thead.current;
+      if (!w || !h) return;
       const top = w.getBoundingClientRect().top;
-      const t = want();
-      if (Math.abs(top - t) > 6) window.scrollBy({ top: top - t, behavior: 'smooth' });
+      const off = Math.max(0, Math.min(stuckBottom() - top, w.offsetHeight - h.offsetHeight - 40));
+      h.style.transform = off ? `translateY(${off}px)` : '';
+      h.classList.toggle('floating', off > 0);
+      setTw(w.scrollWidth);
     };
-    w.addEventListener('wheel', on, { passive: true });
-    window.addEventListener('resize', fit);
+    place();
+    window.addEventListener('scroll', place, { passive: true });
+    window.addEventListener('resize', place);
+    const id = window.setInterval(place, 1500); // 표 크기가 바뀔 때 (거르기 등)
     return () => {
-      w.removeEventListener('wheel', on);
-      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', place);
+      window.removeEventListener('resize', place);
+      window.clearInterval(id);
     };
   }, [mobile, loading]);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (!w || mobile) return;
+    const r = w.getBoundingClientRect();
+    if (r.height > window.innerHeight) window.scrollTo({ top: window.scrollY + r.bottom - window.innerHeight + 24 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [range, from, to, teamF, loading, mobile]);
 
   // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
   const [sel, setSel] = useState<{ r0: number; c0: number; r1: number; c1: number } | null>(null);
@@ -637,7 +648,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           {!shown.length && <p className="muted small c">해당하는 주문이 없어요</p>}
         </div>
       ) : (
-        <div className="psh-wrap" ref={wrap} style={wrapH ? { maxHeight: wrapH } : undefined}>
+        <div className="psh-wrap" ref={wrap} onScroll={(e) => hbar.current && (hbar.current.scrollLeft = (e.target as HTMLElement).scrollLeft)}>
           <table
             className="psh-t"
             onMouseDown={(e) => {
@@ -660,7 +671,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               setSel((s) => (s && (s.r1 !== ri || s.c1 !== ci) ? { ...s, r1: ri, c1: ci } : s));
             }}
           >
-            <thead>
+            <thead ref={thead}>
               <tr>{row1}</tr>
               <tr>
                 {cols
@@ -695,6 +706,11 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               )}
             </tbody>
           </table>
+        </div>
+      )}
+      {!mobile && (
+        <div className="psh-hbar" ref={hbar} onScroll={(e) => wrap.current && (wrap.current.scrollLeft = (e.target as HTMLElement).scrollLeft)}>
+          <div style={{ width: tw || '100%' }} />
         </div>
       )}
       {sums && (sums.cells > 1 || sums.nums > 0) && (
