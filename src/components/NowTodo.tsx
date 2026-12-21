@@ -407,14 +407,25 @@ function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: R
                   {r.label}
                 </th>
                 {cols.map((k) => {
-                  const n = r.acts.get(k)?.length ?? 0;
+                  const cs = r.acts.get(k) ?? [];
+                  const n = cs.length;
+                  const waitN = cs.filter((c) => c.note).length; // 배차 칸 '출항대기' (할 일 아님)
                   const on = pick?.row === r.key && pick.key === k;
                   return (
                     <td key={k}>
                       {n ? (
-                        <button className={`nt-cnt ${label(k).wait ? 'wait' : ''} ${on ? 'on' : ''}`} onClick={() => setPick(on ? null : { row: r.key, key: k })}>
-                          {n}
-                        </button>
+                        <>
+                          {n > waitN ? (
+                            <button className={`nt-cnt ${label(k).wait ? 'wait' : ''} ${on ? 'on' : ''}`} onClick={() => setPick(on ? null : { row: r.key, key: k })}>
+                              {n - waitN}
+                            </button>
+                          ) : null}
+                          {waitN > 0 && (
+                            <button className={`nt-wait ${on ? 'on' : ''}`} title="배차까지 끝나고 ON BOARD 기다리는 묶음" onClick={() => setPick(on ? null : { row: r.key, key: k })}>
+                              출항대기 {waitN}
+                            </button>
+                          )}
+                        </>
                       ) : (
                         <span className="muted">·</span>
                       )}

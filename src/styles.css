@@ -12006,3 +12006,5 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .psh-more { border: 1px solid #e3d7d3; background: #fff; border-radius: 12px; padding: 10px; font: inherit; color: #6b5a56; cursor: pointer; }
 .psh-card-in .psh-date input { width: 150px; }
 .nt-note { margin-left: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: #e8eef7; color: #3f5f8f; white-space: nowrap; }
+.nt-wait { display: block; margin: 3px auto 0; border: 1px solid #cfdbee; background: #eef3fa; color: #3f5f8f; border-radius: 999px; font-size: 10.5px; font-weight: 700; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+.nt-wait.on { background: #3f5f8f; color: #fff; border-color: #3f5f8f; }
