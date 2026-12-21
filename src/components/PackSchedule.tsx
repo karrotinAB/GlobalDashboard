@@ -251,7 +251,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const renamed = (o: T) => (o.name && o.name !== o.autoName && o.name !== o.autoNamed ? o.name : '');
   /** 비고 자동: 묶음 이름 · 바꾼 주문 이름 */
   const noteAuto = (o: T) => [o.bundle?.name?.trim(), renamed(o)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
-  const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
+  // 원화 업체(구매확인서 등)도 ERP 외화 금액은 USD 로 옴 → $ 로
+  const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : r.cur === 'KRW' ? `$ ${money(n, 'USD')}` : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
   const kr = (n?: number) => (n === undefined || n === null ? '' : `₩ ${money(n, 'KRW')}`);
   const cols: Col[] = [
     { key: 'y', label: '연도', text: (r) => (r.o.orderDate ?? '').slice(0, 4) },
@@ -332,7 +333,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       const f = pre ? r.o.planForeign ?? r.o.amountForeign : r.o.amountForeign;
       const k = pre ? r.o.planKRW ?? r.o.amountKRW : r.o.amountKRW;
       krw += k ?? 0;
-      if (f && r.cur !== 'KRW') fx.set(r.cur, (fx.get(r.cur) ?? 0) + f); // 원화 거래처는 외화 = 원화라 뺌
+      const c = r.cur === 'KRW' ? 'USD' : r.cur; // 원화 거래처 외화 = USD
+      if (f) fx.set(c, (fx.get(c) ?? 0) + f);
     }
     return { krw, fx: [...fx.entries()] };
   })();
