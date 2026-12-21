@@ -173,6 +173,7 @@ export interface ShipLog {
   by: string; // 이름 (없으면 이메일 앞부분)
   role?: string; // 조원 · 무역사무 …
   what: string; // 'ON BOARD ✓' · '실제 입금 $1,000' …
+  admin?: boolean; // 관리자에게만 보이는 줄 (무역사무가 묶기 · 묶음 이름 바꾸기 · 빼기)
 }
 
 /** 주문 완료 기준: 출고(마지막 단계)에 체크, 또는 수동으로 완료 처리 */

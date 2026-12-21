@@ -104,6 +104,9 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const acc = useAccess();
   const me = acc.accountName || acc.email.split('@')[0] || '알 수 없음';
   const myRole = acc.role === 'trade' ? '무역사무' : acc.role === 'admin' ? '관리자' : '조원';
+  // 📜 기록: 🛡 표시 줄(무역사무 묶기 · 이름 바꾸기 · 빼기)은 관리자에게만
+  const seeAdminLog = (acc.realRole ?? acc.role) === 'admin';
+  const logOf = (g: { ship: { log?: import('../types').ShipLog[] } }) => (g.ship.log ?? []).filter((l) => !l.admin || seeAdminLog);
   // readOnly: 팀장님 · 이사님 — 무역사무 화면 그대로, 아무것도 못 고침
   const companyById = useMemo(() => new Map(companies.map((c) => [c.id, c])), [companies]);
   const branches = useStoreBranches(companies.flatMap((c) => (c.invoiceCode ? c.storeCodes ?? [] : []))); // 인보이스 번호의 매장 약자 (ERP 지점 약자)
@@ -816,13 +819,14 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                 </div>
                 {/* 📜 기록: 누가 뭘 눌렀는지 (최근 것부터) */}
                 <details className="sh-log">
-                  <summary className="small">📜 기록 {g.ship.log?.length ? `(${g.ship.log.length})` : ''}</summary>
-                  {g.ship.log?.length ? (
+                  <summary className="small">📜 기록 {logOf(g).length ? `(${logOf(g).length})` : ''}</summary>
+                  {logOf(g).length ? (
                     <ul className="small">
-                      {[...g.ship.log].reverse().map((l, i) => (
+                      {[...logOf(g)].reverse().map((l, i) => (
                         <li key={i}>
                           <span className="muted">{new Date(l.at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span> <b>{l.by}</b>
                           {l.role && <span className="muted"> ({l.role})</span>} · {l.what}
+                          {l.admin && <span className="sh-log-admin" title="관리자에게만 보이는 기록"> 🛡</span>}
                         </li>
                       ))}
                     </ul>
