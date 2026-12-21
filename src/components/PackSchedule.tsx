@@ -615,7 +615,9 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const v = numOf(x.t);
         if (!v || ['y', 'code'].includes(x.c.key)) continue;
         nums++;
-        by.set(v.sym, (by.get(v.sym) ?? 0) + v.n);
+        // 박스 수 · 팔렛트는 따로, 금액은 통화별로
+        const k = x.c.key === 'b2' || x.c.key === 'b3' ? '박스 수' : x.c.key === 'pal' ? '팔렛트' : `합계${v.sym ? ` ${v.sym}` : ''}`;
+        by.set(k, (by.get(k) ?? 0) + v.n);
       }
     return { cells, nums, by: [...by.entries()] };
   })();
@@ -1042,10 +1044,9 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         <div className="psh-sum">
           <span>{sums.cells}칸</span>
           {sums.nums > 0 && <span>숫자 {sums.nums}개</span>}
-          {sums.by.map(([sym, n]) => (
-            <b key={sym}>
-              합계 {sym ? `${sym} ` : ''}
-              {n.toLocaleString('en-US', { maximumFractionDigits: 2 })}
+          {sums.by.map(([k, n]) => (
+            <b key={k}>
+              {k} {n.toLocaleString('en-US', { maximumFractionDigits: 2 })}
             </b>
           ))}
           <button
