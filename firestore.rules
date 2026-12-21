@@ -312,6 +312,10 @@ service cloud.firestore {
       allow read: if isAny();
     }
     // 홈 설정 (생일 등): 누구나 읽고 관리자만 씀
+    // 이사님 발표용 페이지 메모 (관리자만)
+    match /adminNotes/{id} {
+      allow read, write: if isAdmin();
+    }
     match /homeCfg/{id} {
       allow read: if isAny();
       allow write: if isAdmin();
