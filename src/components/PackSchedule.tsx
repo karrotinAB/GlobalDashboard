@@ -199,7 +199,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     );
   const saveAmt = (o: T, k: 'amountForeign' | 'amountKRW', v?: number) => save(o, { [k]: v, amountSource: 'manual' });
   // ↗ 그 주문으로: 무역사무 = 주문 묶기 · 관리자 = 어느 조든 (그 조로 바꿔서) · 조원 = 내 조 주문만
-  const admin = access.role === 'admin' || access.realRole === 'admin' || DATA_MODE === 'local'; // '일반 유저로 보기' 중이어도 관리자는 고칠 수 있게
+  const admin = access.role === 'admin' || DATA_MODE === 'local'; // '일반 유저로 보기' 중이면 조원 화면 그대로 (못 고침)
   const canGo = (o: T) => !!onBundle || admin || o.team === access.viewTeam;
   const goTo = (o: T) => {
     if (onBundle) return onBundle(o.team, o);
