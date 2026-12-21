@@ -368,6 +368,66 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       /* 무시 */
     }
   };
+  // 표 크기 (글자 · 칸 전체를 줄이고 키우기) · 열 너비 — 사람마다 이 브라우저에 기억
+  const [zoom, setZoom0] = useState(() => {
+    try {
+      const z = Number(localStorage.getItem('gd:pshZoom'));
+      return z >= 0.5 && z <= 1.6 ? z : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const setZoom = (z: number) => {
+    const n = Math.round(Math.max(0.6, Math.min(1.5, z)) * 10) / 10;
+    setZoom0(n);
+    try {
+      localStorage.setItem('gd:pshZoom', String(n));
+    } catch {
+      /* 무시 */
+    }
+  };
+  const [colW, setColW0] = useState<Record<string, number>>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('gd:pshColW') || '{}');
+    } catch {
+      return {};
+    }
+  });
+  const setColW = (fn: (w: Record<string, number>) => Record<string, number>, keep = false) =>
+    setColW0((w) => {
+      const n = fn(w);
+      if (keep) {
+        try {
+          localStorage.setItem('gd:pshColW', JSON.stringify(n));
+        } catch {
+          /* 무시 */
+        }
+      }
+      return n;
+    });
+  /** 제목칸 오른쪽 끝을 끌어서 열 너비 바꾸기 (두 번 누르면 원래대로) */
+  const startResize = (key: string, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const th = (e.currentTarget as HTMLElement).closest('th') as HTMLElement;
+    const x0 = e.clientX;
+    const w0 = th.getBoundingClientRect().width / zoom;
+    const move = (ev: MouseEvent) => setColW((w) => ({ ...w, [key]: Math.max(36, Math.round(w0 + (ev.clientX - x0) / zoom)) }));
+    const up = () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', up);
+      document.body.style.cursor = '';
+      setColW((w) => w, true);
+    };
+    document.body.style.cursor = 'col-resize';
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  };
+  const resetCol = (key: string) => setColW((w) => {
+    const n = { ...w };
+    delete n[key];
+    return n;
+  }, true);
   // 가장 크게: 위 메뉴 밑 ~ 화면 바닥 (그보다 크면 화면 밖으로 나가서 안 보임) · 기본보다 크면 거르기 줄은 같이 올라가게 (고정 풂)
   const [maxH, setMaxH] = useState(2000);
   // 표가 화면을 더 쓸 수 있게: 패킹스케줄 보는 동안 바닥글 · 페이지 아래 여백 숨김
@@ -560,15 +620,28 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     );
   };
   // 왼쪽 4열 (연도 · 매장코드 · 매장명 · 주문일) 고정 — 옆으로 밀어도 남음
-  const STICK: Record<string, [number, number]> = { y: [0, 68], code: [68, 88], name: [156, 230], od: [386, admin ? 128 : 84] }; // 제목 + ▾ 가 안 잘리는 폭
+  const STICK: Record<string, [number, number]> = {}; // [left, width] — 기본 폭은 제목 + ▾ 가 안 잘리게, 끌어서 바꾼 폭이 먼저
+  {
+    let left = 0;
+    for (const [k, d] of [['y', 68], ['code', 88], ['name', 230], ['od', admin ? 128 : 84]] as const) {
+      const w = colW[k] ?? d;
+      STICK[k] = [left, w];
+      left += w;
+    }
+  }
   const stk = (c: Col, bg?: string) => {
     const v = STICK[c.key];
-    return v ? { left: v[0], width: v[1], minWidth: v[1], maxWidth: v[1], ...(bg !== undefined ? { background: bg || '#fff' } : {}) } : undefined;
+    if (v) return { left: v[0], width: v[1], minWidth: v[1], maxWidth: v[1], ...(bg !== undefined ? { background: bg || '#fff' } : {}) };
+    const w = colW[c.key];
+    return w ? { width: w, minWidth: w, maxWidth: w } : undefined;
   };
-  const thCls = (c: Col, extra = '') => [c.g ? `g${c.g}` : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', extra].filter(Boolean).join(' ') || undefined;
+  const thCls = (c: Col, extra = '') => [c.g ? `g${c.g}` : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', extra].filter(Boolean).join(' ') || undefined;
+  const grip = (c: Col) => (
+    <span className="psh-grip" title="끌어서 열 너비 조절 · 두 번 누르면 원래대로" onMouseDown={(e) => startResize(c.key, e)} onDoubleClick={() => resetCol(c.key)} onClick={(e) => e.stopPropagation()} />
+  );
   const row1: ReactNode[] = [];
   cols.forEach((c, i) => {
-    if (!c.gl) row1.push(<th key={c.key} rowSpan={2} className={thCls(c)} style={stk(c)}>{head(c)}</th>);
+    if (!c.gl) row1.push(<th key={c.key} rowSpan={2} className={thCls(c)} style={stk(c)}>{head(c)}{grip(c)}</th>);
     else if (cols[i - 1]?.gl !== c.gl) {
       const n = cols.filter((x) => x.gl === c.gl).length;
       row1.push(<th key={`g-${c.key}`} colSpan={n} className={thCls(c, 'grp')}>{c.gl}</th>);
@@ -705,9 +778,28 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           </span>
         )}
       </div>
+      <div className="psh-help-row">
       <p className="muted small psh-help">
         주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
       </p>
+      {!mobile && (
+        <span className="psh-zoom" title="표 크기 · 열 너비 (이 브라우저에 기억해요) — 열 너비는 제목칸 오른쪽 끝을 끌어서">
+          표 크기
+          <button type="button" onClick={() => setZoom(zoom - 0.1)} disabled={zoom <= 0.6} aria-label="표 작게">
+            −
+          </button>
+          <b>{Math.round(zoom * 100)}%</b>
+          <button type="button" onClick={() => setZoom(zoom + 0.1)} disabled={zoom >= 1.5} aria-label="표 크게">
+            +
+          </button>
+          {(zoom !== 1 || Object.keys(colW).length > 0) && (
+            <button type="button" className="link small" onClick={() => { setZoom(1); setColW(() => ({}), true); }} title="표 크기 · 열 너비 원래대로">
+              ↺
+            </button>
+          )}
+        </span>
+      )}
+      </div>
       {loading && !orders.length ? (
         <p className="muted small">불러오는 중…</p>
       ) : mobile ? (
@@ -795,6 +887,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         <div className="psh-wrap" ref={wrap} style={tableH ? { maxHeight: tableH, height: tableH } : undefined} onScroll={(e) => (e.currentTarget.scrollTop < 120 && start > 0 ? more() : undefined)}>
           <table
             className="psh-t"
+            style={zoom !== 1 ? { zoom } : undefined}
             onMouseDown={(e) => {
               const td = (e.target as HTMLElement).closest('td[data-c]') as HTMLElement | null;
               if (!td || e.button !== 0) return;
@@ -826,8 +919,9 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 {cols
                   .filter((c) => c.gl)
                   .map((c) => (
-                    <th key={c.key} className={thCls(c)}>
+                    <th key={c.key} className={thCls(c)} style={stk(c)}>
                       {head(c)}
+                      {grip(c)}
                     </th>
                   ))}
               </tr>
@@ -849,7 +943,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 return (
                   <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
                     {cols.map((c, ci) => (
-                      <td key={c.key} data-r={ri} data-c={ci} style={stk(c, rowBg(r))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
+                      <td key={c.key} data-r={ri} data-c={ci} style={stk(c, rowBg(r))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
                         {c.cell ? c.cell(r) : admin && c.edit ? c.edit(r) : c.text(r)}
                       </td>
                     ))}

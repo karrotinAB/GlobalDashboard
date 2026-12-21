@@ -12182,3 +12182,19 @@ html.dr-open { overflow: hidden; }
 .dr-el-memo { width: 100%; box-sizing: border-box; }
 .dr-el-decs button { min-width: 0; }
 .dr-el .dr-to input { width: 100px; }
+/* 패킹스케줄: 표 크기 · 열 너비 */
+.psh-help-row { display: flex; align-items: flex-start; gap: 12px; }
+.psh-help-row .psh-help { flex: 1; min-width: 0; }
+.psh-zoom { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: #6b5a56; margin-top: 2px; background: #fff; border: 1px solid #eadfdb; border-radius: 99px; padding: 3px 6px 3px 12px; }
+.psh-zoom b { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; color: #2f2422; }
+.psh-zoom button:not(.link) { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 0; border: 1px solid #e3d7d3; border-radius: 6px; background: #fff; cursor: pointer; font-size: 15px; color: #5a4a46; }
+.psh-zoom button:disabled { opacity: .35; cursor: default; }
+.psh-t th { position: relative; }
+.psh-t th.stk { position: sticky; }
+.psh-grip { position: absolute; top: 0; right: -4px; width: 9px; height: 100%; cursor: col-resize; z-index: 5; }
+.psh-grip::after { content: ''; position: absolute; top: 25%; bottom: 25%; left: 4px; width: 1px; background: transparent; }
+.psh-t th:hover .psh-grip::after { background: #b9a8a3; }
+.psh-t td.cw, .psh-t th.cw { overflow: hidden; text-overflow: ellipsis; }
+.psh-t td.cw input, .psh-t td.cw input.psh-text { width: 100%; min-width: 0; box-sizing: border-box; }
+.psh-t td.cw.psh-note, .psh-t td.cw.psh-name { min-width: 0; }
+.psh-t td.cw.psh-note { overflow: visible; }
