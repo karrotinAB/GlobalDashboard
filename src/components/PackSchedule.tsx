@@ -16,7 +16,7 @@ import { useStoreNations, useStoreNicks, useStoreRegions } from '../lib/sales';
 import { useAccess } from './AuthGate';
 import { useIsMobile } from '../lib/useMobile';
 import WeeklyReport from './WeeklyReport';
-import { isDomesticExport, type Company, type Order, type ShipInfo } from '../types';
+import { isDomesticExport, stepSkipped, type Company, type Order, type ShipInfo } from '../types';
 
 type T = Order & { team: string };
 const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: 'CN¥', EUR: '€', GBP: '£', KRW: '₩' };
@@ -142,7 +142,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const plannedOut = domestic ? shipDate || undefined : ship.etd;
         const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : ship.onBoard || ship.onBoardDate ? ship.onBoardDate || ship.etd : undefined;
         const outDone = (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : !!(ship.onBoard || ship.onBoardDate);
-        const stage = outDone ? 3 : o.outStatus === 'approved' ? 2 : 1;
+        const stage = outDone ? 3 : o.outStatus === 'approved' || stepSkipped(o, 'erp') ? 2 : 1; // ERP 등록 불필요(✕) 주문은 출고 승인 없이 바로 패킹 단계로
         const start = (o.acceptDate || o.orderDate || '').slice(0, 10);
         const packDone = packShownOf(o);
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
