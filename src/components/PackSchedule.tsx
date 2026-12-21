@@ -225,6 +225,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   type R = (typeof rows)[number];
   type Col = { key: string; label: string; gl?: string; g?: 1 | 2 | 3; bl?: boolean; cls?: string; text: (r: R) => string; cell?: (r: R) => ReactNode; edit?: (r: R) => ReactNode };
   const manual1 = (r: R) => r.o.amountSource === 'manual';
+  /** 주문 관리에서 이름을 바꾼 주문이면 그 이름 (자동으로 붙은 이름 그대로면 '') — 비고에 기본으로 보임 */
+  const renamed = (o: T) => (o.name && o.name !== o.autoName && o.name !== o.autoNamed ? o.name : '');
   const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
   const kr = (n?: number) => (n === undefined || n === null ? '' : `₩ ${money(n, 'KRW')}`);
   const cols: Col[] = [
@@ -259,7 +261,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     { key: 'k2', label: '원화', gl: '패킹 완료 금액', g: 2, cls: 'r', text: (r) => (r.stage === 2 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 2 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
     { key: 'b2', label: '박스 수', g: 2, cls: 'psh-in', text: (r) => (r.stage === 2 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 2 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
     { key: 'pd', label: '패킹 완료일', g: 2, cls: 'c', text: (r) => (r.stage === 2 ? md(r.packDone) : ''), edit: (r) => (r.stage < 3 ? <DateIn v={r.packDone} onSave={(v) => void save(r.o, v ? { packListDone: true, packDoneOn: v } : { packDoneOn: undefined })} /> : null) },
-    { key: 'note', label: '비고', cls: 'psh-in psh-note', text: (r) => r.o.schedNote ?? '', cell: (r) => <TextIn v={r.o.schedNote} onSave={(v) => void save(r.o, { schedNote: v })} /> },
+    { key: 'note', label: '비고', cls: 'psh-in psh-note', text: (r) => r.o.schedNote || renamed(r.o), cell: (r) => <TextIn v={r.o.schedNote} fallback={renamed(r.o)} onSave={(v) => void save(r.o, { schedNote: v })} /> },
     { key: 'f3', label: '외화', gl: '출고 완료 금액', g: 3, bl: true, cls: 'r', text: (r) => (r.stage === 3 ? fg(r, r.o.amountForeign) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountForeign} onSave={(v) => void saveAmt(r.o, 'amountForeign', v)} /> : null) },
     { key: 'k3', label: '원화', gl: '출고 완료 금액', g: 3, cls: 'r', text: (r) => (r.stage === 3 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
     { key: 'b3', label: '박스 수', g: 3, cls: 'psh-in', text: (r) => (r.stage === 3 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 3 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
@@ -318,16 +320,31 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     const w = wrap.current;
     if (w) w.scrollTop = w.scrollHeight;
   }, [shown.length, range, from, to, teamF, loading]);
-  // 표 안에서 굴리기 시작하면 표를 화면 맨 위로 맞춤 (제목줄이 늘 보이게) — 페이지가 표 위쪽에 있을 때만
+  // 표 안에서 굴리기 시작하면 표를 위쪽 고정 줄(탭 · 검색 줄) 바로 밑에 맞춤 → 제목줄이 늘 보임
+  //   표 높이도 그 밑 남은 화면만큼 (그래서 페이지는 더 안 움직이고 표 안에서만 굴러감)
+  const [wrapH, setWrapH] = useState<number | null>(null);
   useEffect(() => {
     const w = wrap.current;
-    if (!w) return;
+    if (!w || mobile) return;
+    const want = () => {
+      const bar = document.querySelector('.psh-bar') as HTMLElement | null;
+      if (!bar) return 12;
+      const stuck = parseFloat(getComputedStyle(bar).top);
+      return (Number.isFinite(stuck) ? stuck : 56) + bar.offsetHeight + 8;
+    };
+    const fit = () => setWrapH(Math.max(260, window.innerHeight - want() - 12));
+    fit();
     const on = () => {
       const top = w.getBoundingClientRect().top;
-      if (top > 80) w.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const t = want();
+      if (Math.abs(top - t) > 6) window.scrollBy({ top: top - t, behavior: 'smooth' });
     };
     w.addEventListener('wheel', on, { passive: true });
-    return () => w.removeEventListener('wheel', on);
+    window.addEventListener('resize', fit);
+    return () => {
+      w.removeEventListener('wheel', on);
+      window.removeEventListener('resize', fit);
+    };
   }, [mobile, loading]);
 
   // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
@@ -606,7 +623,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                       </label>
                     )}
                     <label className="wide">
-                      비고 <TextIn v={o.schedNote} onSave={(v) => void save(o, { schedNote: v })} />
+                      비고 <TextIn v={o.schedNote} fallback={renamed(o)} onSave={(v) => void save(o, { schedNote: v })} />
                     </label>
                   </div>
                 </div>
@@ -620,7 +637,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           {!shown.length && <p className="muted small c">해당하는 주문이 없어요</p>}
         </div>
       ) : (
-        <div className="psh-wrap" ref={wrap}>
+        <div className="psh-wrap" ref={wrap} style={wrapH ? { maxHeight: wrapH } : undefined}>
           <table
             className="psh-t"
             onMouseDown={(e) => {
@@ -804,16 +821,30 @@ function DateIn({ v, ph, onSave }: { v?: string; ph?: string; onSave: (v: string
 }
 
 /** 글 칸 (비고): 다 쓰고 나가거나 Enter 를 누르면 저장 */
-function TextIn({ v, onSave }: { v?: string; onSave: (v: string | undefined) => void }) {
+//   fallback: 비어 있을 때 대신 보이는 글 (주문 관리에서 바꾼 주문 이름) — 흐리게 · 고쳐 쓰면 그걸로 저장
+function TextIn({ v, fallback, onSave }: { v?: string; fallback?: string; onSave: (v: string | undefined) => void }) {
   const [t, setT] = useState<string | null>(null);
-  const shown = t ?? v ?? '';
+  const own = t ?? v ?? '';
+  const shown = own || (t === null ? fallback ?? '' : '');
   const done = () => {
     if (t === null) return;
     const n = t.trim();
     setT(null);
+    if (!v && n === (fallback ?? '')) return; // 기본 이름을 그대로 두면 저장 안 함 (주문 이름이 바뀌면 같이 바뀌게)
     if (n !== (v ?? '')) onSave(n || undefined);
   };
-  return <input className="psh-text" value={shown} title={shown || undefined} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+  const fb = !own && !!fallback && t === null;
+  return (
+    <input
+      className={`psh-text ${fb ? 'fb' : ''}`}
+      value={shown}
+      title={fb ? `주문 관리의 주문 이름 · 눌러서 비고를 따로 쓸 수 있어요` : shown || undefined}
+      onFocus={() => fb && setT(fallback ?? '')}
+      onChange={(e) => setT(e.target.value)}
+      onBlur={done}
+      onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+    />
+  );
 }
 
 /** 숫자 칸: 다 쓰고 나가거나 Enter 를 누르면 저장 */
