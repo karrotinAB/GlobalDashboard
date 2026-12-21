@@ -12059,3 +12059,7 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 /* 패킹스케줄: 비고 누르면 넓게 펼쳐서 전체 글씨 보이게 */
 .psh-t td.psh-note { position: relative; overflow: visible; }
 .psh-t td.psh-in input.psh-text:focus { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); width: min(560px, 70vw); z-index: 30; padding: 6px 10px; border-color: #b9a6a1; background: #fff; box-shadow: 0 6px 20px rgba(60, 40, 35, 0.18); outline: none; }
+/* 패킹스케줄: 화면 양옆 끝까지 넓게 (가운데 맞춤 · 양옆 24px 여백) */
+@media (min-width: 900px) {
+  .psh { width: calc(100vw - 48px); margin-left: calc((100% - (100vw - 48px)) / 2); }
+}
