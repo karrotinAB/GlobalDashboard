@@ -1,7 +1,7 @@
 // 홈 › ✅ 지금 할일 (관리자만 · 만드는 중): PM 은 주문 묶음별 카드 (안에 그 묶음 지금 할 일) · 무역사무는 업무별 칸 (안에 묶음 칩)
 //   그 단계를 하면 (체크 · 날짜 · 입금액) 줄이 저절로 빠짐 → 다 하면 카드도 사라짐
 //
-//   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차 (다 하면 ON BOARD 전까지 배차 칸에 '출항대기')
+//   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차 → (배차 칸) 출고 대기 → 출항 대기 · 구매확인서는 출고되면 결재서류
 //   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
 import { isDomesticExport } from '../types';
@@ -107,13 +107,27 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     } else {
       for (const k of ['fx', 'license', 'truck'] as const) if (!u.ship[k] && !(purchase && k !== 'truck')) push(k, u, approved, shipHref(u));
     }
-    const boarded = purchase || !!u.ship.onBoard;
-    // 직수출: 외화정리 · 면장 · 배차가 다 됐는데 아직 ON BOARD 전 → 배차 칸에 '출항대기' 로 (안 그러면 어느 칸에도 없어서 홈에서 사라짐)
-    //   구매확인서 · 특판은 그대로 (ON BOARD 없이 출고마감으로)
-    if (!boarded && u.ship.received !== undefined && u.ship.fx && u.ship.license && u.ship.truck) push('truck', u, approved, shipHref(u), '출항대기');
-    if (!boarded) continue;
-    const needCo = !!co?.coRequired && !purchase;
-    if (needCo && !u.ship.co) push('co', u, approved, shipHref(u));
+    // 배차까지 끝난 뒤 (구매확인서 · 특판은 외화정리 · 면장 없음):
+    //   관리부출고 날짜 전 → 배차 칸 '출고 대기'
+    //   직수출: 출고 후 ON BOARD 전 → 배차 칸 '출항 대기' → ON BOARD 되면 C/O → 출고마감 → 결재서류
+    //   구매확인서 · 특판: 출고되면 바로 결재서류
+    const truckDone = u.ship.received !== undefined && !!u.ship.truck && (purchase || (!!u.ship.fx && !!u.ship.license));
+    if (!truckDone) continue;
+    const a0 = approved[0];
+    const outDate = a0?.bundle ? a0.bundle.shipDate : a0?.shipDate;
+    if (!outDate) {
+      push('truck', u, approved, shipHref(u), '출고 대기');
+      continue;
+    }
+    if (purchase) {
+      if (!u.ship.papers) push('papers', u, approved, shipHref(u));
+      continue;
+    }
+    if (!u.ship.onBoard) {
+      push('truck', u, approved, shipHref(u), '출항 대기');
+      continue;
+    }
+    if (!!co?.coRequired && !u.ship.co) push('co', u, approved, shipHref(u));
     else if (!u.ship.closeOut) push('closeOut', u, approved, shipHref(u));
     else if (!u.ship.papers) push('papers', u, approved, shipHref(u));
   }
@@ -255,10 +269,10 @@ function Board({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]
                     ) : (
                       <span className="nt-ic">{act.icon}</span>
                     )}
-                    <a href={c.href} title={c.note ? '배차까지 끝남 — 배가 뜨면 출고 관리 ON BOARD ●' : act.hint}>
+                    <a href={c.href} title={c.note === '출고 대기' ? '배차까지 끝남 — 관리부출고 날짜를 쓰면 넘어가요' : c.note ? '관리부출고 끝남 — 배가 뜨면 출고 관리 ON BOARD ●' : act.hint}>
                       <b>{act.label}</b>
                     </a>
-                    {c.note && <span className="nt-note">{c.note}</span>}
+                    {c.note && <span className={`nt-note ${c.note === '출고 대기' ? 'out' : ''}`}>{c.note}</span>}
                     {part && <span className="muted small nt-which">{c.orders.map((o) => o.name).join(', ')}</span>}
                   </li>
                 );
@@ -325,7 +339,7 @@ function ChipView({ c, co, done, invoice }: { c: Chip; co?: Company; done?: () =
         <span className="nt-cname">{(co?.name ?? '').replace(/\s*\(.*\)\s*$/, '')}</span>
         <b>{bundle ? `📦 ${unit.name}` : unit.name}</b>
         {bundle && n > 0 && <span className="muted small"> · {n === unit.orders.length ? `${n}건` : `${n}/${unit.orders.length}건`}</span>}
-        {c.note && <span className="nt-note">{c.note}</span>}
+        {c.note && <span className={`nt-note ${c.note === '출고 대기' ? 'out' : ''}`}>{c.note}</span>}
       </a>
       {done && (
         <button className="nt-done" title="업무협조전 다 썼어요 → 완료 (패킹 중으로)" onClick={done}>
@@ -409,7 +423,8 @@ function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: R
                 {cols.map((k) => {
                   const cs = r.acts.get(k) ?? [];
                   const n = cs.length;
-                  const waitN = cs.filter((c) => c.note).length; // 배차 칸 '출항대기' (할 일 아님)
+                  const waitN = cs.filter((c) => c.note).length; // 배차 칸 '출고 대기' · '출항 대기' (할 일 아님)
+                  const notes = [...new Set(cs.map((c) => c.note).filter(Boolean))] as string[];
                   const on = pick?.row === r.key && pick.key === k;
                   return (
                     <td key={k}>
@@ -420,11 +435,11 @@ function Track({ rows, detail, empty, cols = TRACK }: { cols?: ActKey[]; rows: R
                               {n - waitN}
                             </button>
                           ) : null}
-                          {waitN > 0 && (
-                            <button className={`nt-wait ${on ? 'on' : ''}`} title="배차까지 끝나고 ON BOARD 기다리는 묶음" onClick={() => setPick(on ? null : { row: r.key, key: k })}>
-                              출항대기 {waitN}
+                          {notes.map((nt) => (
+                            <button key={nt} className={`nt-wait ${nt === '출고 대기' ? 'out' : ''} ${on ? 'on' : ''}`} title={nt === '출고 대기' ? '배차까지 끝남 — 관리부출고 날짜 기다리는 중' : '관리부출고 끝남 — ON BOARD 기다리는 중'} onClick={() => setPick(on ? null : { row: r.key, key: k })}>
+                              {nt} {cs.filter((c) => c.note === nt).length}
                             </button>
-                          )}
+                          ))}
                         </>
                       ) : (
                         <span className="muted">·</span>
