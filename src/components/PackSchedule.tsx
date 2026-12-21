@@ -368,7 +368,22 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       /* 무시 */
     }
   };
-  const tableH = wrapH ? Math.max(220, wrapH + extraH) : null;
+  // 가장 크게: 위 메뉴 밑 ~ 화면 바닥 (그보다 크면 화면 밖으로 나가서 안 보임) · 기본보다 크면 거르기 줄은 같이 올라가게 (고정 풂)
+  const [maxH, setMaxH] = useState(2000);
+  // 표가 화면을 더 쓸 수 있게: 패킹스케줄 보는 동안 바닥글 · 페이지 아래 여백 숨김
+  useEffect(() => {
+    if (mobile) return;
+    document.documentElement.classList.add('psh-on');
+    return () => document.documentElement.classList.remove('psh-on');
+  }, [mobile]);
+  const tableH = wrapH ? Math.max(220, Math.min(maxH, wrapH + extraH)) : null;
+  const tall = !!wrapH && !!tableH && tableH > wrapH;
+  const bump = (d: number) => {
+    if (!wrapH) return;
+    const cur = Math.max(220, Math.min(maxH, wrapH + extraH));
+    setExtraH(Math.max(220, Math.min(maxH, cur + d)) - wrapH);
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight }))); // 표가 다 보이게 끝까지
+  };
   useEffect(() => {
     if (mobile) return;
     const fit = () => {
@@ -381,9 +396,10 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       const page = w.closest('.page') as HTMLElement | null;
       const foot = document.querySelector('.site-footer') as HTMLElement | null;
       const fs = foot ? getComputedStyle(foot) : null;
-      const below = (page ? page.getBoundingClientRect().bottom - w.getBoundingClientRect().bottom : 0) + (foot ? foot.offsetHeight + parseFloat(fs!.marginBottom || '0') + 48 : 0);
+      const below = (page ? page.getBoundingClientRect().bottom - w.getBoundingClientRect().bottom : 0) + (foot && foot.offsetHeight ? foot.offsetHeight + parseFloat(fs!.marginBottom || '0') + 48 : 0);
       const h = Math.max(260, Math.round(window.innerHeight - stuck - Math.max(0, below)));
       setWrapH((old) => (old === h ? old : h));
+      setMaxH(Math.max(h, Math.round(window.innerHeight - (Number.isFinite(st) ? st : 56) - 8 - Math.max(0, below))));
     };
     fit();
     const id = window.setTimeout(fit, 300);
@@ -600,7 +616,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         />
       ) : (
       <>
-      <div className="card toolbar psh-bar">
+      <div className={`card toolbar psh-bar ${tall ? 'free' : ''}`}>
         <span className="seg">
           {(
             [
@@ -664,10 +680,10 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         {!mobile && (
           <span className="psh-hctl" title="표 높이 (이 브라우저에 기억해요)">
             표 높이
-            <button type="button" onClick={() => setExtraH(extraH - 120)} aria-label="표 낮게">
+            <button type="button" onClick={() => bump(-120)} aria-label="표 낮게">
               −
             </button>
-            <button type="button" onClick={() => setExtraH(extraH + 120)} aria-label="표 높게">
+            <button type="button" onClick={() => bump(120)} disabled={!!tableH && tableH >= maxH} title={tableH && tableH >= maxH ? '화면에 꽉 찼어요' : undefined} aria-label="표 높게">
               +
             </button>
             {extraH !== 0 && (
