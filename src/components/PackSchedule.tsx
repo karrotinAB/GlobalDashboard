@@ -248,7 +248,13 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   type Col = { key: string; label: string; gl?: string; g?: 1 | 2 | 3; bl?: boolean; cls?: string; text: (r: R) => string; cell?: (r: R) => ReactNode; edit?: (r: R) => ReactNode };
   const manual1 = (r: R) => r.o.amountSource === 'manual';
   /** 주문 관리에서 이름을 바꾼 주문이면 그 이름 (자동으로 붙은 이름 그대로면 '') — 비고에 기본으로 보임 */
-  const renamed = (o: T) => (o.name && o.name !== o.autoName && o.name !== o.autoNamed ? o.name : '');
+  // 손으로 바꾼 주문 이름만 (ERP 번호 · 새 주문 · 매장명/약자처럼 사이트가 자동으로 붙인 이름은 뺌)
+  const renamed = (o: T) => {
+    const n = (o.name ?? '').trim();
+    if (!n || n === '새 주문' || /^ERP\s/.test(n)) return '';
+    const auto = [o.autoName, o.autoNamed, names[o.storeCode ?? '']].map((x) => (x ?? '').trim()).filter(Boolean);
+    return auto.includes(n) ? '' : n;
+  };
   /** 비고 자동: 묶음 이름 · 바꾼 주문 이름 */
   const noteAuto = (o: T) => [o.bundle?.name?.trim(), renamed(o)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
   // 원화 업체(구매확인서 등)도 ERP 외화 금액은 USD 로 옴 → $ 로
@@ -353,7 +359,11 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       if (!w || !bar) return;
       const st = parseFloat(getComputedStyle(bar).top);
       const stuck = (Number.isFinite(st) ? st : 56) + bar.offsetHeight + 8;
-      const below = document.documentElement.scrollHeight - (w.getBoundingClientRect().bottom + window.scrollY); // 표 밑 (바닥글 등)
+      // 표 밑에 오는 것 (페이지 아래 여백 + 바닥글) — 화면보다 내용이 짧을 때 늘어나는 빈칸은 빼고 재야 표 높이가 안 흔들림
+      const page = w.closest('.page') as HTMLElement | null;
+      const foot = document.querySelector('.site-footer') as HTMLElement | null;
+      const fs = foot ? getComputedStyle(foot) : null;
+      const below = (page ? page.getBoundingClientRect().bottom - w.getBoundingClientRect().bottom : 0) + (foot ? foot.offsetHeight + parseFloat(fs!.marginBottom || '0') + 48 : 0);
       const h = Math.max(260, Math.round(window.innerHeight - stuck - Math.max(0, below)));
       setWrapH((old) => (old === h ? old : h));
     };
