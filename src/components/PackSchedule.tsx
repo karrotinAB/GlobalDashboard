@@ -595,6 +595,18 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const boxes = [...extra, ...(sel ? [sel] : [])].map((x) => ({ ra: Math.min(x.r0, x.r1), rb: Math.max(x.r0, x.r1), ca: Math.min(x.c0, x.c1), cb: Math.max(x.c0, x.c1) }));
   const box = boxes.length ? boxes[boxes.length - 1] : null;
   const inSel = (ri: number, ci: number) => boxes.some((b) => ri >= b.ra && ri <= b.rb && ci >= b.ca && ci <= b.cb);
+  /** 엑셀처럼: 고른 덩어리의 바깥쪽에만 굵은 테두리 (안쪽 칸 사이는 테두리 없음) */
+  const selEdge = (ri: number, ci: number, base?: React.CSSProperties): React.CSSProperties | undefined => {
+    if (!inSel(ri, ci)) return base;
+    const c = '#8f2d3c';
+    const sh = [
+      !inSel(ri - 1, ci) && `inset 0 2px 0 ${c}`,
+      !inSel(ri + 1, ci) && `inset 0 -2px 0 ${c}`,
+      !inSel(ri, ci - 1) && `inset 2px 0 0 ${c}`,
+      !inSel(ri, ci + 1) && `inset -2px 0 0 ${c}`,
+    ].filter(Boolean);
+    return { ...base, boxShadow: sh.length ? sh.join(', ') : 'none' };
+  };
   const rowBg = (r: R) => (r.o.bundle?.color ? blend(r.o.bundle.color, 0.18) : r.o.arch?.color ? blend(r.o.arch.color, 0.45) : '');
   // 고른 칸들: 여러 덩어리면 줄 · 열을 합쳐서 (안 고른 칸은 빈칸 · 합계에서 빠짐)
   const selCells = () => {
@@ -1022,7 +1034,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 return (
                   <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
                     {cols.map((c, ci) => (
-                      <td key={c.key} data-r={ri} data-c={ci} style={stk(c, rowBg(r))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
+                      <td key={c.key} data-r={ri} data-c={ci} style={selEdge(ri, ci, stk(c, rowBg(r)))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
                         {c.cell ? c.cell(r) : admin && c.edit ? c.edit(r) : c.text(r)}
                       </td>
                     ))}
