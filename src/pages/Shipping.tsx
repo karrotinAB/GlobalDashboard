@@ -86,16 +86,16 @@ export default function Shipping() {
           tabs={
             <div className="sh-viewbar">
               <span className="seg">
-                <button className="on">📊 패킹스케줄</button>
                 <button onClick={() => go('list')}>📋 목록</button>
                 <button onClick={() => go('cal')}>📅 달력</button>
+                <button className="on">📊 패킹스케줄</button>
               </span>
             </div>
           }
         />
       </div>
     );
-  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} viewPre={<button onClick={() => go('sched')}>📊 패킹스케줄</button>} />;
+  return <ShipBoard mode="team" orders={data.orders} claims={data.claims} companies={companies} saveOrders={(os) => saveMany('orders', os)} viewExtra={<button onClick={() => go('sched')}>📊 패킹스케줄</button>} />;
 }
 
 /** 출고 관리 화면 (조 · 무역사무 같이 씀) */
