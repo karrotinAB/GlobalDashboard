@@ -16,6 +16,7 @@ export type RepRow = {
   coName: string;
   storeCode: string;
   storeName: string;
+  nation: string; // 거래처 정보 NATION
   domestic: boolean; // 구매확인서 · 특판
   cur: string;
   stage: number; // 1 주문 · 2 패킹 · 3 출고
@@ -87,11 +88,26 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
   const month = today.slice(0, 7);
   const mNo = now.getMonth() + 1;
 
+  // 나라: 직접 적은 것 > 거래처 정보 NATION · 구매확인서 업체 매장 나라가 둘 이상일 때만 「업체 (나라)」로 나눔
+  const nationOf = (r: RepRow) => (country[r.storeCode] || r.nation || '').trim();
+  const multi = new Set<string>();
+  {
+    const seen = new Map<string, Set<string>>();
+    for (const r of rows) {
+      if (!r.domestic) continue;
+      const n = nationOf(r);
+      if (!n) continue;
+      const s = seen.get(r.coName) ?? new Set<string>();
+      s.add(n);
+      seen.set(r.coName, s);
+    }
+    seen.forEach((s, co) => s.size > 1 && multi.add(co));
+  }
   const labelOf = (r: RepRow) => {
     const m = /\(([^)]+)\)\s*$/.exec(r.coName);
     const base = (m ? m[1] : r.coName).trim() || '(업체 없음)';
-    const c = r.domestic ? country[r.storeCode] : '';
-    return c ? `${base} (${c})` : base;
+    const c = r.domestic ? nationOf(r) : '';
+    return c && (multi.has(r.coName) || country[r.storeCode]) ? `${base} (${c})` : base;
   };
   const group = (list: RepRow[], dateOf: (r: RepRow) => string | undefined) => {
     const m = new Map<string, Group>();
@@ -210,8 +226,8 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
 
   // 나라 나누기 설정: 구매확인서 매장 목록
   const domStores = useMemo(() => {
-    const m = new Map<string, { code: string; name: string; co: string }>();
-    for (const r of rows) if (r.domestic && r.storeCode && !m.has(r.storeCode)) m.set(r.storeCode, { code: r.storeCode, name: r.storeName, co: r.coName });
+    const m = new Map<string, { code: string; name: string; co: string; nation: string }>();
+    for (const r of rows) if (r.domestic && r.storeCode && !m.has(r.storeCode)) m.set(r.storeCode, { code: r.storeCode, name: r.storeName, co: r.coName, nation: r.nation });
     return [...m.values()].sort((a, b) => a.co.localeCompare(b.co, 'ko') || a.code.localeCompare(b.code));
   }, [rows]);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -240,7 +256,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
 
       {setup && (
         <div className="card wr-setup">
-          <p className="muted small">구매확인서 업체 중 나라별로 나눠 써야 하는 매장만 나라를 적어 주세요. 적은 매장은 「업체 (나라)」로 따로 묶여요. 비워 두면 업체 하나로 합쳐요.</p>
+          <p className="muted small">나라는 거래처 정보(NATION)에서 자동으로 와요. 한 업체에 나라가 둘 이상이면 「업체 (나라)」로 나눠 써요. 틀렸거나 비어 있는 매장만 여기 적으면 그걸 먼저 써요.</p>
           <div className="wr-setup-list">
             {domStores.length === 0 && <span className="muted small">구매확인서 주문이 없어요</span>}
             {domStores.map((s) => (
@@ -249,7 +265,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                 <span className="wr-s-name">
                   {s.name || '-'} <small className="muted">{s.code}</small>
                 </span>
-                <input value={draft[s.code] ?? ''} placeholder="나라 (예: 미국)" onChange={(e) => setDraft({ ...draft, [s.code]: e.target.value })} />
+                <input value={draft[s.code] ?? ''} placeholder={s.nation || '나라 (예: 미국)'} onChange={(e) => setDraft({ ...draft, [s.code]: e.target.value })} />
               </label>
             ))}
           </div>

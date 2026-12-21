@@ -184,7 +184,9 @@ export const isFranchisePolicy = (p?: string) => {
 };
 /** 지점별 지역 (거래처 정보 REGION: 동부 / 서부) — storeBranches/{코드}.regions · 패킹스케줄 */
 export const useStoreRegions = (codes: string[]) => useBranchField(codes, 'regions')[0];
-function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies' | 'regions') {
+/** 지점별 나라 (거래처 정보 NATION) — storeBranches/{코드}.nations · 주간보고 */
+export const useStoreNations = (codes: string[]) => useBranchField(codes, 'nations')[0];
+function useBranchField(codes: string[], field: 'forms' | 'nicks' | 'currencies' | 'leads' | 'policies' | 'regions' | 'nations') {
   const sig = [...new Set(codes)].sort().join(',');
   const [map, setMap] = useState<Record<string, string>>({});
   const [has, setHas] = useState<string[]>([]);
