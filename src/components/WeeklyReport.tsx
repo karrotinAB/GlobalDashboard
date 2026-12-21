@@ -245,7 +245,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {won(g.krw)}
                   </td>
-                  <td style={B}>{[...(g.obd.length ? [`ON BOARD ${range(g.obd)}`] : []), ...g.bundles].join(', ')}</td>
+                  <td style={B}>{[...(g.obd.length ? [`(출항 ${range(g.obd)})`] : []), ...g.bundles].join(', ')}</td>
                 </tr>
               )),
             )}
