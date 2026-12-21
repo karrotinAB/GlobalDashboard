@@ -351,6 +351,24 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   //   처음 열면 · 거르기를 바꾸면 최신(맨 아래)이 보이게
   const wrap = useRef<HTMLDivElement>(null);
   const [wrapH, setWrapH] = useState<number | null>(null);
+  // 표 높이 직접 조절 (사람마다 보고 싶은 크기가 달라서 · 이 브라우저에 기억)
+  const [extraH, setExtraH0] = useState(() => {
+    try {
+      return Number(localStorage.getItem('gd:pshExtraH')) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const setExtraH = (v: number) => {
+    const n = Math.max(-400, Math.min(1600, v));
+    setExtraH0(n);
+    try {
+      localStorage.setItem('gd:pshExtraH', String(n));
+    } catch {
+      /* 무시 */
+    }
+  };
+  const tableH = wrapH ? Math.max(220, wrapH + extraH) : null;
   useEffect(() => {
     if (mobile) return;
     const fit = () => {
@@ -643,6 +661,22 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           </button>
         )}
         <span className="muted small">{shown.length}줄</span>
+        {!mobile && (
+          <span className="psh-hctl" title="표 높이 (이 브라우저에 기억해요)">
+            표 높이
+            <button type="button" onClick={() => setExtraH(extraH - 120)} aria-label="표 낮게">
+              −
+            </button>
+            <button type="button" onClick={() => setExtraH(extraH + 120)} aria-label="표 높게">
+              +
+            </button>
+            {extraH !== 0 && (
+              <button type="button" className="link small" onClick={() => setExtraH(0)} title="화면에 맞게">
+                ↺
+              </button>
+            )}
+          </span>
+        )}
         {stageSum && (
           <span className="psh-total" title={`${['', '주문', '패킹 완료', '출고 완료'][Number(range)]} 금액 합계 (지금 보이는 줄)`}>
             {['', '주문', '패킹', '출고'][Number(range)]} 합계 · 원화 <b>₩ {Math.round(stageSum.krw).toLocaleString('en-US')}</b>
@@ -742,7 +776,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           {!shown.length && <p className="muted small c">해당하는 주문이 없어요</p>}
         </div>
       ) : (
-        <div className="psh-wrap" ref={wrap} style={wrapH ? { maxHeight: wrapH, height: wrapH } : undefined} onScroll={(e) => (e.currentTarget.scrollTop < 120 && start > 0 ? more() : undefined)}>
+        <div className="psh-wrap" ref={wrap} style={tableH ? { maxHeight: tableH, height: tableH } : undefined} onScroll={(e) => (e.currentTarget.scrollTop < 120 && start > 0 ? more() : undefined)}>
           <table
             className="psh-t"
             onMouseDown={(e) => {

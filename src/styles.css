@@ -12066,3 +12066,7 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 /* 패킹스케줄: 합계 막대는 화면 아래에 떠 있게 (표 높이 계산에 안 끼어서 위아래로 안 흔들림) */
 .psh-sum { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; z-index: 40; }
 .psh-t tr.psh-more td { text-align: center; padding: 8px; background: #fbf7f5; }
+/* 패킹스케줄: 표 높이 − + */
+.psh-hctl { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #8a7773; white-space: nowrap; }
+.psh-hctl button:not(.link) { width: 24px; height: 24px; border-radius: 6px; border: 1px solid #d9ccc8; background: #fff; font: inherit; font-size: 15px; line-height: 1; cursor: pointer; color: #5b4a46; }
+.psh-hctl button:not(.link):hover { background: #faf5f3; }
