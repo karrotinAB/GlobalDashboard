@@ -16,9 +16,11 @@ import { useStoreNations, useStoreNicks, useStoreRegions } from '../lib/sales';
 import { useAccess } from './AuthGate';
 import { useIsMobile } from '../lib/useMobile';
 import WeeklyReport from './WeeklyReport';
+import { Modal } from './ui';
+import { readPackXlsx, replaceArchive, usePackArchive, type Arch, type Raw } from '../lib/packArchive';
 import { isDomesticExport, stepSkipped, type Company, type Order, type ShipInfo } from '../types';
 
-type T = Order & { team: string };
+type T = Order & { team: string; arch?: Arch }; // arch = 엑셀로 올린 옛날 줄 (주문 관리에는 없음)
 const SYM: Record<string, string> = { USD: '$', JPY: '¥', CNY: 'CN¥', EUR: '€', GBP: '£', KRW: '₩' };
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const addDays = (s: string, n: number) => {
@@ -98,11 +100,44 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const t3 = useSpaceData('3', ['orders', 'companies']);
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
   const [patched, setPatched] = useState<Record<string, T>>({});
-  const orders = useMemo(
+  const live = useMemo(
     () => TEAMS.flatMap((t) => ((spaces[t].data.orders as Order[] | undefined) ?? []).map((o) => patched[`${t}|${o.id}`] ?? ({ ...o, team: t } as T))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [t1.data.orders, t2.data.orders, t3.data.orders, patched],
   );
+  // 엑셀로 올린 옛날 줄 — 매장코드 앞 4자리로 지금 등록된 업체 · 조를 찾아요
+  const [arch, saveArch] = usePackArchive();
+  const coByPrefix = useMemo(() => {
+    const m = new Map<string, { co: Company; team: string }>();
+    for (const t of TEAMS) for (const c of (spaces[t].data.companies as Company[] | undefined) ?? []) for (const p of c.storeCodes ?? []) if (!m.has(p)) m.set(p, { co: c, team: t });
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t1.data.companies, t2.data.companies, t3.data.companies]);
+  const orders = useMemo(() => {
+    const old = arch.map((a) => {
+      const hit = coByPrefix.get(a.code.slice(0, 4));
+      return {
+        id: `arch-${a.i}`,
+        team: hit?.team ?? '',
+        companyId: hit?.co.id,
+        name: a.name ?? '',
+        storeCode: a.code,
+        orderDate: a.od,
+        realOrder: true,
+        amountForeign: a.f,
+        amountKRW: a.k,
+        amountSource: 'manual',
+        boxCount: a.box,
+        schedNote: a.note,
+        palletQty: a.pal,
+        shipDate: a.out,
+        shipped: !!a.out,
+        ship: { onBoard: !!a.out, onBoardDate: a.out, fxDate: a.fx },
+        arch: a,
+      } as unknown as T;
+    });
+    return [...live, ...old];
+  }, [live, arch, coByPrefix]);
   const companies = useMemo(() => {
     const seen = new Set<string>();
     return TEAMS.flatMap((t) => ((spaces[t].data.companies as Company[] | undefined) ?? []).filter((c) => !seen.has(c.id) && seen.add(c.id)));
@@ -141,12 +176,12 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const domestic = isDomesticExport(co?.exportForm);
         const plannedOut = domestic ? shipDate || undefined : ship.etd;
         const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : ship.onBoard || ship.onBoardDate ? ship.onBoardDate || ship.etd : undefined;
-        const outDone = (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : !!(ship.onBoard || ship.onBoardDate);
+        const outDone = o.arch || (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : !!(ship.onBoard || ship.onBoardDate);
         const stage = outDone ? 3 : o.outStatus === 'approved' || stepSkipped(o, 'erp') ? 2 : 1; // ERP 등록 불필요(✕) 주문은 출고 승인 없이 바로 패킹 단계로
         const start = (o.acceptDate || o.orderDate || '').slice(0, 10);
         const packDone = packShownOf(o);
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
-        return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: regions[o.storeCode ?? ''] ?? '' };
+        return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: o.arch?.reg || regions[o.storeCode ?? ''] || '' };
       });
   }, [orders, coById, regions, today]);
   const rows = useMemo(() => {
@@ -167,7 +202,28 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
 
   type Patch = Record<string, unknown>;
   /** 여러 주문을 한 번에 저장 (묶음이면 묶음 주문 모두) — undefined · '' 는 지움 */
-  const saveMany = async (items: { o: T; patch: Patch }[]) => {
+  const saveMany = async (all: { o: T; patch: Patch }[]) => {
+    // 옛날 줄은 옛날 줄 저장소로 (칸 이름을 짧은 이름으로)
+    for (const { o, patch } of all.filter((x) => x.o.arch)) {
+      const a: Partial<Arch> = {};
+      for (const [k, v] of Object.entries(patch)) {
+        if (k === 'orderDate') a.od = (v as string) || o.arch!.od;
+        else if (k === 'storeCode') a.code = (v as string) || o.arch!.code;
+        else if (k === 'amountForeign') a.f = v as number;
+        else if (k === 'amountKRW') a.k = v as number;
+        else if (k === 'boxCount') a.box = v as number;
+        else if (k === 'schedNote') a.note = v as string;
+        else if (k === 'palletQty') a.pal = v as number;
+        else if (k === 'shipDate') a.out = v as string;
+        else if (k === 'ship') {
+          const sh = (v ?? {}) as ShipInfo;
+          a.out = sh.onBoardDate;
+          a.fx = sh.fxDate;
+        }
+      }
+      saveArch(o.arch!, a);
+    }
+    const items = all.filter((x) => !x.o.arch);
     if (!items.length) return;
     const clean = (v: unknown) => (v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v);
     setPatched((p) => {
@@ -197,13 +253,20 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       }
       return;
     }
-    const b = writeBatch(db);
-    for (const { o, patch } of items) {
-      const upd: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(patch)) upd[k] = v === undefined || v === '' ? deleteField() : clean(v);
-      b.update(doc(db, physName('orders', o.team), o.id), upd as Record<string, never>);
+    // 한 번에 400개씩 (Firestore 한 묶음 한도 500)
+    for (let i = 0; i < items.length; i += 400) {
+      const b = writeBatch(db);
+      for (const { o, patch } of items.slice(i, i + 400)) {
+        const upd: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(patch)) upd[k] = v === undefined || v === '' ? deleteField() : clean(v);
+        b.update(doc(db, physName('orders', o.team), o.id), upd as Record<string, never>);
+      }
+      const ok = await b.commit().then(
+        () => true,
+        (e) => (alert(`못 저장했어요: ${(e as Error).message} (서버 규칙을 새로 올렸는지 확인 — deploy.bat)`), false),
+      );
+      if (!ok) return;
     }
-    await b.commit().catch((e) => alert(`못 저장했어요: ${(e as Error).message} (서버 규칙을 새로 올렸는지 확인 — deploy.bat)`));
   };
   const save = (o: T, patch: Patch) => saveMany([{ o, patch }]);
   /** 같은 묶음 주문들 (묶음이 아니면 자기만) */
@@ -222,7 +285,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const saveAmt = (o: T, k: 'amountForeign' | 'amountKRW', v?: number) => save(o, { [k]: v, amountSource: 'manual' });
   // ↗ 그 주문으로: 무역사무 = 주문 묶기 · 관리자 = 어느 조든 (그 조로 바꿔서) · 조원 = 내 조 주문만
   const admin = access.role === 'admin' || DATA_MODE === 'local'; // '일반 유저로 보기' 중이면 조원 화면 그대로 (못 고침)
-  const canGo = (o: T) => !!onBundle || admin || o.team === access.viewTeam;
+  const canGo = (o: T) => !o.arch && (!!onBundle || admin || o.team === access.viewTeam);
   const goTo = (o: T) => {
     if (onBundle) return onBundle(o.team, o);
     const href = `/orders?c=${o.companyId ?? ''}&o=${o.id}`;
@@ -256,7 +319,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     return auto.includes(n) ? '' : n;
   };
   /** 비고 자동: 묶음 이름 · 바꾼 주문 이름 */
-  const noteAuto = (o: T) => [o.bundle?.name?.trim(), renamed(o)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
+  const noteAuto = (o: T) => o.arch ? '' : [o.bundle?.name?.trim(), renamed(o)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
   // 원화 업체(구매확인서 등)도 ERP 외화 금액은 USD 로 옴 → $ 로
   const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : r.cur === 'KRW' ? `$ ${money(n, 'USD')}` : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
   const kr = (n?: number) => (n === undefined || n === null ? '' : `₩ ${money(n, 'KRW')}`);
@@ -271,7 +334,11 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       cell: (r) => (
         <span className="psh-name-in" title={hint}>
           {names[r.o.storeCode ?? ''] ? <span>{names[r.o.storeCode ?? '']}</span> : <span className="muted" title="매장코드가 없는 주문 — 주문 이름">{r.o.name || '(이름 없음)'}</span>}
-          {canGo(r.o) ? (
+          {r.o.arch ? (
+            <span className="psh-go off psh-old" title={`엑셀로 올린 옛날 줄${r.o.team ? ` · ${r.o.team}조` : ''} — 주문 관리에는 없어요`}>
+              옛날
+            </span>
+          ) : canGo(r.o) ? (
             <button type="button" className="psh-go" title={`${goLabel} (${r.o.team}조)`} onClick={() => goTo(r.o)}>
               ↗
             </button>
@@ -423,6 +490,19 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
+  // 표 크기: 거르기 줄 오른쪽 바깥에 자리가 있으면 거기, 없으면 줄 끝
+  const [zoomOut, setZoomOut] = useState(false);
+  useLayoutEffect(() => {
+    if (mobile) return;
+    const fit = () => {
+      const bar = document.querySelector('.psh-bar') as HTMLElement | null;
+      if (!bar) return;
+      setZoomOut(window.innerWidth - bar.getBoundingClientRect().right >= 230);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  });
   const resetCol = (key: string) => setColW((w) => {
     const n = { ...w };
     delete n[key];
@@ -519,7 +599,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const boxes = [...extra, ...(sel ? [sel] : [])].map((x) => ({ ra: Math.min(x.r0, x.r1), rb: Math.max(x.r0, x.r1), ca: Math.min(x.c0, x.c1), cb: Math.max(x.c0, x.c1) }));
   const box = boxes.length ? boxes[boxes.length - 1] : null;
   const inSel = (ri: number, ci: number) => boxes.some((b) => ri >= b.ra && ri <= b.rb && ci >= b.ca && ci <= b.cb);
-  const rowBg = (r: R) => (r.o.bundle?.color ? blend(r.o.bundle.color, 0.18) : '');
+  const rowBg = (r: R) => (r.o.bundle?.color ? blend(r.o.bundle.color, 0.18) : r.o.arch?.color ? blend(r.o.arch.color, 0.45) : '');
   // 고른 칸들: 여러 덩어리면 줄 · 열을 합쳐서 (안 고른 칸은 빈칸 · 합계에서 빠짐)
   const selCells = () => {
     if (!boxes.length) return [];
@@ -654,6 +734,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     <div className="psh">
       <div className="psh-top">
         {tabs}
+        {admin && !report && <PackUpload live={live} base={base} saveMany={saveMany} />}
         <button type="button" className={`psh-report-btn ${report ? 'on' : ''}`} onClick={toggleReport}>
           {report ? '📊 표로 돌아가기' : '📝 주간보고 mode'}
         </button>
@@ -777,13 +858,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
             ))}
           </span>
         )}
-      </div>
-      <div className="psh-help-row">
-      <p className="muted small psh-help">
-        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
-      </p>
-      {!mobile && (
-        <span className="psh-zoom" title="표 크기 · 열 너비 (이 브라우저에 기억해요) — 열 너비는 제목칸 오른쪽 끝을 끌어서">
+        {!mobile && (
+        <span className={`psh-zoom psh-zoom-out ${zoomOut ? 'out' : ''}`} title="표 크기 · 열 너비 (이 브라우저에 기억해요) — 열 너비는 제목칸 오른쪽 끝을 끌어서">
           표 크기
           <button type="button" onClick={() => setZoom(zoom - 0.1)} disabled={zoom <= 0.6} aria-label="표 작게">
             −
@@ -799,6 +875,11 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           )}
         </span>
       )}
+      </div>
+      <div className="psh-help-row">
+      <p className="muted small psh-help">
+        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
+      </p>
       </div>
       {loading && !orders.length ? (
         <p className="muted small">불러오는 중…</p>
@@ -1149,4 +1230,154 @@ function NumIn({ v, onSave }: { v?: number; onSave: (v: number | undefined) => v
     if (n !== v) onSave(n);
   };
   return <input inputMode="decimal" value={shown} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+}
+
+/* ── 엑셀 올리기 (관리자) ─────────────────────
+ *  매장코드 + 주문일자로 대시보드 주문을 찾아서 → 비어 있는 박스 수 · 팔렛트 수량 · 출고일자 · 송금일자만 채움 (있는 값은 안 바꿈)
+ *  못 찾은 2026년 전 줄 → 옛날 줄로 저장 (패킹스케줄에만) · 못 찾은 2026년 이후 줄 → 목록만 보여 줌 */
+type BaseRow = { o: T; domestic: boolean };
+type Fill = { o: T; box?: number; pal?: number; out?: string; fx?: string; raw: Raw };
+function PackUpload({ live, base, saveMany }: { live: T[]; base: BaseRow[]; saveMany: (items: { o: T; patch: Record<string, unknown> }[]) => Promise<void> }) {
+  const inp = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [plan, setPlan] = useState<{ file: string; fills: Fill[]; same: number; old: Arch[]; miss: Raw[]; total: number } | null>(null);
+  const domOf = useMemo(() => new Map(base.map((r) => [`${r.o.team}|${r.o.id}`, r.domestic])), [base]);
+  const read = async (file: File) => {
+    setBusy(true);
+    try {
+      const raws = await readPackXlsx(file);
+      const idx = new Map<string, T[]>();
+      for (const o of live) {
+        if (o.closed || !o.storeCode || !o.orderDate) continue;
+        const k = `${o.storeCode.trim()}|${o.orderDate.slice(0, 10)}`;
+        (idx.get(k) ?? idx.set(k, []).get(k)!).push(o);
+      }
+      const used = new Set<T>();
+      const fills: Fill[] = [];
+      const old: Arch[] = [];
+      const miss: Raw[] = [];
+      let same = 0;
+      for (const x of raws) {
+        const cands = (idx.get(`${x.code}|${x.od}`) ?? []).filter((o) => !used.has(o));
+        if (cands.length) {
+          // 같은 매장 · 같은 날 주문이 여러 개면 금액이 가장 가까운 주문
+          const diff = (o: T) => (x.f !== undefined && o.amountForeign != null ? Math.abs(o.amountForeign - x.f) : x.k !== undefined && o.amountKRW != null ? Math.abs(o.amountKRW - x.k) / 1000 : 1e9);
+          const o = [...cands].sort((a, b) => diff(a) - diff(b))[0];
+          used.add(o);
+          const domestic = domOf.get(`${o.team}|${o.id}`) ?? false;
+          const ship = (o.bundle ? o.bundle.ship : o.ship) ?? {};
+          const outNow = domestic ? o.bundle?.shipDate || o.shipDate : ship.onBoardDate;
+          const f: Fill = { o, raw: x };
+          if (o.boxCount == null && x.box != null) f.box = x.box;
+          if (o.palletQty == null && x.pal != null) f.pal = x.pal;
+          if (!outNow && x.out) f.out = x.out;
+          if (!ship.fxDate && x.fx) f.fx = x.fx;
+          if (f.box != null || f.pal != null || f.out || f.fx) fills.push(f);
+          else same++;
+        } else if (x.od < '2026-01-01') {
+          old.push({ i: `${x.y}-${x.row}`, code: x.code, name: x.name || undefined, od: x.od, f: x.f, k: x.k, box: x.box, note: x.note, out: x.out, fx: x.fx, reg: x.reg, pal: x.pal, color: x.color });
+        } else miss.push(x);
+      }
+      setPlan({ file: file.name, fills, same, old, miss, total: raws.length });
+    } catch (e) {
+      alert(`엑셀을 못 읽었어요: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+      if (inp.current) inp.current.value = '';
+    }
+  };
+  const apply = async () => {
+    if (!plan) return;
+    setBusy(true);
+    try {
+      // 주문마다 고칠 것 모으기 (묶음이면 출고일 · 송금일은 묶음 주문 모두에)
+      const acc = new Map<string, { o: T; patch: Record<string, unknown> }>();
+      const get = (o: T) => {
+        const k = `${o.team}|${o.id}`;
+        if (!acc.has(k)) acc.set(k, { o, patch: {} });
+        return acc.get(k)!;
+      };
+      for (const f of plan.fills) {
+        const e = get(f.o);
+        if (f.box != null) e.patch.boxCount = f.box;
+        if (f.pal != null) e.patch.palletQty = f.pal;
+        if (!f.out && !f.fx) continue;
+        const domestic = domOf.get(`${f.o.team}|${f.o.id}`) ?? false;
+        const group = f.o.bundle ? live.filter((x) => x.team === f.o.team && x.bundle?.id === f.o.bundle!.id) : [f.o];
+        for (const m of group) {
+          const g = get(m);
+          if (m.bundle) {
+            const b = { ...(m.bundle as object), ...((g.patch.bundle as object) ?? {}) } as NonNullable<T['bundle']>;
+            const sh = { ...(b.ship ?? {}) };
+            if (f.out && domestic && !b.shipDate) b.shipDate = f.out;
+            if (f.out && !domestic && !sh.onBoardDate) Object.assign(sh, { onBoard: true, onBoardDate: f.out });
+            if (f.fx && !sh.fxDate) sh.fxDate = f.fx;
+            b.ship = sh;
+            g.patch.bundle = b;
+            if (f.out && domestic) g.patch.shipped = true;
+          } else {
+            const sh = { ...(m.ship ?? {}), ...((g.patch.ship as object) ?? {}) } as ShipInfo;
+            if (f.out && domestic && !m.shipDate) Object.assign(g.patch, { shipDate: f.out, shipped: true });
+            if (f.out && !domestic && !sh.onBoardDate) Object.assign(sh, { onBoard: true, onBoardDate: f.out });
+            if (f.fx && !sh.fxDate) sh.fxDate = f.fx;
+            g.patch.ship = sh;
+          }
+        }
+      }
+      await saveMany([...acc.values()].filter((x) => Object.keys(x.patch).length));
+      if (plan.old.length) await replaceArchive(plan.old);
+      setPlan(null);
+    } catch (e) {
+      alert(`못 올렸어요: ${(e as Error).message} (deploy.bat 확인)`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cnt = (k: 'box' | 'pal' | 'out' | 'fx') => plan?.fills.filter((f) => f[k] != null).length ?? 0;
+  const yrs = plan ? [...new Set(plan.old.map((a) => a.od.slice(0, 4)))].sort() : [];
+  return (
+    <>
+      <button type="button" className="psh-report-btn psh-upload-btn" disabled={busy} onClick={() => inp.current?.click()} title="해외 주문 건 스케줄 엑셀 — 빈칸만 채우고, 대시보드에 없는 옛날 줄은 따로 넣어요 (관리자)">
+        {busy ? '읽는 중…' : '📥 엑셀 올리기'}
+      </button>
+      <input ref={inp} type="file" accept=".xlsx" hidden onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])} />
+      {plan && (
+        <Modal title="📥 엑셀 올리기 — 확인" onClose={() => !busy && setPlan(null)}>
+          <p className="muted small">{plan.file} · {plan.total.toLocaleString()}줄 읽음</p>
+          <div className="psh-up-sec">
+            <b>① 대시보드 주문 빈칸 채우기 — {plan.fills.length.toLocaleString()}건</b>
+            <p className="muted small">매장코드 + 주문일자가 같은 주문의 <b>비어 있는 칸만</b> 채워요 (이미 있는 값은 그대로). 출고 관리 · 주문 관리에도 같이 반영돼요.</p>
+            <ul>
+              <li>박스 수 {cnt('box')}건 · 팔렛트 수량 {cnt('pal')}건</li>
+              <li>출고일자 {cnt('out')}건 · 송금일자 {cnt('fx')}건</li>
+              <li className="muted">찾았지만 채울 빈칸 없음 {plan.same.toLocaleString()}건</li>
+            </ul>
+          </div>
+          <div className="psh-up-sec">
+            <b>② 옛날 줄 넣기 — {plan.old.length.toLocaleString()}줄 {yrs.length > 0 && `(${yrs.join(' · ')}년)`}</b>
+            <p className="muted small">대시보드에 없는 2026년 전 주문 — 패킹스케줄에만 보여요 (주문 관리에는 안 들어감). {yrs.length > 0 && `${yrs.join(' · ')}년 옛날 줄은 이 엑셀 내용으로 통째로 바뀌어요.`}</p>
+          </div>
+          {plan.miss.length > 0 && (
+            <div className="psh-up-sec">
+              <b>③ 못 찾은 2026년 줄 — {plan.miss.length}줄 (안 넣어요)</b>
+              <p className="muted small">대시보드에 같은 매장코드 + 주문일자 주문이 없어요. 주문일이나 매장코드가 다른지 확인해 보세요.</p>
+              <div className="psh-up-miss">
+                {plan.miss.slice(0, 200).map((x) => (
+                  <div key={x.row}>
+                    <span className="mono">{x.code}</span> {x.name} · 주문 {x.od.slice(5).replace('-', '/')} {x.out ? `· 출고 ${x.out.slice(5).replace('-', '/')}` : ''} <span className="muted">(엑셀 {x.row}줄)</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="psh-up-act">
+            <button type="button" onClick={() => setPlan(null)} disabled={busy}>취소</button>
+            <button type="button" className="primary" onClick={() => void apply()} disabled={busy || (!plan.fills.length && !plan.old.length)}>
+              {busy ? '올리는 중…' : '올리기'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }

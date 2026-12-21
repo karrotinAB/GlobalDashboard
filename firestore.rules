@@ -316,6 +316,11 @@ service cloud.firestore {
     match /adminNotes/{id} {
       allow read, write: if isAdmin();
     }
+    // 패킹스케줄: 엑셀로 올린 옛날 줄 (연도별 문서) — 보기는 모두, 고치기는 관리자
+    match /packArchive/{y} {
+      allow read: if isAny();
+      allow write: if isAdmin();
+    }
     match /homeCfg/{id} {
       allow read: if isAny();
       allow write: if isAdmin();

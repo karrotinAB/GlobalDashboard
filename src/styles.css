@@ -12198,3 +12198,15 @@ html.dr-open { overflow: hidden; }
 .psh-t td.cw input, .psh-t td.cw input.psh-text { width: 100%; min-width: 0; box-sizing: border-box; }
 .psh-t td.cw.psh-note, .psh-t td.cw.psh-name { min-width: 0; }
 .psh-t td.cw.psh-note { overflow: visible; }
+/* 패킹스케줄: 엑셀 올리기 */
+.psh-top .psh-upload-btn { margin-left: auto; }
+.psh-top .psh-upload-btn + .psh-report-btn { margin-left: 8px; }
+.psh-go.psh-old { background: #f1ece9; color: #8a7a76; }
+.psh-up-sec { border: 1px solid #eadfdb; border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.psh-up-sec ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.7; }
+.psh-up-miss { max-height: 220px; overflow: auto; font-size: 12.5px; line-height: 1.7; background: #faf6f4; border-radius: 8px; padding: 6px 10px; }
+.psh-up-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+/* 표 크기: 거르기 줄 오른쪽 바깥 (자리가 없으면 줄 끝) */
+.psh-bar .psh-zoom-out { margin-left: auto; margin-top: 0; }
+.psh-bar .psh-zoom-out { white-space: nowrap; }
+.psh-bar .psh-zoom-out.out { position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%); margin: 0; box-shadow: 0 1px 3px rgba(80, 50, 40, 0.06); }
