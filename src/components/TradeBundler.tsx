@@ -8,7 +8,8 @@ import { DATA_MODE, useSpaceData } from '../data/store';
 import { physName, TEAMS } from '../lib/team';
 import { pickColor, uid } from '../lib/date';
 import { fmtFX, fmtKRW } from './OrderCells';
-import type { Company, Order, OrderBundle } from '../types';
+import type { Company, Order, OrderBundle, ShipLog } from '../types';
+import { useAccess } from './AuthGate';
 
 const COLORS = ['#c0587a', '#4f7cae', '#d08a2e', '#5f8a4e', '#8e5a8a', '#3f8f8a', '#b5543c', '#7a6a4f'];
 const TEAM_KEY = 'gd:tbundleTeam';
@@ -65,6 +66,17 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
   }, [focusHidden]);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [name, setName] = useState('');
+  // 📜 기록 (관리자만 보임): 무역사무가 묶기 · 이름 바꾸기 · 빼기를 하면 그 묶음 출고 관리 기록에 한 줄
+  const acc = useAccess();
+  const by = acc.accountName || acc.email.split('@')[0] || '알 수 없음';
+  const byRole = acc.role === 'trade' ? '무역사무' : acc.role === 'admin' ? '관리자' : '조원';
+  const withLog = (b: OrderBundle, whats: string[]): OrderBundle => {
+    if (!whats.length) return b;
+    const at = new Date().toISOString();
+    const log: ShipLog[] = [...(b.ship?.log ?? []), ...whats.map((what) => ({ at, by, role: byRole, what, admin: true }))].slice(-200);
+    return { ...b, ship: { ...(b.ship ?? {}), log } };
+  };
+  const short = (os: Order[]) => os.map((o) => o.name).slice(0, 4).join(', ') + (os.length > 4 ? ` 외 ${os.length - 4}개` : '');
   const [msg, setMsg] = useState('');
 
   const live = (o: Order) => showDone || (!o.closed && !o.shipped);
@@ -130,18 +142,36 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
     const existing = picked.find((o) => o.bundle)?.bundle;
     const used = orders.map((o) => o.bundle?.color);
     const free = COLORS.filter((c) => !used.includes(c));
-    const target: OrderBundle = existing
-      ? { ...existing, ...(name.trim() ? { name: name.trim() } : {}) }
-      : { id: uid(), color: free.length ? free[Math.floor(Math.random() * free.length)] : pickColor(used), ...(name.trim() ? { name: name.trim() } : {}) };
-    // 합쳐지는 다른 묶음의 주문도 같이 옮김
-    const merging = new Set(picked.map((o) => o.bundle?.id).filter((x) => x && x !== target.id));
-    const moving = orders.filter((o) => sel.has(o.id) || (o.bundle && merging.has(o.bundle.id)) || (name.trim() && existing && o.bundle?.id === existing.id));
+    const nm = name.trim();
+    const base: OrderBundle = existing
+      ? { ...existing, ...(nm ? { name: nm } : {}) }
+      : { id: uid(), color: free.length ? free[Math.floor(Math.random() * free.length)] : pickColor(used), ...(nm ? { name: nm } : {}) };
+    // 합쳐지는 다른 묶음의 주문도 같이 옮김 · 이미 그 묶음에 있던 주문도 같이 (기록 · 이름이 모든 주문에 똑같이)
+    const merging = new Set(picked.map((o) => o.bundle?.id).filter((x) => x && x !== base.id));
+    const moving = orders.filter((o) => sel.has(o.id) || (o.bundle && merging.has(o.bundle.id)) || (existing && o.bundle?.id === existing.id));
+    const added = moving.filter((o) => o.bundle?.id !== base.id);
+    const whats: string[] = [];
+    if (!existing) whats.push(`🔗 새 묶음${nm ? ` '${nm}'` : ''}으로 묶음 · ${short(moving)}`);
+    else {
+      if (nm && nm !== (existing.name ?? '')) whats.push(`✏️ 묶음 이름 '${existing.name || '묶음'}' → '${nm}'`);
+      if (added.length) whats.push(`🔗 묶음에 더함 · ${short(added)}`);
+    }
+    const target = withLog(base, whats);
     void run(() => write(moving.map((o) => ({ ...o, bundle: target }))), `${moving.length}개 주문을 '${target.name || '묶음'}'으로 묶었어요`);
   };
   const unbundle = () => {
     const out = picked.filter((o) => o.bundle);
     if (!out.length) return;
-    void run(() => write(out.map((o) => ({ ...o, bundle: undefined }))), `${out.length}개 주문을 묶음에서 뺐어요`);
+    // 남는 주문들의 묶음에 '뺌' 기록 (관리자만 보임)
+    const outIds = new Set(out.map((o) => o.id));
+    const stay: Order[] = [];
+    for (const bid of new Set(out.map((o) => o.bundle!.id))) {
+      const rest = orders.filter((o) => o.bundle?.id === bid && !outIds.has(o.id));
+      if (!rest.length) continue;
+      const nb = withLog(rest[0].bundle!, [`➖ 묶음에서 뺌 · ${short(out.filter((o) => o.bundle!.id === bid))}`]);
+      stay.push(...rest.map((o) => ({ ...o, bundle: nb })));
+    }
+    void run(() => write([...out.map((o) => ({ ...o, bundle: undefined })), ...stay]), `${out.length}개 주문을 묶음에서 뺐어요`);
   };
   const amt = (o: Order) => (o.amountForeign ? fmtFX(o.amountForeign) : o.amountKRW ? fmtKRW(o.amountKRW) : '');
 
