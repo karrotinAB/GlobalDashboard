@@ -12217,3 +12217,7 @@ html.dr-open { overflow: hidden; }
 .psh-up-head { display: flex; align-items: center; gap: 8px; }
 .psh-up-copy { margin-left: auto; border: 1px solid #e3d7d3; background: #fff; border-radius: 99px; padding: 4px 12px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .psh-up-miss { user-select: text; }
+/* 패킹스케줄: 적는 칸은 그대로 두되 줄 색에 녹아들게 (올리거나 적을 때만 또렷하게) */
+.psh-t td.psh-in input { background: rgba(255, 255, 255, 0.28); border-color: rgba(120, 90, 80, 0.16); transition: background 0.12s, border-color 0.12s; }
+.psh-t td.psh-in input:hover { background: rgba(255, 255, 255, 0.6); border-color: rgba(120, 90, 80, 0.3); }
+.psh-t td.psh-in input:focus { background: #fff; border-color: #b9a6a1; }
