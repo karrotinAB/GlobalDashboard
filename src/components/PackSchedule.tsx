@@ -318,6 +318,17 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     const w = wrap.current;
     if (w) w.scrollTop = w.scrollHeight;
   }, [shown.length, range, from, to, teamF, loading]);
+  // 표 안에서 굴리기 시작하면 표를 화면 맨 위로 맞춤 (제목줄이 늘 보이게) — 페이지가 표 위쪽에 있을 때만
+  useEffect(() => {
+    const w = wrap.current;
+    if (!w) return;
+    const on = () => {
+      const top = w.getBoundingClientRect().top;
+      if (top > 80) w.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    w.addEventListener('wheel', on, { passive: true });
+    return () => w.removeEventListener('wheel', on);
+  }, [mobile, loading]);
 
   // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
   const [sel, setSel] = useState<{ r0: number; c0: number; r1: number; c1: number } | null>(null);

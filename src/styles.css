@@ -12010,3 +12010,5 @@ html.pz-open.pz-mono-on { filter: grayscale(1); }
 .nt-wait.on { background: #3f5f8f; color: #fff; border-color: #3f5f8f; }
 .nt-note.out, .nt-wait.out { background: #fbefe0; color: #94591c; border-color: #f1d6b4; }
 .nt-wait.out.on { background: #94591c; color: #fff; }
+/* 패킹스케줄: 표 안에서 굴리면 페이지는 안 움직이게 (제목줄이 화면 밖으로 안 나감) · 표 높이 = 화면에 딱 */
+.psh-wrap { max-height: calc(100vh - 120px); max-height: calc(100dvh - 120px); overscroll-behavior: contain; scroll-margin-top: 12px; }
