@@ -15,6 +15,7 @@ import { useStoreNames } from '../lib/storeNames';
 import { useStoreRegions } from '../lib/sales';
 import { useAccess } from './AuthGate';
 import { useIsMobile } from '../lib/useMobile';
+import WeeklyReport from './WeeklyReport';
 import { isDomesticExport, type Company, type Order, type ShipInfo } from '../types';
 
 type T = Order & { team: string };
@@ -75,6 +76,22 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: ReactNode; canEditInfo: boolean; onBundle?: (team: string, o: Order) => void }) {
   const access = useAccess();
   const mobile = useIsMobile();
+  const [report, setReport] = useState(() => {
+    try {
+      return sessionStorage.getItem('gd:pshReport') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleReport = () => {
+    const v = !report;
+    setReport(v);
+    try {
+      sessionStorage.setItem('gd:pshReport', v ? '1' : '');
+    } catch {
+      /* 무시 */
+    }
+  };
   const [mMore, setMMore] = useState(60);
   const t1 = useSpaceData('1', ['orders', 'companies']);
   const t2 = useSpaceData('2', ['orders', 'companies']);
@@ -111,8 +128,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const [q, setQ] = useState('');
   const today = iso(new Date());
 
-  const rows = useMemo(() => {
-    const out = orders
+  const base = useMemo(() => {
+    return orders
       .filter((o) => o.orderDate && !o.closed && (o.realOrder || o.erp || o.outStatus))
       .map((o) => {
         const co = coById.get(o.companyId ?? '');
@@ -122,13 +139,16 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const domestic = isDomesticExport(co?.exportForm);
         const plannedOut = domestic ? shipDate || undefined : ship.etd;
         const outDay = domestic ? (o.shipped || (shipDate && shipDate <= today) ? shipDate || undefined : undefined) : ship.onBoard || ship.onBoardDate ? ship.onBoardDate || ship.etd : undefined;
-        const outDone = (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE || domestic ? !!(o.shipped || (shipDate && shipDate <= today)) : !!(ship.onBoard || ship.onBoardDate);
+        const outDone = (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!(o.shipped || (shipDate && shipDate <= today)) : !!(ship.onBoard || ship.onBoardDate);
         const stage = outDone ? 3 : o.outStatus === 'approved' ? 2 : 1;
         const start = (o.acceptDate || o.orderDate || '').slice(0, 10);
         const packDone = packShownOf(o);
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
         return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: regions[o.storeCode ?? ''] ?? '' };
-      })
+      });
+  }, [orders, coById, regions, today]);
+  const rows = useMemo(() => {
+    const out = base
       .filter((r) => (range === 'all' ? true : r.stage === Number(range)))
       .filter((r) => (!from || (r.o.orderDate ?? '').slice(0, 10) >= from) && (!to || (r.o.orderDate ?? '').slice(0, 10) <= to))
       .filter((r) => !teamF || r.o.team === teamF)
@@ -141,7 +161,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     out.sort((a, b) => (a.o.orderDate ?? '').localeCompare(b.o.orderDate ?? '') || (a.o.createdAt ?? '').localeCompare(b.o.createdAt ?? '') || (a.o.expNo ?? a.o.id).localeCompare(b.o.expNo ?? b.o.id));
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, coById, regions, names, range, from, to, teamF, q, today]);
+  }, [base, names, range, from, to, teamF, q]);
 
   type Patch = Record<string, unknown>;
   /** 여러 주문을 한 번에 저장 (묶음이면 묶음 주문 모두) — undefined · '' 는 지움 */
@@ -480,7 +500,41 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
 
   return (
     <div className="psh">
-      {tabs}
+      <div className="psh-top">
+        {tabs}
+        <button type="button" className={`psh-report-btn ${report ? 'on' : ''}`} onClick={toggleReport}>
+          {report ? '📊 표로 돌아가기' : '📝 주간보고 mode'}
+        </button>
+      </div>
+      {report ? (
+        <WeeklyReport
+          team={teamF}
+          setTeam={setTeamF}
+          rows={base
+            .filter((r) => !teamF || r.o.team === teamF)
+            .map((r) => {
+              const pre = r.stage !== 3 && !r.packDone && r.o.amountSource !== 'manual'; // 패킹 전이면 예상(계획) 금액
+              return {
+                id: r.o.id,
+                team: r.o.team,
+                coName: r.co?.name ?? '',
+                storeCode: r.o.storeCode ?? '',
+                storeName: names[r.o.storeCode ?? ''] ?? '',
+                domestic: r.domestic,
+                cur: r.cur,
+                stage: r.stage,
+                orderDate: (r.o.orderDate ?? '').slice(0, 10),
+                packDone: r.packDone,
+                outDay: r.outDay,
+                plannedOut: r.plannedOut,
+                f: pre ? r.o.planForeign ?? r.o.amountForeign : r.o.amountForeign,
+                k: pre ? r.o.planKRW ?? r.o.amountKRW : r.o.amountKRW,
+                bundle: r.o.bundle?.name,
+              };
+            })}
+        />
+      ) : (
+      <>
       <div className="card toolbar psh-bar">
         <span className="seg">
           {(
@@ -738,6 +792,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           onChange={(h) => setHide((m) => ({ ...m, [popCol.key]: h }))}
           onClose={() => setPop(null)}
         />
+      )}
+      </>
       )}
     </div>
   );
