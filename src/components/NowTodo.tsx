@@ -1,7 +1,7 @@
 // 홈 › ✅ 지금 할일 (관리자만 · 만드는 중): PM 은 주문 묶음별 카드 (안에 그 묶음 지금 할 일) · 무역사무는 업무별 칸 (안에 묶음 칩)
 //   그 단계를 하면 (체크 · 날짜 · 입금액) 줄이 저절로 빠짐 → 다 하면 카드도 사라짐
 //
-//   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차 → ON BOARD (배 뜰 때까지 기다림)
+//   PM (조원)      : ERP 등록 → 패킹 업무협조전 쓰기 (여기서 '완료') → 패킹 중 → 인보이스 제작 → 입금 받기 → 외화정리 · 수출면장 · 배차 (다 하면 ON BOARD 전까지 배차 칸에 '출항대기')
 //   무역사무       : 패킹 중 → 인보이스 제작 → (입금 받기는 PM 만) 외화정리 · 수출면장 · 배차 → (ON BOARD 후) C/O 작성 → 출고마감 → 결재서류
 //   팀장님 · 이사님 : 조마다 단계별 몇 건인지 (흐름 한 줄) — 누르면 그 단계 칩
 import { isDomesticExport } from '../types';
@@ -44,7 +44,7 @@ function alertBy() {
 }
 
 type Who = 'pm' | 'trade';
-type ActKey = 'erp' | 'coop' | 'packing' | 'invoice' | 'received' | 'fx' | 'license' | 'truck' | 'onboard' | 'co' | 'closeOut' | 'papers';
+type ActKey = 'erp' | 'coop' | 'packing' | 'invoice' | 'received' | 'fx' | 'license' | 'truck' | 'co' | 'closeOut' | 'papers';
 const ACTS: { key: ActKey; label: string; icon: string; who: Who[]; hint: string; wait?: boolean }[] = [
   { key: 'erp', label: 'ERP 등록', icon: '🧾', who: ['pm'], hint: '실주문만 들어간 주문 — 주문 관리에서 ERP 체크하면 빠져요' },
   { key: 'coop', label: '패킹 업무협조전 쓰기', icon: '🤝', who: ['pm'], hint: '업무협조전을 쓰고 여기서 ✓ 완료를 눌러 주세요' },
@@ -54,7 +54,6 @@ const ACTS: { key: ActKey; label: string; icon: string; who: Who[]; hint: string
   { key: 'fx', label: '외화정리', icon: '💱', who: ['pm', 'trade'], hint: '입금 받음 — 출고 관리 외화정리 ●' },
   { key: 'license', label: '수출면장', icon: '📑', who: ['pm', 'trade'], hint: '출고 관리 수출면장 ●' },
   { key: 'truck', label: '배차', icon: '🚚', who: ['pm', 'trade'], hint: '출고 관리 배차 ●' },
-  { key: 'onboard', label: 'ON BOARD', icon: '🚢', who: ['pm', 'trade'], wait: true, hint: '외화정리 · 면장 · 배차 다 됨 — 배가 뜨면 출고 관리 ON BOARD ● (그 전까지 여기서 기다림)' },
   { key: 'co', label: 'C/O 작성', icon: '📜', who: ['trade'], hint: 'ON BOARD 됨 — C/O 필요한 업체' },
   { key: 'closeOut', label: '출고마감', icon: '🔒', who: ['trade'], hint: 'ON BOARD 후 (C/O 업체는 C/O 다음)' },
   { key: 'papers', label: '결재서류', icon: '🗂', who: ['trade'], hint: '출고마감 다음 — 체크하면 출고 끝' },
@@ -62,7 +61,7 @@ const ACTS: { key: ActKey; label: string; icon: string; who: Who[]; hint: string
 
 type O = Order & { team?: string };
 type Unit = { key: string; team?: string; name: string; color?: string; companyId: string | null; orders: O[]; ship: ShipInfo; bundleId?: string };
-type Chip = { unit: Unit; orders: O[]; href: string };
+type Chip = { unit: Unit; orders: O[]; href: string; note?: string }; // note: 칩 옆 작은 표시 (배차 칸 '출항대기')
 
 /** 주문들 → 묶음(또는 묶음 아닌 주문) 단위 */
 function unitsOf(orders: O[]): Unit[] {
@@ -82,9 +81,9 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
   const out = new Map<ActKey, Chip[]>();
   const shipHref = (u: Unit) => `#/${trade ? 'tship' : 'shipping'}?hl=${u.orders.find((o) => o.outStatus === 'approved')?.id ?? u.orders[0].id}`;
   const orderHref = (o: O) => `#/orders?c=${o.companyId ?? ''}&o=${o.id}`;
-  const push = (k: ActKey, unit: Unit, orders: O[], href: string) => {
+  const push = (k: ActKey, unit: Unit, orders: O[], href: string, note?: string) => {
     if (!orders.length) return;
-    out.set(k, [...(out.get(k) ?? []), { unit, orders, href }]);
+    out.set(k, [...(out.get(k) ?? []), { unit, orders, href, ...(note ? { note } : {}) }]);
   };
   for (const u of units) {
     const live = u.orders.filter((o) => !isOrderDone(o));
@@ -109,8 +108,9 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
       for (const k of ['fx', 'license', 'truck'] as const) if (!u.ship[k] && !(purchase && k !== 'truck')) push(k, u, approved, shipHref(u));
     }
     const boarded = purchase || !!u.ship.onBoard;
-    // 외화정리 · 면장 · 배차가 다 됐는데 아직 ON BOARD 전 → 'ON BOARD' 칸 (전엔 어느 칸에도 안 보여서 홈에서 사라졌음)
-    if (!boarded && u.ship.received !== undefined && u.ship.fx && u.ship.license && u.ship.truck) push('onboard', u, approved, shipHref(u));
+    // 직수출: 외화정리 · 면장 · 배차가 다 됐는데 아직 ON BOARD 전 → 배차 칸에 '출항대기' 로 (안 그러면 어느 칸에도 없어서 홈에서 사라짐)
+    //   구매확인서 · 특판은 그대로 (ON BOARD 없이 출고마감으로)
+    if (!boarded && u.ship.received !== undefined && u.ship.fx && u.ship.license && u.ship.truck) push('truck', u, approved, shipHref(u), '출항대기');
     if (!boarded) continue;
     const needCo = !!co?.coRequired && !purchase;
     if (needCo && !u.ship.co) push('co', u, approved, shipHref(u));
@@ -249,15 +249,16 @@ function Board({ acts, who, coOf, onCoopDone, only }: { acts: Map<ActKey, Chip[]
                     </li>
                   );
                 return (
-                  <li key={act.key} className={act.wait ? 'wait' : ''}>
+                  <li key={act.key} className={act.wait || c.note ? 'wait' : ''}>
                     {check ? (
                       <input type="checkbox" checked={false} title="업무협조전 다 썼으면 체크 → 패킹 중으로" onChange={() => onCoopDone(c.orders)} />
                     ) : (
                       <span className="nt-ic">{act.icon}</span>
                     )}
-                    <a href={c.href} title={act.hint}>
+                    <a href={c.href} title={c.note ? '배차까지 끝남 — 배가 뜨면 출고 관리 ON BOARD ●' : act.hint}>
                       <b>{act.label}</b>
                     </a>
+                    {c.note && <span className="nt-note">{c.note}</span>}
                     {part && <span className="muted small nt-which">{c.orders.map((o) => o.name).join(', ')}</span>}
                   </li>
                 );
@@ -324,6 +325,7 @@ function ChipView({ c, co, done, invoice }: { c: Chip; co?: Company; done?: () =
         <span className="nt-cname">{(co?.name ?? '').replace(/\s*\(.*\)\s*$/, '')}</span>
         <b>{bundle ? `📦 ${unit.name}` : unit.name}</b>
         {bundle && n > 0 && <span className="muted small"> · {n === unit.orders.length ? `${n}건` : `${n}/${unit.orders.length}건`}</span>}
+        {c.note && <span className="nt-note">{c.note}</span>}
       </a>
       {done && (
         <button className="nt-done" title="업무협조전 다 썼어요 → 완료 (패킹 중으로)" onClick={done}>
@@ -372,7 +374,7 @@ function TeamTrack({ orders, coOf, cols, invoice }: { orders: O[]; coOf: (id: st
 }
 
 /** 단계표: 줄(조 · 업체) × 단계 = 그 단계에서 멈춰 있는 묶음 · 주문 수 — 숫자를 누르면 아래에 어떤 건지 */
-const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'onboard', 'co', 'closeOut', 'papers'];
+const TRACK: ActKey[] = ['erp', 'coop', 'packing', 'invoice', 'received', 'fx', 'license', 'truck', 'co', 'closeOut', 'papers'];
 const TRACK_LEAD: ActKey[] = TRACK.filter((k) => k !== 'erp' && k !== 'coop'); // 팀장님 · 이사님: 패킹 중부터
 const TRACK_TRADE: ActKey[] = TRACK.filter((k) => ACTS.find((a) => a.key === k)!.who.includes('trade')); // 무역사무: 무역사무 할 일만 (입금 받기 빼고)
 type Row = { key: string; label: string; color?: string; acts: Map<ActKey, Chip[]> };
