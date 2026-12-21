@@ -459,7 +459,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           title="이 열 거르기"
           onClick={(e) => {
             const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            setPop(pop?.key === c.key ? null : { key: c.key, x: Math.min(b.left, window.innerWidth - 250), y: b.bottom + 4 });
+            setPop(pop?.key === c.key ? null : { key: c.key, x: Math.min(b.left, window.innerWidth - 300), y: b.bottom + 4 });
           }}
         >
           ▾
@@ -527,7 +527,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           className={`psh-bbtn psh-fbtn-b ${hide.__bundle?.length ? 'on' : ''}`}
           onClick={(e) => {
             const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-            setPop(pop?.key === '__bundle' ? null : { key: '__bundle', x: Math.min(b.left, window.innerWidth - 250), y: b.bottom + 4 });
+            setPop(pop?.key === '__bundle' ? null : { key: '__bundle', x: Math.min(b.left, window.innerWidth - 300), y: b.bottom + 4 });
           }}
         >
           🎨 묶음 ▾
@@ -772,7 +772,8 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
     };
   }, [onClose]);
   const num = (v: string) => Number(v.replace(/[^\d.\-/]/g, '').replace('/', '.'));
-  const sorted = [...values].sort((a, b) => (a === BLANK ? 1 : b === BLANK ? -1 : Number.isFinite(num(a)) && Number.isFinite(num(b)) && /\d/.test(a) && /\d/.test(b) ? num(a) - num(b) : a.localeCompare(b, 'ko')));
+  const teamOf = (v: string) => (colors ? /· (\d)조$/.exec(v)?.[1] ?? '9' : '');
+  const sorted = [...values].sort((a, b) => teamOf(a).localeCompare(teamOf(b)) || (a === BLANK ? 1 : b === BLANK ? -1 : Number.isFinite(num(a)) && Number.isFinite(num(b)) && /\d/.test(a) && /\d/.test(b) ? num(a) - num(b) : a.localeCompare(b, 'ko')));
   const list = sorted.filter((v) => !q.trim() || v.toLowerCase().includes(q.trim().toLowerCase()));
   const hid = new Set(hidden);
   return (
@@ -792,6 +793,21 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
           </button>
         )}
       </div>
+      {colors && (
+        // 묶음: 조별로 한 번에 — 그 조 묶음만 보기
+        <div className="psh-pop-teams">
+          {['1', '2', '3'].map((t) => {
+            const mine = sorted.filter((v) => v.endsWith(`· ${t}조`));
+            if (!mine.length) return null;
+            const only = sorted.every((v) => (mine.includes(v) ? !hid.has(v) : hid.has(v)));
+            return (
+              <button key={t} type="button" className={only ? 'on' : ''} onClick={() => onChange(only ? [] : sorted.filter((v) => !mine.includes(v)))} title={only ? '다시 모두 보기' : `${t}조 묶음만 보기`}>
+                {t}조 묶음만 <small>{mine.length}</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div className="psh-pop-list">
         {list.map((v) => (
           <label key={v}>
