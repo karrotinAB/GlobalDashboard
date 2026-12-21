@@ -39,7 +39,7 @@ const fxStr = (m: Map<string, number>) =>
     .map(([c, n]) => `${SYM[c] ?? c + ' '}${n.toLocaleString('en-US', { minimumFractionDigits: c === 'JPY' ? 0 : 2, maximumFractionDigits: c === 'JPY' ? 0 : 2 })}`)
     .join(' · ');
 
-type Group = { label: string; dates: string[]; krw: number; fx: Map<string, number>; bundles: Set<string> };
+type Group = { label: string; dates: string[]; krw: number; fx: Map<string, number>; bundles: Set<string>; obd: string[] };
 
 const latestUsd = (fx: FxTable) => {
   const ms = Object.keys(fx.USD ?? {}).sort();
@@ -117,17 +117,20 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     const c = r.domestic ? nationOf(r) : '';
     return c && multi.has(r.coName) ? `${base} (${c})` : base;
   };
-  const group = (list: RepRow[], dateOf: (r: RepRow) => string | undefined) => {
+  const group = (list: RepRow[], dateOf: (r: RepRow) => string | undefined, withObd = false) => {
     const m = new Map<string, Group>();
     for (const r of list) {
       const l = labelOf(r);
-      const g: Group = m.get(l) ?? { label: l, dates: [], krw: 0, fx: new Map<string, number>(), bundles: new Set<string>() };
+      const g: Group = m.get(l) ?? { label: l, dates: [], krw: 0, fx: new Map<string, number>(), bundles: new Set<string>(), obd: [] };
       const d = dateOf(r);
       if (d) g.dates.push(d.slice(0, 10));
       g.krw += r.k ?? 0;
       const u = usdOf(r, d);
       if (u) g.fx.set('USD', (g.fx.get('USD') ?? 0) + u);
       if (r.bundle) g.bundles.add(r.bundle);
+      // 직수출: ON BOARD 날짜 (출항했으면 그날 · 아직이면 잡힌 ETD)
+      const ob = r.stage === 3 ? r.outDay : r.plannedOut;
+      if (withObd && !r.domestic && ob) g.obd.push(ob.slice(0, 10));
       m.set(l, g);
     }
     return [...m.values()].sort((a, b) => b.krw - a.krw || a.label.localeCompare(b.label, 'ko'));
@@ -140,14 +143,15 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     const inWk = (d?: string) => !!d && d.slice(0, 10) >= wkFrom && d.slice(0, 10) <= wkTo;
     return {
       ordered: group(ordered, (r) => r.orderDate),
-      packed: group(packed, (r) => r.orderDate),
+      packed: group(packed, (r) => r.orderDate, true),
       out: group(out, (r) => r.outDay),
-      wkOrder: group(rows.filter((r) => inWk(r.orderDate)), (r) => r.orderDate),
-      wkPack: group(rows.filter((r) => inWk(r.packDone)), (r) => r.packDone),
-      wkOut: group(rows.filter((r) => r.stage === 3 && inWk(r.outDay)), (r) => r.outDay),
+      wkOrder: group(rows.filter((r) => inWk(r.orderDate)), (r) => r.orderDate, true),
+      wkPack: group(rows.filter((r) => inWk(r.packDone)), (r) => r.packDone, true),
+      wkOut: group(rows.filter((r) => r.stage === 3 && inWk(r.outDay)), (r) => r.outDay, true),
       next: group(
         rows.filter((r) => r.stage !== 3 && !!r.plannedOut && r.plannedOut.slice(0, 10) >= nxFrom && r.plannedOut.slice(0, 10) <= nxTo),
         (r) => r.plannedOut,
+        true,
       ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -241,7 +245,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {won(g.krw)}
                   </td>
-                  <td style={B}>{[...g.bundles].join(', ')}</td>
+                  <td style={B}>{[...(g.obd.length ? [`ON BOARD ${range(g.obd)}`] : []), ...g.bundles].join(', ')}</td>
                 </tr>
               )),
             )}
