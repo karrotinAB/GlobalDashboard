@@ -39,7 +39,7 @@ const fxStr = (m: Map<string, number>) =>
     .map(([c, n]) => `${SYM[c] ?? c + ' '}${n.toLocaleString('en-US', { minimumFractionDigits: c === 'JPY' ? 0 : 2, maximumFractionDigits: c === 'JPY' ? 0 : 2 })}`)
     .join(' · ');
 
-type Group = { label: string; dates: string[]; krw: number; fx: Map<string, number>; bundles: Set<string>; obd: string[] };
+type Group = { label: string; dates: string[]; krw: number; fx: Map<string, number>; bundles: Set<string>; obd: string[]; bObd: Map<string, string[]> };
 
 const latestUsd = (fx: FxTable) => {
   const ms = Object.keys(fx.USD ?? {}).sort();
@@ -121,7 +121,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     const m = new Map<string, Group>();
     for (const r of list) {
       const l = labelOf(r);
-      const g: Group = m.get(l) ?? { label: l, dates: [], krw: 0, fx: new Map<string, number>(), bundles: new Set<string>(), obd: [] };
+      const g: Group = m.get(l) ?? { label: l, dates: [], krw: 0, fx: new Map<string, number>(), bundles: new Set<string>(), obd: [], bObd: new Map<string, string[]>() };
       const d = dateOf(r);
       if (d) g.dates.push(d.slice(0, 10));
       g.krw += r.k ?? 0;
@@ -130,7 +130,11 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       if (r.bundle) g.bundles.add(r.bundle);
       // 직수출: ON BOARD 날짜 (출항했으면 그날 · 아직이면 잡힌 ETD)
       const ob = r.stage === 3 ? r.outDay : r.plannedOut;
-      if (withObd && !r.domestic && ob) g.obd.push(ob.slice(0, 10));
+      if (withObd && !r.domestic && ob) {
+        // 묶음이면 그 묶음 옆에 · 묶음 아니면 맨 앞에
+        if (r.bundle) g.bObd.set(r.bundle, [...(g.bObd.get(r.bundle) ?? []), ob.slice(0, 10)]);
+        else g.obd.push(ob.slice(0, 10));
+      }
       m.set(l, g);
     }
     return [...m.values()].sort((a, b) => b.krw - a.krw || a.label.localeCompare(b.label, 'ko'));
@@ -245,7 +249,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {won(g.krw)}
                   </td>
-                  <td style={B}>{[...(g.obd.length ? [`(출항 ${range(g.obd)})`] : []), ...g.bundles].join(', ')}</td>
+                  <td style={B}>{[...(g.obd.length ? [`(출항 ${range(g.obd)})`] : []), ...[...g.bundles].map((b) => (g.bObd.get(b)?.length ? `${b} (출항 ${range(g.bObd.get(b)!)})` : b))].join(', ')}</td>
                 </tr>
               )),
             )}
