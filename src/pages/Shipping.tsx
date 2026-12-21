@@ -726,13 +726,14 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
           );
           return (
             <Modal
+              key={g.key} // 다른 묶음을 열면 창을 새로 (입력 중이던 글자가 다른 묶음에 저장되지 않게)
               title={`🚚 ${g.team ? `${g.team}조 · ` : ''}${g.name}`}
               onClose={() => setCalPick(null)}
               wide
               headExtra={
                 <label className="sh-cal-name small" title="달력에 쓰는 이름 · 비우면 묶음 이름 앞 5글자 · 이 묶음 날짜 모두에 같이 바뀌어요">
                   <span>📅 달력 이름</span>
-                  {readOnly ? <b>{g.ship.calLabel || g.name.slice(0, 5)}</b> : <TextInput value={g.ship.calLabel} placeholder={g.name.slice(0, 5)} onSave={(v) => saveShip(g, { calLabel: v || undefined })} />}
+                  {readOnly ? <b>{g.ship.calLabel || g.name.slice(0, 5)}</b> : <TextInput key={g.key} value={g.ship.calLabel} placeholder={g.name.slice(0, 5)} onSave={(v) => saveShip(g, { calLabel: v || undefined })} />}
                 </label>
               }
             >
