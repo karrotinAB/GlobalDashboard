@@ -486,14 +486,14 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
-  // 표 크기: 거르기 줄 오른쪽 바깥에 자리가 있으면 거기, 없으면 줄 끝
+  // 표 크기: 설명 줄 오른쪽 — 자리가 있으면 표 오른쪽 끝에 맞춰서, 없으면 설명 줄 끝
   const [zoomOut, setZoomOut] = useState(false);
   useLayoutEffect(() => {
     if (mobile) return;
     const fit = () => {
-      const bar = document.querySelector('.psh-bar') as HTMLElement | null;
-      if (!bar) return;
-      setZoomOut(window.innerWidth - bar.getBoundingClientRect().right >= 230);
+      const row = document.querySelector('.psh-help-row') as HTMLElement | null;
+      if (!row) return;
+      setZoomOut(window.innerWidth - row.getBoundingClientRect().right >= 260);
     };
     fit();
     window.addEventListener('resize', fit);
@@ -854,8 +854,13 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
             ))}
           </span>
         )}
+      </div>
+      <div className="psh-help-row">
+      <p className="muted small psh-help">
+        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
+      </p>
         {!mobile && (
-        <span className={`psh-zoom psh-zoom-out ${zoomOut ? 'out' : ''}`} title="표 크기 · 열 너비 (이 브라우저에 기억해요) — 열 너비는 제목칸 오른쪽 끝을 끌어서">
+        <span className={`psh-zoom psh-zoom-help ${zoomOut ? 'out' : ''}`} title="표 크기 · 열 너비 (이 브라우저에 기억해요) — 열 너비는 제목칸 오른쪽 끝을 끌어서">
           표 크기
           <button type="button" onClick={() => setZoom(zoom - 0.1)} disabled={zoom <= 0.6} aria-label="표 작게">
             −
@@ -871,11 +876,6 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           )}
         </span>
       )}
-      </div>
-      <div className="psh-help-row">
-      <p className="muted small psh-help">
-        주문 들어옴 → <b>주문금액</b> · 출고 승인 → <b>패킹 완료</b> · {'ON BOARD (구매확인서 · 특판은 관리부 출고)'} → <b>출고 완료</b> 로 옆으로 넘어가요. 같은 색 = 같은 묶음 · 박스 수 · 비고 · 팔렛트 수량만 여기서 적어요. 최신 주문이 맨 아래 — 위로 올리면 지난 주문. 9월까지 들어온 주문은 출고 완료로 봐요.
-      </p>
       </div>
       {loading && !orders.length ? (
         <p className="muted small">불러오는 중…</p>
@@ -1016,7 +1016,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               {shown.slice(start).map((r, i) => {
                 const ri = start + i;
                 const o = r.o;
-                const bg = o.bundle?.color ? `${o.bundle.color}2e` : undefined;
+                const bg = o.bundle?.color ? `${o.bundle.color}2e` : o.arch?.color ? blend(o.arch.color, 0.45) : undefined; // 옛날 줄: 엑셀 칸 색을 줄 전체에
                 return (
                   <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
                     {cols.map((c, ci) => (

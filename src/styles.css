@@ -12210,3 +12210,7 @@ html.dr-open { overflow: hidden; }
 .psh-bar .psh-zoom-out { margin-left: auto; margin-top: 0; }
 .psh-bar .psh-zoom-out { white-space: nowrap; }
 .psh-bar .psh-zoom-out.out { position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%); margin: 0; box-shadow: 0 1px 3px rgba(80, 50, 40, 0.06); }
+/* 표 크기: 설명 줄 오른쪽 · 넓은 화면은 표 오른쪽 끝에 맞춤 */
+.psh-help-row { position: relative; }
+.psh-zoom-help { white-space: nowrap; }
+.psh-zoom-help.out { position: absolute; top: 0; right: calc((100% - (100vw - 140px)) / 2); margin: 0; }
