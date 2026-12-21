@@ -92,9 +92,28 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     }
     return r.f ? toUsd(fx, r.cur, r.f, day) ?? 0 : 0;
   };
+  // 업체 풀네임: ERP 매장 이름(STORE_NAME) — 업체 매장이 여러 개면 매장 이름들의 공통 앞부분 · 없으면 업체 설정 이름
+  const fullName = useMemo(() => {
+    const by = new Map<string, Set<string>>();
+    for (const r of rows) {
+      const n = r.storeName.trim();
+      if (!n) continue;
+      const s = by.get(r.coName) ?? new Set<string>();
+      s.add(n);
+      by.set(r.coName, s);
+    }
+    const out = new Map<string, string>();
+    by.forEach((set, co) => {
+      const list = [...set];
+      let pre = list[0];
+      for (const n of list) while (pre && !n.startsWith(pre)) pre = pre.slice(0, -1);
+      pre = pre.replace(/[\s\-_(/·.,]+$/, '').trim();
+      out.set(co, list.length === 1 ? list[0] : pre.length >= 2 ? pre : '');
+    });
+    return out;
+  }, [rows]);
   const labelOf = (r: RepRow) => {
-    const m = /\(([^)]+)\)\s*$/.exec(r.coName);
-    const base = (m ? m[1] : (!r.domestic && r.nick) || r.coName).trim() || '(업체 없음)';
+    const base = (fullName.get(r.coName) || r.coName).trim() || '(업체 없음)';
     const c = r.domestic ? nationOf(r) : '';
     return c && multi.has(r.coName) ? `${base} (${c})` : base;
   };
@@ -132,7 +151,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       ),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, fx, wkFrom, wkTo, nxFrom, nxTo, month]);
+  }, [rows, fx, fullName, wkFrom, wkTo, nxFrom, nxTo, month]);
 
   const range = (ds: string[]) => {
     if (!ds.length) return '';
