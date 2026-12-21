@@ -182,16 +182,26 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     setTimeout(() => setMsg(''), 1800);
   };
 
-  const Table = ({ id, title, gs, dateLabel }: { id: string; title: string; gs: Group[]; dateLabel: string }) => {
-    const t = total(gs);
+  type Part = { name: string; gs: Group[] };
+  const B = { border: '1px solid #ccc' } as const;
+  const H = { background: '#efe7e4', border: '1px solid #ccc' } as const;
+  /** 표 하나: parts 가 여럿이면 맨 앞에 '구분' 칸 (주문 · 패킹 완료 · 출고를 한 표에) */
+  const Table = ({ id, title, gs, parts, dateLabel }: { id: string; title: string; gs?: Group[]; parts?: Part[]; dateLabel: string }) => {
+    const ps = parts ?? [{ name: '', gs: gs ?? [] }];
+    const multi = !!parts;
+    const shown = multi ? ps.filter((p) => p.gs.length) : ps;
+    const t = total(ps.flatMap((p) => p.gs));
+    const cols = multi ? 6 : 5;
     return (
       <div className="wr-block">
         <div className="wr-h">
           <b>{title}</b>
-          <span className="wr-tot">
-            {fxStr(t.fx) && <b>{fxStr(t.fx)}</b>}
-            {t.krw ? <b>{won(t.krw)}</b> : null}
-          </span>
+          {!multi && (
+            <span className="wr-tot">
+              {fxStr(t.fx) && <b>{fxStr(t.fx)}</b>}
+              {t.krw ? <b>{won(t.krw)}</b> : null}
+            </span>
+          )}
           <button type="button" className="wr-copy" onClick={() => void copy(id)}>
             📋 복사
           </button>
@@ -199,40 +209,47 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
         <table className="wr-t" id={id}>
           <thead>
             <tr>
-              <th style={{ background: '#efe7e4', border: '1px solid #ccc' }}>업체</th>
-              <th style={{ background: '#efe7e4', border: '1px solid #ccc' }}>{dateLabel}</th>
-              <th style={{ background: '#efe7e4', border: '1px solid #ccc' }}>외화</th>
-              <th style={{ background: '#efe7e4', border: '1px solid #ccc' }}>원화</th>
-              <th style={{ background: '#efe7e4', border: '1px solid #ccc' }}>비고</th>
+              {multi && <th style={H} className="c-kind">구분</th>}
+              <th style={H} className="c-co">업체</th>
+              <th style={H} className="c-d">{dateLabel}</th>
+              <th style={H} className="c-f">외화</th>
+              <th style={H} className="c-k">원화</th>
+              <th style={H}>비고</th>
             </tr>
           </thead>
           <tbody>
-            {gs.length === 0 && (
+            {shown.every((p) => !p.gs.length) && (
               <tr>
-                <td colSpan={5} className="wr-empty" style={{ border: '1px solid #ccc' }}>
+                <td colSpan={cols} className="wr-empty" style={B}>
                   없음
                 </td>
               </tr>
             )}
-            {gs.map((g) => (
-              <tr key={g.label}>
-                <td style={{ border: '1px solid #ccc' }}>{g.label}</td>
-                <td style={{ border: '1px solid #ccc' }}>{range(g.dates)}</td>
-                <td className="r" style={{ border: '1px solid #ccc', textAlign: 'right' }}>
-                  {fxStr(g.fx)}
-                </td>
-                <td className="r" style={{ border: '1px solid #ccc', textAlign: 'right' }}>
-                  {won(g.krw)}
-                </td>
-                <td style={{ border: '1px solid #ccc' }}>{[...g.bundles].join(', ')}</td>
-              </tr>
-            ))}
+            {shown.map((p) =>
+              p.gs.map((g, gi) => (
+                <tr key={p.name + g.label} className={multi && gi === 0 ? 'wr-first' : ''}>
+                  {multi && gi === 0 && (
+                    <td rowSpan={p.gs.length} className="wr-kind" style={{ ...B, background: '#faf6f4', fontWeight: 600 }}>
+                      {p.name}
+                    </td>
+                  )}
+                  <td style={B}>{g.label}</td>
+                  <td style={B}>{range(g.dates)}</td>
+                  <td className="r" style={{ ...B, textAlign: 'right' }}>
+                    {fxStr(g.fx)}
+                  </td>
+                  <td className="r" style={{ ...B, textAlign: 'right' }}>
+                    {won(g.krw)}
+                  </td>
+                  <td style={B}>{[...g.bundles].join(', ')}</td>
+                </tr>
+              )),
+            )}
           </tbody>
         </table>
       </div>
     );
   };
-
 
   return (
     <div className="wr">
@@ -252,18 +269,27 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
         {msg && <span className="wr-msg">{msg}</span>}
       </div>
 
-      <h3 className="wr-sec">1) {mNo}월 매출 정리</h3>
-      <Table id="wr-ord" title={`1. 총 주문 금액 (${md(wkTo)}까지 주문 · 아직 패킹 전)`} gs={sec.ordered} dateLabel="주문일" />
-      <Table id="wr-pack" title="2. 총 패킹 금액 (패킹 완료 · 아직 출고 전)" gs={sec.packed} dateLabel="주문일" />
-      <Table id="wr-out" title={`3. 총 출고 금액 (${mNo}월 출고 · 직수출=출항 / 구매확인서=출고)`} gs={sec.out} dateLabel="출고일" />
+      <section className="wr-card">
+        <h3 className="wr-sec">1) {mNo}월 매출 정리</h3>
+        <Table id="wr-ord" title={`1. 총 주문 금액 (${md(wkTo)}까지 주문 · 아직 패킹 전)`} gs={sec.ordered} dateLabel="주문일" />
+        <Table id="wr-pack" title="2. 총 패킹 금액 (패킹 완료 · 아직 출고 전)" gs={sec.packed} dateLabel="주문일" />
+        <Table id="wr-out" title={`3. 총 출고 금액 (${mNo}월 출고 · 직수출=출항 / 구매확인서=출고)`} gs={sec.out} dateLabel="출고일" />
+      </section>
 
-      <h3 className="wr-sec">2) 금주 매출 정리</h3>
-      <h4 className="wr-sub">1. 전주 업무 ({md(wkFrom)}~{md(wkTo)})</h4>
-      <Table id="wr-wo" title="주문" gs={sec.wkOrder} dateLabel="주문일" />
-      <Table id="wr-wp" title="패킹 완료" gs={sec.wkPack} dateLabel="패킹 완료일" />
-      <Table id="wr-wx" title="출고 (직수출=출항 / 구매확인서=출고)" gs={sec.wkOut} dateLabel="출고일" />
-      <h4 className="wr-sub">2. 금주 업무 ({md(nxFrom)}~{md(nxTo)} 출고 예정)</h4>
-      <Table id="wr-nx" title="출고 예정 (직수출=ETD / 구매확인서=출고일)" gs={sec.next} dateLabel="출고 예정일" />
+      <section className="wr-card">
+        <h3 className="wr-sec">2) 금주 매출 정리</h3>
+        <Table
+          id="wr-wk"
+          title={`1. 전주 업무 (${md(wkFrom)}~${md(wkTo)})`}
+          parts={[
+            { name: '주문', gs: sec.wkOrder },
+            { name: '패킹 완료', gs: sec.wkPack },
+            { name: '출고', gs: sec.wkOut },
+          ]}
+          dateLabel="날짜"
+        />
+        <Table id="wr-nx" title={`2. 금주 업무 (${md(nxFrom)}~${md(nxTo)} 출고 예정)`} gs={sec.next} dateLabel="출고 예정일" />
+      </section>
     </div>
   );
 }
