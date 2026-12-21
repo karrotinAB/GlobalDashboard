@@ -811,6 +811,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
 function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: { x: number; y: number; label: string; values: string[]; hidden: string[]; colors?: Record<string, string>; onChange: (h: string[]) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState('');
+  const before = useRef<string[]>(hidden);
   useEffect(() => {
     const down = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('.psh-fbtn, .psh-fbtn-b')) onClose();
@@ -831,7 +832,19 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
   return (
     <div className="psh-pop" ref={ref} style={{ left: x, top: Math.min(y, window.innerHeight - 340) }}>
       <b className="small">{label}</b>
-      <input autoFocus placeholder="🔍 값 찾기" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input
+        autoFocus
+        placeholder="🔍 값 찾기 (찾은 것만 남아요)"
+        value={q}
+        onChange={(e) => {
+          // 찾으면 바로 찾은 것만 남김 · 지우면 찾기 전으로
+          const nq = e.target.value;
+          if (!q.trim() && nq.trim()) before.current = hidden;
+          setQ(nq);
+          const s = nq.trim().toLowerCase();
+          onChange(s ? sorted.filter((v) => !v.toLowerCase().includes(s)) : before.current);
+        }}
+      />
       <div className="psh-pop-acts">
         <button type="button" className="link small" onClick={() => onChange(hidden.filter((h) => !list.includes(h)))}>
           모두 고르기
@@ -839,11 +852,6 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
         <button type="button" className="link small" onClick={() => onChange([...new Set([...hidden, ...list])])}>
           모두 빼기
         </button>
-        {q.trim() && (
-          <button type="button" className="link small" onClick={() => onChange(sorted.filter((v) => !list.includes(v)))}>
-            찾은 것만
-          </button>
-        )}
       </div>
       {colors && (
         // 묶음: 조별로 한 번에 — 그 조 묶음만 보기
