@@ -211,7 +211,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
   const teams = [...new Set(groups.map((g) => g.team).filter((x): x is string => !!x))].sort();
 
   // 저장: 묶음이면 묶음 안 주문 모두에, 아니면 그 주문에
-  const saveShip = (g: Group, patch: Partial<ShipInfo>, shipDate?: string | null) => {
+  const saveShip = (g: Group, patch: Partial<ShipInfo>, shipDate?: string | null, shipped?: boolean) => {
     if (readOnly) return;
     // ETD 를 바꾸면 ON BOARD 도 같이 (따로 쓴 ON BOARD 날짜는 지우고 새 ETD 를 따라감)
     if ('etd' in patch && patch.etd !== g.ship.etd && g.ship.onBoardDate) patch = { ...patch, onBoardDate: undefined };
@@ -220,8 +220,9 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     const at = new Date().toISOString();
     const log = whats.length ? [...(g.ship.log ?? []), ...whats.map((what) => ({ at, by: me, role: myRole, what }))].slice(-200) : g.ship.log;
     const ship = JSON.parse(JSON.stringify({ ...g.ship, ...patch, log })) as ShipInfo;
-    // 관리부출고 날짜 ↔ 주문 관리 '출고' 체크 연동 (날짜 있으면 출고 ✓ · 지우면 풂)
-    const sd = shipDate !== undefined ? { shipDate: shipDate || undefined, shipped: !!shipDate } : {};
+    // 관리부출고 날짜 = 주문 관리 출고일 (날짜만 쓰면 ● 은 안 켜짐 — 예정일일 수 있어서 ● 는 직접 누름)
+    const sd: { shipDate?: string; shipped?: boolean } = shipDate !== undefined ? { shipDate: shipDate || undefined } : {};
+    if (shipped !== undefined) sd.shipped = shipped;
     void saveOrders(
       g.bundleId
         ? g.orders.map((o) => ({ ...o, ...('shipped' in sd ? { shipped: sd.shipped } : {}), bundle: { ...o.bundle!, ship, ...('shipDate' in sd ? { shipDate: sd.shipDate } : {}) } }))
@@ -405,7 +406,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                                           </span>
                                         ) : (
                                           <span className={`tag ${o.outStatus === 'approved' ? 'green' : 'gray'}`}>
-                                            {o.outStatus === 'approved' ? `승인${o.outDate ? ` ${dot(o.outDate)}` : ''}` : o.outStatus === 'partial' ? '일부 승인' : '대기'}
+                                            {o.outStatus === 'approved' ? '승인' : o.outStatus === 'partial' ? '일부 승인' : '대기'}
                                           </span>
                                         )}
                                       </td>
@@ -662,10 +663,23 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                           {clip(g, 'truck')}
                         </td>
                         <td className="sh-c sh-out">
-                          {/* 관리부출고: 날짜를 쓰면 완료 · 그 날짜가 주문 관리 출고일 */}
-                          <span className={`sh-step ${g.shipDate ? 'on' : ''}`} aria-hidden="true">
-                            {g.shipDate ? '●' : '○'}
-                          </span>
+                          {/* 관리부출고: ● 를 눌러야 완료 (주문 관리 '출고' 체크) · 날짜 = 주문 관리 출고일 — 날짜만 써서는 안 켜짐 */}
+                          {(() => {
+                            const on = g.approved.length > 0 && g.approved.every((o) => o.shipped);
+                            return readOnly ? (
+                              <span className={`sh-step ${on ? 'on' : ''}`} aria-hidden="true">
+                                {on ? '●' : '○'}
+                              </span>
+                            ) : (
+                              <button
+                                className={`sh-step ${on ? 'on' : ''}`}
+                                title={on ? '관리부출고 완료 (누르면 취소)' : '— 누르면 관리부출고 완료 (날짜가 없으면 오늘로)'}
+                                onClick={() => saveShip(g, {}, on || g.shipDate ? undefined : new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10), !on)}
+                              >
+                                {on ? '●' : '○'}
+                              </button>
+                            );
+                          })()}
                           {readOnly ? <div className="cell-view">{g.shipDate ? g.shipDate.replace(/-/g, '.') : '-'}</div> : <DateCell value={g.shipDate} onSave={(v) => saveShip(g, {}, v ?? null)} />}
                           {clip(g, 'out')}
                         </td>
@@ -759,7 +773,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
                   {stepTxt('fx', '외화정리')}
                   {stepTxt('license', '수출면장')}
                   {stepTxt('truck', '배차')}
-                  <span className={`sh-pill ${g.shipDate ? 'on' : ''}`}>{g.shipDate ? '●' : '○'} 관리부출고{g.shipDate ? ` ${dot(g.shipDate)}` : ''}</span>
+                  <span className={`sh-pill ${g.approved.length && g.approved.every((o) => o.shipped) ? 'on' : ''}`}>{g.approved.length && g.approved.every((o) => o.shipped) ? '●' : '○'} 관리부출고{g.shipDate ? ` ${dot(g.shipDate)}` : ''}</span>
                   {stepTxt('onBoard', 'ON BOARD')}
                   {companyById.get(g.companyId ?? '')?.coRequired && stepTxt('co', coLabel(g))}
                   {stepTxt('closeOut', '출고마감')}

@@ -375,7 +375,24 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       window.removeEventListener('resize', fit);
     };
   }, [mobile, loading, wrapH]);
+  // 줄이 많으면 화면이 느려져서 최신 줄부터 조금씩만 그림 → 위로 올리면 지난 줄을 더 그림
+  const STEP = 150;
+  const [lim, setLim] = useState(STEP);
+  const start = Math.max(0, shown.length - lim);
+  const keepFrom = useRef<number | null>(null); // 지난 줄을 더 그리기 전 표 높이 (보던 자리 그대로)
+  const more = () => {
+    const w = wrap.current;
+    if (!w || start === 0) return;
+    keepFrom.current = w.scrollHeight - w.scrollTop;
+    setLim((l) => l + STEP * 2);
+  };
   useLayoutEffect(() => {
+    const w = wrap.current;
+    if (w && keepFrom.current !== null) w.scrollTop = w.scrollHeight - keepFrom.current;
+    keepFrom.current = null;
+  }, [lim]);
+  useLayoutEffect(() => {
+    setLim(STEP);
     const w = wrap.current;
     if (w) w.scrollTop = w.scrollHeight;
   }, [shown.length, range, from, to, teamF, loading]);
@@ -725,7 +742,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           {!shown.length && <p className="muted small c">해당하는 주문이 없어요</p>}
         </div>
       ) : (
-        <div className="psh-wrap" ref={wrap} style={wrapH ? { maxHeight: wrapH, height: wrapH } : undefined}>
+        <div className="psh-wrap" ref={wrap} style={wrapH ? { maxHeight: wrapH, height: wrapH } : undefined} onScroll={(e) => (e.currentTarget.scrollTop < 120 && start > 0 ? more() : undefined)}>
           <table
             className="psh-t"
             onMouseDown={(e) => {
@@ -766,7 +783,17 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               </tr>
             </thead>
             <tbody>
-              {shown.map((r, ri) => {
+              {start > 0 && (
+                <tr className="psh-more">
+                  <td colSpan={cols.length}>
+                    <button type="button" className="link small" onClick={more}>
+                      ▲ 지난 주문 {start}줄 더 보기
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {shown.slice(start).map((r, i) => {
+                const ri = start + i;
                 const o = r.o;
                 const bg = o.bundle?.color ? `${o.bundle.color}2e` : undefined;
                 return (

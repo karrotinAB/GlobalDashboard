@@ -108,14 +108,12 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
       for (const k of ['fx', 'license', 'truck'] as const) if (!u.ship[k] && !(purchase && k !== 'truck')) push(k, u, approved, shipHref(u));
     }
     // 배차까지 끝난 뒤 (구매확인서 · 특판은 외화정리 · 면장 없음):
-    //   관리부출고 날짜 전 → 배차 칸 '출고 대기'
+    //   관리부출고 ● 전 → 배차 칸 '출고 대기' (날짜만 쓴 건 예정일 수 있어서 ● 눌러야 넘어감)
     //   직수출: 출고 후 ON BOARD 전 → 배차 칸 '출항 대기' → ON BOARD 되면 C/O → 출고마감 → 결재서류
     //   구매확인서 · 특판: 출고되면 바로 결재서류
     const truckDone = u.ship.received !== undefined && !!u.ship.truck && (purchase || (!!u.ship.fx && !!u.ship.license));
     if (!truckDone) continue;
-    const a0 = approved[0];
-    const outDate = a0?.bundle ? a0.bundle.shipDate : a0?.shipDate;
-    if (!outDate) {
+    if (!approved.every((o) => o.shipped)) {
       push('truck', u, approved, shipHref(u), '출고 대기');
       continue;
     }

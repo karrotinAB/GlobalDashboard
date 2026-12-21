@@ -55,7 +55,9 @@ function toUnits(rows: Order[]): Unit[] {
   }
   const top = (u: Unit) => Math.min(...u.orders.map(keyOf));
   for (const u of units) u.orders.sort((a, b) => keyOf(a) - keyOf(b));
-  return units.sort((a, b) => top(a) - top(b));
+  // 완료된 주문(묶음은 다 완료)은 맨 위로 · 그 안에서는 원래 순서
+  const done = (u: Unit) => (u.orders.every(isOrderDone) ? 0 : 1);
+  return units.sort((a, b) => done(a) - done(b) || top(a) - top(b));
 }
 
 function OrdersList({ tabs }: { tabs: ReactNode }) {
