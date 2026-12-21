@@ -1236,6 +1236,7 @@ type Fill = { o: T; box?: number; pal?: number; out?: string; fx?: string; raw: 
 function PackUpload({ live, base, saveMany }: { live: T[]; base: BaseRow[]; saveMany: (items: { o: T; patch: Record<string, unknown> }[]) => Promise<void> }) {
   const inp = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [plan, setPlan] = useState<{ file: string; fills: Fill[]; same: number; old: Arch[]; miss: Raw[]; total: number } | null>(null);
   const domOf = useMemo(() => new Map(base.map((r) => [`${r.o.team}|${r.o.id}`, r.domestic])), [base]);
   const read = async (file: File) => {
@@ -1355,10 +1356,27 @@ function PackUpload({ live, base, saveMany }: { live: T[]; base: BaseRow[]; save
           </div>
           {plan.miss.length > 0 && (
             <div className="psh-up-sec">
-              <b>③ 못 찾은 2026년 줄 — {plan.miss.length}줄 (안 넣어요)</b>
+              <div className="psh-up-head">
+                <b>③ 못 찾은 2026년 줄 — {plan.miss.length}줄 (안 넣어요)</b>
+                <button
+                  type="button"
+                  className="psh-up-copy"
+                  onClick={() => {
+                    const tsv = [
+                      ['매장코드', '매장명', '주문일', '출고일', '외화', '원화', '박스', '팔렛트', '엑셀 줄'].join('\t'),
+                      ...plan.miss.map((x) => [x.code, x.name, x.od, x.out ?? '', x.f ?? '', x.k ?? '', x.box ?? '', x.pal ?? '', x.row].join('\t')),
+                    ].join('\n');
+                    void navigator.clipboard?.writeText(tsv).then(() => setCopied(true));
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                  title="엑셀에 붙여넣을 수 있게 복사 (매장코드 · 매장명 · 주문일 · 출고일 · 금액 · 박스 · 팔렛트 · 엑셀 줄)"
+                >
+                  {copied ? '✓ 복사됨' : '📋 복사'}
+                </button>
+              </div>
               <p className="muted small">대시보드에 같은 매장코드 + 주문일자 주문이 없어요. 주문일이나 매장코드가 다른지 확인해 보세요.</p>
               <div className="psh-up-miss">
-                {plan.miss.slice(0, 200).map((x) => (
+                {plan.miss.map((x) => (
                   <div key={x.row}>
                     <span className="mono">{x.code}</span> {x.name} · 주문 {x.od.slice(5).replace('-', '/')} {x.out ? `· 출고 ${x.out.slice(5).replace('-', '/')}` : ''} <span className="muted">(엑셀 {x.row}줄)</span>
                   </div>

@@ -12214,3 +12214,6 @@ html.dr-open { overflow: hidden; }
 .psh-help-row { position: relative; }
 .psh-zoom-help { white-space: nowrap; }
 .psh-zoom-help.out { position: absolute; top: 0; right: calc((100% - (100vw - 140px)) / 2); margin: 0; }
+.psh-up-head { display: flex; align-items: center; gap: 8px; }
+.psh-up-copy { margin-left: auto; border: 1px solid #e3d7d3; background: #fff; border-radius: 99px; padding: 4px 12px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.psh-up-miss { user-select: text; }
