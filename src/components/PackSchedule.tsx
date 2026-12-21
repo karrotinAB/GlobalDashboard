@@ -378,22 +378,33 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   }, [mobile, loading, wrapH]);
 
   // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
-  const [sel, setSel] = useState<{ r0: number; c0: number; r1: number; c1: number } | null>(null);
+  type Rect = { r0: number; c0: number; r1: number; c1: number };
+  const [sel, setSel0] = useState<Rect | null>(null);
+  const [extra, setExtra] = useState<Rect[]>([]); // Ctrl 누르고 더 고른 칸들 (떨어져 있어도 같이)
+  const setSel = (v: Rect | null) => {
+    setSel0(v);
+    if (!v) setExtra([]);
+  };
   const dragging = useRef(false);
-  useEffect(() => setSel(null), [shown.length, range, teamF]);
+  useEffect(() => {
+    setSel0(null);
+    setExtra([]);
+  }, [shown.length, range, teamF]);
   useEffect(() => {
     const up = () => (dragging.current = false);
     document.addEventListener('mouseup', up);
     return () => document.removeEventListener('mouseup', up);
   }, []);
-  const box = sel && { ra: Math.min(sel.r0, sel.r1), rb: Math.max(sel.r0, sel.r1), ca: Math.min(sel.c0, sel.c1), cb: Math.max(sel.c0, sel.c1) };
-  const inSel = (ri: number, ci: number) => !!box && ri >= box.ra && ri <= box.rb && ci >= box.ca && ci <= box.cb;
+  const boxes = [...extra, ...(sel ? [sel] : [])].map((x) => ({ ra: Math.min(x.r0, x.r1), rb: Math.max(x.r0, x.r1), ca: Math.min(x.c0, x.c1), cb: Math.max(x.c0, x.c1) }));
+  const box = boxes.length ? boxes[boxes.length - 1] : null;
+  const inSel = (ri: number, ci: number) => boxes.some((b) => ri >= b.ra && ri <= b.rb && ci >= b.ca && ci <= b.cb);
   const rowBg = (r: R) => (r.o.bundle?.color ? blend(r.o.bundle.color, 0.18) : '');
+  // 고른 칸들: 여러 덩어리면 줄 · 열을 합쳐서 (안 고른 칸은 빈칸 · 합계에서 빠짐)
   const selCells = () => {
-    if (!box) return [];
-    const out: { r: R; c: Col; t: string }[][] = [];
-    for (let ri = box.ra; ri <= Math.min(box.rb, shown.length - 1); ri++) out.push(cols.slice(box.ca, box.cb + 1).map((c) => ({ r: shown[ri], c, t: c.text(shown[ri]) })));
-    return out;
+    if (!boxes.length) return [];
+    const rs = [...new Set(boxes.flatMap((b) => Array.from({ length: b.rb - b.ra + 1 }, (_, i) => b.ra + i)))].filter((ri) => ri < shown.length).sort((a, b) => a - b);
+    const cs = [...new Set(boxes.flatMap((b) => Array.from({ length: b.cb - b.ca + 1 }, (_, i) => b.ca + i)))].sort((a, b) => a - b);
+    return rs.map((ri) => cs.map((ci) => ({ r: shown[ri], c: cols[ci], t: inSel(ri, ci) ? cols[ci].text(shown[ri]) : '', off: !inSel(ri, ci) })));
   };
   const sums = (() => {
     if (!box) return null;
@@ -402,6 +413,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     let nums = 0;
     for (const line of selCells())
       for (const x of line) {
+        if (x.off) continue;
         cells++;
         const v = numOf(x.t);
         if (!v || ['y', 'code'].includes(x.c.key)) continue;
@@ -715,7 +727,12 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               const ri = Number(td.dataset.r);
               const ci = Number(td.dataset.c);
               dragging.current = true;
-              setSel(e.shiftKey && sel ? { ...sel, r1: ri, c1: ci } : { r0: ri, c0: ci, r1: ri, c1: ci });
+              const one = { r0: ri, c0: ci, r1: ri, c1: ci };
+              if ((e.ctrlKey || e.metaKey) && sel) {
+                setExtra((x) => [...x, sel]); // Ctrl: 앞에 고른 칸은 두고 더 고르기
+                setSel0(one);
+              } else if (e.shiftKey && sel) setSel0({ ...sel, r1: ri, c1: ci });
+              else setSel(one);
             }}
             onMouseOver={(e) => {
               if (!dragging.current) return;
@@ -723,7 +740,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
               if (!td) return;
               const ri = Number(td.dataset.r);
               const ci = Number(td.dataset.c);
-              setSel((s) => (s && (s.r1 !== ri || s.c1 !== ci) ? { ...s, r1: ri, c1: ci } : s));
+              setSel0((s) => (s && (s.r1 !== ri || s.c1 !== ci) ? { ...s, r1: ri, c1: ci } : s));
             }}
           >
             <thead>
