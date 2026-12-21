@@ -468,7 +468,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     );
   };
   // 왼쪽 4열 (연도 · 매장코드 · 매장명 · 주문일) 고정 — 옆으로 밀어도 남음
-  const STICK: Record<string, [number, number]> = { y: [0, 56], code: [56, 84], name: [140, 230], od: [370, admin ? 128 : 66] };
+  const STICK: Record<string, [number, number]> = { y: [0, 68], code: [68, 88], name: [156, 230], od: [386, admin ? 128 : 84] }; // 제목 + ▾ 가 안 잘리는 폭
   const stk = (c: Col, bg?: string) => {
     const v = STICK[c.key];
     return v ? { left: v[0], width: v[1], minWidth: v[1], maxWidth: v[1], ...(bg !== undefined ? { background: bg || '#fff' } : {}) } : undefined;
