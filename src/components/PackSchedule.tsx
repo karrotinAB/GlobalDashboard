@@ -249,6 +249,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const manual1 = (r: R) => r.o.amountSource === 'manual';
   /** 주문 관리에서 이름을 바꾼 주문이면 그 이름 (자동으로 붙은 이름 그대로면 '') — 비고에 기본으로 보임 */
   const renamed = (o: T) => (o.name && o.name !== o.autoName && o.name !== o.autoNamed ? o.name : '');
+  /** 비고 자동: 묶음 이름 · 바꾼 주문 이름 */
+  const noteAuto = (o: T) => [o.bundle?.name?.trim(), renamed(o)].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' · ');
   const fg = (r: R, n?: number) => (n === undefined || n === null ? '' : `${SYM[r.cur] ?? r.cur} ${money(n, r.cur)}`);
   const kr = (n?: number) => (n === undefined || n === null ? '' : `₩ ${money(n, 'KRW')}`);
   const cols: Col[] = [
@@ -283,7 +285,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     { key: 'k2', label: '원화', gl: '패킹 완료 금액', g: 2, cls: 'r', text: (r) => (r.stage === 2 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 2 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
     { key: 'b2', label: '박스 수', g: 2, cls: 'psh-in', text: (r) => (r.stage === 2 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 2 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
     { key: 'pd', label: '패킹 완료일', g: 2, cls: 'c', text: (r) => (r.stage === 2 ? md(r.packDone) : ''), edit: (r) => (r.stage < 3 ? <DateIn v={r.packDone} onSave={(v) => void save(r.o, v ? { packListDone: true, packDoneOn: v } : { packDoneOn: undefined })} /> : null) },
-    { key: 'note', label: '비고', cls: 'psh-in psh-note', text: (r) => r.o.schedNote || renamed(r.o), cell: (r) => <TextIn v={r.o.schedNote} fallback={renamed(r.o)} onSave={(v) => void save(r.o, { schedNote: v })} /> },
+    { key: 'note', label: '비고', cls: 'psh-in psh-note', text: (r) => r.o.schedNote || noteAuto(r.o), cell: (r) => <TextIn v={r.o.schedNote} fallback={noteAuto(r.o)} onSave={(v) => void save(r.o, { schedNote: v })} /> },
     { key: 'f3', label: '외화', gl: '출고 완료 금액', g: 3, bl: true, cls: 'r', text: (r) => (r.stage === 3 ? fg(r, r.o.amountForeign) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountForeign} onSave={(v) => void saveAmt(r.o, 'amountForeign', v)} /> : null) },
     { key: 'k3', label: '원화', gl: '출고 완료 금액', g: 3, cls: 'r', text: (r) => (r.stage === 3 ? kr(r.o.amountKRW) : ''), edit: (r) => (r.stage === 3 ? <NumIn v={r.o.amountKRW} onSave={(v) => void saveAmt(r.o, 'amountKRW', v)} /> : null) },
     { key: 'b3', label: '박스 수', g: 3, cls: 'psh-in', text: (r) => (r.stage === 3 && r.o.boxCount != null ? String(r.o.boxCount) : ''), cell: (r) => (r.stage === 3 ? <NumIn v={r.o.boxCount} onSave={(v) => void save(r.o, { boxCount: v })} /> : null) },
@@ -685,7 +687,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                       </label>
                     )}
                     <label className="wide">
-                      비고 <TextIn v={o.schedNote} fallback={renamed(o)} onSave={(v) => void save(o, { schedNote: v })} />
+                      비고 <TextIn v={o.schedNote} fallback={noteAuto(o)} onSave={(v) => void save(o, { schedNote: v })} />
                     </label>
                   </div>
                 </div>
