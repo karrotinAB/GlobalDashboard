@@ -920,7 +920,7 @@ function TextIn({ v, fallback, onSave }: { v?: string; fallback?: string; onSave
     <input
       className={`psh-text ${fb ? 'fb' : ''}`}
       value={shown}
-      title={fb ? `주문 관리의 주문 이름 · 눌러서 비고를 따로 쓸 수 있어요` : shown || undefined}
+      title={shown || undefined}
       onFocus={() => fb && setT(fallback ?? '')}
       onChange={(e) => setT(e.target.value)}
       onBlur={done}
