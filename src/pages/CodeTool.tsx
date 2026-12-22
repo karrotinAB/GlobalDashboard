@@ -166,10 +166,17 @@ export default function CodeTool() {
       const b = buyerOf(i).v;
       const full = `${i.name} ${i.spec ?? ''}`;
       const scored = list
-        .map(([code, name, price]) => ({ code, name, price, sim: Math.max(similar(i.name, name), similar(full, name)), same: b !== undefined && price !== null && Math.abs(price - b) < 0.5 }))
+        .map(([code, name, price]) => {
+          const sim = Math.max(similar(i.name, name), similar(full, name));
+          const diff = b !== undefined && price !== null ? Math.abs(price - b) : Infinity;
+          // 단가: 반올림 차이 (1% · 최소 10원) 까지는 같은 걸로
+          const same = b !== undefined && diff <= Math.max(10, b * 0.01);
+          const near = b ? Math.max(0, 1 - diff / b) : 0; // 단가가 가까울수록 1
+          return { code, name, price, sim, same, score: sim + near * 0.6 };
+        })
         .filter((x) => x.sim >= 0.35 || (x.same && x.sim >= 0.15))
-        // 단가 같은 것 → 이름이 더 비슷한 것 → 최신 코드
-        .sort((a, b2) => Number(b2.same) - Number(a.same) || Math.round(b2.sim * 20) - Math.round(a.sim * 20) || (b2.code > a.code ? 1 : -1))
+        // 단가 같은 것 → (이름 + 단가 가까움) → 최신 코드
+        .sort((a, b2) => Number(b2.same) - Number(a.same) || b2.score - a.score || (b2.code > a.code ? 1 : -1))
         .slice(0, 8);
       m.set(i.id, scored);
     }
