@@ -12224,3 +12224,4 @@ html.dr-open { overflow: hidden; }
 /* 긁은 칸: 엑셀처럼 옅은 색 한 덩어리 + 바깥 테두리만 (테두리는 칸마다 인라인으로) */
 .psh-t tbody td.sel { background: rgba(143, 45, 60, 0.09) !important; }
 .psh-t tbody td.sel.stk { background: #f4e9ea !important; } /* 고정 칸은 비치면 안 돼서 단색 */
+.sales-year .sc-val-br { font-size: 10.5px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 3px; }

@@ -1130,6 +1130,13 @@ function YearView({
   const convs = withData.map((m) => krwOf(m));
   const yearConv = convs.length && convs.every((x) => x !== null) ? convs.reduce((a, x) => a + (x ?? 0), 0) : null;
   const avg = withData.length ? yearTotal / withData.length : 0;
+  // 그래프: 환산(원화 KRW / 외화 USD)을 고르면 그 돈으로 — 환율이 빠진 달이 있으면 현지 통화 그대로
+  const useConv = !!money && money !== target && withData.every((m) => krwOf(m) !== null);
+  const val = (m: string, sid?: string) => (useConv ? krwOf(m, sid) ?? 0 : total(m, sid));
+  const unit = useConv ? tSym : sym;
+  const fmtS = (v: number) => (useConv ? shortConv(v, target) : sm(v));
+  const fmtF = (v: number) => (useConv ? fmtConv(v, target) : fullAmt(v));
+  const [hot, setHot] = useState<string | null>(null); // 올린 지점 선 → 그 선 금액 보이기
   // 그래프 (월별 합계 + 지점)
   const W = mobile ? 380 : 1000;
   const L = mobile ? 46 : 54;
@@ -1138,8 +1145,8 @@ function YearView({
   const bottom = mobile ? 210 : 200;
   const H = bottom + 30;
   const series = [
-    { key: 'all', name: '합계', color, vals: months.map((m) => (has(m) ? total(m) : null)), main: true },
-    ...(ids.length > 1 ? ids.map((sid) => ({ key: sid, name: nameOf(sid), color: colorOf(sid), vals: months.map((m) => (has(m) ? total(m, sid) : null)), main: false })) : []),
+    { key: 'all', name: '합계', color, vals: months.map((m) => (has(m) ? val(m) : null)), main: true },
+    ...(ids.length > 1 ? ids.map((sid) => ({ key: sid, name: nameOf(sid), color: colorOf(sid), vals: months.map((m) => (has(m) ? val(m, sid) : null)), main: false })) : []),
   ].filter((x) => !hide.has(x.key));
   const max = Math.max(1, ...series.flatMap((x) => x.vals.filter((v): v is number => v !== null)));
   const x = (i: number) => L + (i * (W - L - R)) / 11;
@@ -1185,7 +1192,7 @@ function YearView({
       <div className="sales-chart">
         <div className="chart-legend">
           {[{ key: 'all', name: '합계', color }, ...(ids.length > 1 ? ids.map((sid) => ({ key: sid, name: nameOf(sid), color: colorOf(sid) })) : [])].map((l) => (
-            <button key={l.key} className={`lg ${hide.has(l.key) ? 'off' : ''}`} onClick={() => toggle(l.key)} title="눌러서 숨기기/보이기">
+            <button key={l.key} className={`lg ${hide.has(l.key) ? 'off' : ''}`} onClick={() => toggle(l.key)} onMouseEnter={() => setHot(l.key)} onMouseLeave={() => setHot(null)} title="눌러서 숨기기/보이기 · 올리면 그 선 금액">
               <span className="lg-line" style={{ background: l.color, height: l.key === 'all' ? 3 : 2 }} />
               {l.name}
             </button>
@@ -1196,31 +1203,32 @@ function YearView({
             <g key={g}>
               <line x1={L} x2={W - R} y1={y(max * g)} y2={y(max * g)} className="sc-grid" />
               <text x={L - 6} y={y(max * g) + 4} className="sc-axis" textAnchor="end">
-                {sym}
-                {sm(max * g)}
+                {unit}
+                {fmtS(max * g)}
               </text>
             </g>
           ))}
           {series.map((sr) => (
-            <g key={sr.key}>
+            <g key={sr.key} onMouseEnter={() => !sr.main && setHot(sr.key)} onMouseLeave={() => !sr.main && setHot(null)}>
+              {!sr.main && <path d={path(sr.vals)} fill="none" stroke="transparent" strokeWidth={14} />}
               <path d={path(sr.vals)} fill="none" stroke={sr.color} strokeWidth={sr.main ? 5 : 2} strokeLinejoin="round" strokeLinecap="round" opacity={sr.main ? 0.45 : 0.95} />
               {sr.vals.map((v, i) =>
                 v === null ? null : (
                   <circle key={i} cx={x(i)} cy={y(v)} r={sr.main ? 4 : 2.6} fill="#fff" stroke={sr.color} strokeWidth={sr.main ? 2 : 1.5} className="yr-pt" onClick={() => onPickMonth(months[i])}>
                     <title>
-                      {sr.name} {i + 1}월: {sym}
-                      {fullAmt(v)} (누르면 그 달 보기)
+                      {sr.name} {i + 1}월: {unit}
+                      {fmtF(v)} (누르면 그 달 보기)
                     </title>
                   </circle>
                 ),
               )}
-              {sr.main &&
-                !mobile &&
+              {/* 금액: 합계는 늘 · 지점 선은 올렸을 때나 지점이 하나만 보일 때 */}
+              {(sr.main ? !mobile && !(hot && hot !== 'all') : hot === sr.key || series.filter((z) => !z.main).length === 1) &&
                 sr.vals.map((v, i) =>
                   v === null ? null : (
-                    <text key={`t${i}`} x={x(i)} y={y(v) - 9} textAnchor="middle" className="sc-val">
-                      {sym}
-                      {sm(v)}
+                    <text key={`t${i}`} x={x(i)} y={y(v) - (sr.main ? 9 : 7)} textAnchor="middle" className={`sc-val ${sr.main ? '' : 'sc-val-br'}`} style={sr.main ? undefined : { fill: sr.color }}>
+                      {unit}
+                      {fmtS(v)}
                     </text>
                   ),
                 )}
