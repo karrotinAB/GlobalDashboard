@@ -12296,3 +12296,4 @@ html.dr-open { overflow: hidden; }
 .ct-up p { margin: 2px 0; }
 .ct-t .ct-calc { color: #a08e89; font-size: 12px; } .ct-t td.ct-amt { white-space: nowrap; }
 .ct-x-t td.ct-due { padding: 1px 3px; } .ct-x-t td.ct-due input { border: 1px solid #ecd6d9; border-radius: 5px; padding: 2px 4px; font: inherit; background: #fff; } .ct-master .ct-vendor input[type=date] { width: 140px; }
+.ct-find { width: 100%; max-width: 420px; padding: 6px 9px; border: 1px solid #e2d4d0; border-radius: 7px; font: inherit; margin-bottom: 6px; }

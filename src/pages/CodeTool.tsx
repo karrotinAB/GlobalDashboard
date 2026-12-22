@@ -404,7 +404,12 @@ export default function CodeTool() {
           <span className="muted small">
             {list.length ? `08 코드 ${list.length.toLocaleString()}개 (마지막 ${store.codes08?.last ?? ''})에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : '기존 제품코드가 있으면 직접 써 주세요 (관리자가 08 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)'}
           </span>
+          <span className="ct-sp" />
+          <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `08 코드 마지막 ${lastKnown} 뒤에 새로 딴 코드를 회사에서 찾아 목록에 더하고, ③ 첫 제품코드도 넣어요` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
+            🔍 새 코드 확인하기
+          </button>
         </div>
+        {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
         {!filled.length ? (
           <p className="muted small">① 에 제품을 먼저 적어 주세요.</p>
         ) : (
@@ -460,9 +465,6 @@ export default function CodeTool() {
             <label className="ct-vendor">
               첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
             </label>
-            <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `올린 08 코드의 마지막: ${lastKnown}` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
-              🔍 새 코드 확인하기
-            </button>
             <span className="ct-sp" />
             <button
               type="button"
@@ -492,7 +494,6 @@ export default function CodeTool() {
               ⚠ 형식 엑셀이 아직 없어서 정해진 칸만 채워져요. {admin ? '⚙️ 설정에서 형식 엑셀을 올려 주세요.' : '관리자에게 형식 엑셀을 올려 달라고 해 주세요.'}
             </p>
           )}
-          {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
           {!first && <p className="muted small">첫 제품코드를 쓰면 다음 제품부터 +1 씩 붙어요.</p>}
           <div className="ct-mats">
             {need.map((i) => (
@@ -642,6 +643,7 @@ function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => 
   const [edit, setEdit] = useState<Formula | null>(null);
   const [test, setTest] = useState('10000');
   const [busy, setBusy] = useState('');
+  const [q, setQ] = useState(''); // 올린 08 코드 찾아보기
   const tplIn = useRef<HTMLInputElement>(null);
   const codesIn = useRef<HTMLInputElement>(null);
   const preview = (expr: string) => {
@@ -736,6 +738,41 @@ function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => 
           <button type="button" className="ct-ghost" onClick={() => setEdit({ id: '', name: '', expr: '' })}>
             + 공식 추가
           </button>
+        )}
+
+        {(store.list?.length ?? 0) > 0 && (
+          <>
+            <h3 className="ct-adm">올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
+            <input className="ct-find" placeholder="제품코드 또는 이름 (예: 08003174, 각파이프)" value={q} onChange={(e) => setQ(e.target.value)} />
+            {q.trim() && (
+              <table className="ct-t ct-ftab">
+                <tbody>
+                  {(() => {
+                    const t = q.trim().toLowerCase();
+                    const hit = store.list!.filter((r) => r[0].includes(t) || r[1].toLowerCase().includes(t));
+                    return (
+                      <>
+                        {hit.slice(-30).reverse().map((r) => (
+                          <tr key={r[0]}>
+                            <td>
+                              <b>{r[0]}</b>
+                            </td>
+                            <td>{r[1]}</td>
+                            <td className="r">{r[2] === null ? <span className="muted">판매가 없음</span> : `₩${won(r[2])}`}</td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td colSpan={3} className="muted small">
+                            {hit.length ? `${hit.length}개${hit.length > 30 ? ' (최신 30개만)' : ''}` : '없어요'}
+                          </td>
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            )}
+          </>
         )}
 
         {admin && (

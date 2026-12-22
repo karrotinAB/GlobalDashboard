@@ -316,13 +316,15 @@ export async function readCodes08(file: File): Promise<Code08[]> {
   let hr = 0;
   let cCode = 0;
   let cName = 0;
-  let cPrice = 0;
+  let cPrice = 0; // 판매가 (W) 먼저
+  let cPrice2 = 0; // 없거나 비었으면 출고단가
   for (let r = 1; r <= Math.min(10, ws.rowCount) && !hr; r++) {
     ws.getRow(r).eachCell((cell, c) => {
       const t = String(cellVal(cell.value)).replace(/[\s*]/g, '');
       if (t === '제품코드') cCode = c;
       if (!cName && (t === '제품명(한글)' || t === '제품명')) cName = c;
-      if (!cPrice && (t === '판매가' || t === '출고단가(원화)' || t === '출고단가')) cPrice = c;
+      if (!cPrice && t === '판매가') cPrice = c;
+      if (!cPrice2 && (t === '출고단가(원화)' || t === '출고단가')) cPrice2 = c;
     });
     if (cCode) hr = r;
   }
@@ -333,8 +335,12 @@ export async function readCodes08(file: File): Promise<Code08[]> {
     const code = String(cellVal(row.getCell(cCode).value)).trim();
     if (!/^\d{6,}$/.test(code)) continue;
     const name = cName ? String(cellVal(row.getCell(cName).value)).trim() : '';
-    const pv = cPrice ? cellVal(row.getCell(cPrice).value) : '';
-    const price = typeof pv === 'number' ? pv : Number(String(pv).replace(/[,\s₩]/g, '')) || null;
+    const num = (c: number) => {
+      if (!c) return null;
+      const v = cellVal(row.getCell(c).value);
+      return (typeof v === 'number' ? v : Number(String(v).replace(/[,\s₩]/g, ''))) || null;
+    };
+    const price = num(cPrice) ?? num(cPrice2);
     out.push([code, name, price]);
   }
   return out;
