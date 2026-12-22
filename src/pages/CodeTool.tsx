@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAccess } from '../components/AuthGate';
 import { isToolAdmin } from '../components/ToolsMenu';
+import { useLeaveReqs } from '../lib/leaveReq';
 import { Modal } from '../components/ui';
 import {
   colIdx,
@@ -86,6 +87,49 @@ const amtOf = (price?: number, qty?: number) =>
       <b>{won(price * (qty ?? 1))}</b>
     </>
   );
+/** 제품코드 형식: 지금 형식의 열 → 제목 (형식이 바뀌어 열이 밀려도 제목으로 찾음)
+ *  [제목, 같은 제목 중 몇 번째, 제목 칸에서 오른쪽으로 몇 칸] — 제목 없는 칸(이름 칸)은 옆 제목 기준 */
+const FIELD: Record<string, [string, number, number]> = {
+  A: ['제품코드', 0, 0],
+  B: ['대분류', 0, 0],
+  C: ['중분류', 0, 0],
+  D: ['중분류명', 0, 0],
+  E: ['제품명(한글)', 0, 0],
+  F: ['제품명(닉네임)', 0, 0],
+  G: ['제품명(영문)', 0, 0],
+  H: ['규격', 0, 0],
+  U: ['출고단가(원화)', 0, 0],
+  V: ['출고단가(외화)', 0, 0],
+  W: ['판매가', 0, 0],
+  AT: ['제품재질', 0, 0],
+  AU: ['패키지규격', 0, 0],
+  AX: ['매입처', 0, 0],
+  BM: ['대분류', 1, 0],
+  BN: ['대분류', 1, 1],
+  CI: ['비품대분류', 0, 0],
+  CJ: ['비품대분류', 0, 1],
+  CK: ['비품세부분류', 0, 0],
+  CL: ['비품세부분류', 0, 1],
+};
+const normH = (h: string) => h.replace(/\[F9\]|[*\s]/g, '');
+/** 올린 형식의 제목으로 열 번호 찾기 (못 찾으면 지금 형식의 열) */
+const colResolver = (headers: string[]) => {
+  const memo: Record<string, number> = {};
+  return (letter: string) => {
+    if (letter in memo) return memo[letter];
+    const f = FIELD[letter];
+    let at = colIdx(letter);
+    if (f && headers.length) {
+      let n = 0;
+      for (let k = 0; k < headers.length; k++)
+        if (normH(headers[k]) === f[0] && n++ === f[1]) {
+          at = k + f[2];
+          break;
+        }
+    }
+    return (memo[letter] = at);
+  };
+};
 const nextCode = (c: string, n = 1) => (/^\d+$/.test(c) ? String(BigInt(c) + BigInt(n)).padStart(c.length, '0') : '');
 
 export default function CodeTool() {
@@ -189,9 +233,10 @@ export default function CodeTool() {
   const tpl = store.template;
   const headers = tpl?.headers ?? [];
   const width = Math.max(headers.length, colIdx('DC') + 1);
+  const col = useMemo(() => colResolver(headers), [headers]);
   const codeRow = (i: Item, code: string): (string | number)[] => {
     const r: (string | number)[] = Array.from({ length: width }, (_, k) => tpl?.row[k] ?? '');
-    const set = (c: string, v: string | number | undefined) => (r[colIdx(c)] = v ?? '');
+    const set = (c: string, v: string | number | undefined) => (r[col(c)] = v ?? '');
     const nm = `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
     set('A', '08');
     set('B', '08');
@@ -212,10 +257,13 @@ export default function CodeTool() {
     for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
     return r;
   };
-  const CHANGED = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'U', 'V', 'W', 'AT', 'AU', 'AX', 'BM', 'BN', 'CI', 'CJ', 'CK', 'CL'].map(colIdx));
+  const CHANGED = new Set(Object.keys(FIELD).map(col));
   const first = (d.first ?? '').trim();
   const codeRows = need.map((i, k) => ({ i, code: first ? nextCode(first, k) : '' }));
-  const [emp, setEmp0] = useState(() => {
+  // 담당자 사번: 대체휴가 신청서 (도구함 › 출장신청서) 에 저장한 내 사번 — 없으면 여기서 적기 (이 컴퓨터에 기억)
+  const leaves = useLeaveReqs(access.email);
+  const leaveEmp = [...(leaves ?? [])].sort((a, b) => (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt)).find((x) => x.empNo?.trim())?.empNo?.trim() ?? '';
+  const [empIn, setEmp0] = useState(() => {
     try {
       return localStorage.getItem(LS_EMP) ?? '';
     } catch {
@@ -230,6 +278,7 @@ export default function CodeTool() {
       /* 무시 */
     }
   };
+  const emp = leaveEmp || empIn;
   const masterRow = (i: Item, code: string, nm: string): (string | number)[] => {
     const r: (string | number)[] = Array.from({ length: MASTER_HEAD.length }, () => '');
     const set = (c: string, v: string | number | undefined) => (r[colIdx(c)] = v ?? '');
@@ -248,6 +297,25 @@ export default function CodeTool() {
     set('V', '301013');
     return r;
   };
+  // 복사 전에: 비어 있는 칸
+  const nmOf = (i: Item) => i.name.trim() || '(이름 없음)';
+  const codeGaps: string[] = [];
+  if (!first) codeGaps.push('첫 제품코드 (A~F)');
+  if (!d.vendor.trim()) codeGaps.push('매입처코드 (AX) — ① 위에서');
+  for (const i of need) {
+    const miss = [!i.mat?.trim() && '제품재질 (AT)', buyerOf(i).v === undefined && '판매가 (W) — 단가 · 공식 확인'].filter(Boolean);
+    if (miss.length) codeGaps.push(`${nmOf(i)}: ${miss.join(', ')}`);
+  }
+  const masterGaps: string[] = [];
+  if (!first) masterGaps.push('제품코드 (B)');
+  if (!d.vendor.trim()) masterGaps.push('발주처 (G)');
+  if (!d.poDate) masterGaps.push('발주일자 (L)');
+  if (!emp.trim()) masterGaps.push('담당자 사번 (R)');
+  for (const i of need) {
+    const miss = [!(d.dues?.[i.id] || d.due) && '납기일자 (F)', i.price === undefined && '발주단가 (N)', i.qty === undefined && '생산수량 (E) — 안 적어서 1'].filter(Boolean);
+    if (miss.length) masterGaps.push(`${nmOf(i)}: ${miss.join(', ')}`);
+  }
+  const okCopy = (gaps: string[]) => !gaps.length || confirm(`아직 비어 있는 칸이 있어요:\n· ${gaps.join('\n· ')}\n\n그래도 복사할까요?`);
   const lastKnown = store.codes08?.last;
   const [checking, setChecking] = useState('');
   const checkNew = async () => {
@@ -483,6 +551,7 @@ export default function CodeTool() {
               className="ct-copy"
               disabled={!first}
               onClick={() => {
+                if (!okCopy(codeGaps)) return;
                 void copyCells(codeRows.map((x) => codeRow(x.i, x.code)));
                 flash('all');
               }}
@@ -494,6 +563,7 @@ export default function CodeTool() {
               className="ct-ghost"
               disabled={!first}
               onClick={() => {
+                if (!okCopy(codeGaps)) return;
                 void copyCells([headers.length ? headers : Array.from({ length: width }, (_, k) => colName(k)), ...codeRows.map((x) => codeRow(x.i, x.code))]);
                 flash('allh');
               }}
@@ -508,14 +578,18 @@ export default function CodeTool() {
           )}
           {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
           {!first && <p className="muted small">첫 제품코드를 쓰면 다음 제품부터 +1 씩 붙어요.</p>}
-          <div className="ct-mats">
-            {need.map((i) => (
-              <label key={i.id}>
-                <span>{i.name}</span>
-                <input value={i.mat ?? ''} placeholder="제품재질 (AT)" onChange={(e) => setItem(i.id, { mat: e.target.value || undefined })} />
-              </label>
-            ))}
-          </div>
+          {codeGaps.length > 0 ? (
+            <div className="ct-warn ct-gaps">
+              <b>⚠ 복사 전에 채워 주세요</b> <span className="muted small">(분홍 칸 · 제품재질은 표의 AT 칸에 바로 써요)</span>
+              <ul>
+                {codeGaps.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            need.length > 0 && <p className="ct-okline">✓ 비어 있는 칸 없음</p>
+          )}
           <div className="ct-wide">
             <table className="ct-x-t">
               <thead>
@@ -547,11 +621,17 @@ export default function CodeTool() {
                           {copied === x.i.id ? '✓' : '📋'}
                         </button>
                       </td>
-                      {r.map((v, k) => (
-                        <td key={k} className={CHANGED.has(k) ? 'chg' : ''}>
-                          {typeof v === 'number' ? won(v) : v}
-                        </td>
-                      ))}
+                      {r.map((v, k) =>
+                        k === col('AT') ? (
+                          <td key={k} className={`chg ct-due ${x.i.mat?.trim() ? '' : 'ct-empty'}`}>
+                            <input value={x.i.mat ?? ''} placeholder="재질" onChange={(e) => setItem(x.i.id, { mat: e.target.value || undefined })} />
+                          </td>
+                        ) : (
+                          <td key={k} className={`${CHANGED.has(k) ? 'chg' : ''} ${(k === col('W') || k === col('AX') || k === col('E')) && v === '' ? 'ct-empty' : ''}`}>
+                            {typeof v === 'number' ? won(v) : v}
+                          </td>
+                        ),
+                      )}
                     </tr>
                   );
                 })}
@@ -567,16 +647,23 @@ export default function CodeTool() {
               <label className="ct-vendor">
                 발주일자 <input type="date" value={d.poDate ?? ''} onChange={(e) => setD((x) => ({ ...x, poDate: e.target.value || undefined }))} />
               </label>
-              <label className="ct-vendor">
-                담당자 사번 <input value={emp} onChange={(e) => setEmp(e.target.value.trim())} placeholder="사번" />
-              </label>
+              {leaveEmp ? (
+                <span className="ct-vendor" title="대체휴가 신청서 (도구함 › 출장신청서) 에 적은 내 사번 — 바꾸려면 거기서">
+                  담당자 사번 <b className="ink">{leaveEmp}</b>
+                </span>
+              ) : (
+                <label className="ct-vendor" title="대체휴가 신청서에 사번을 저장하면 자동으로 들어가요">
+                  담당자 사번 <input value={empIn} onChange={(e) => setEmp(e.target.value.trim())} placeholder="사번" />
+                </label>
+              )}
               <span className="ct-sp" />
               <button
                 type="button"
                 className="ct-copy"
                 disabled={!first}
                 onClick={() => {
-                  void copyCells(codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')]))));
+                  if (!okCopy(masterGaps)) return;
+                  void copyCells(codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')]))));
                   flash('mall');
                 }}
               >
@@ -587,13 +674,24 @@ export default function CodeTool() {
                 className="ct-ghost"
                 disabled={!first}
                 onClick={() => {
-                  void copyCells([MASTER_HEAD, ...codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')])))]);
+                  if (!okCopy(masterGaps)) return;
+                  void copyCells([MASTER_HEAD, ...codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')])))]);
                   flash('mallh');
                 }}
               >
                 {copied === 'mallh' ? '✓ 복사됨' : '제목줄 포함'}
               </button>
             </div>
+            {masterGaps.length > 0 && (
+              <div className="ct-warn ct-gaps">
+                <b>⚠ 복사 전에 채워 주세요</b>
+                <ul>
+                  {masterGaps.map((g) => (
+                    <li key={g}>{g}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <p className="muted small">납기일자 · 발주일자 · 사번은 모든 줄에 같이 들어가요 (제품마다 납기가 다르면 표에서 그 줄만 바꿔요). 발주금액 · 노란 칸 · 자동 칸은 비워 둬요.</p>
             <div className="ct-wide">
               <table className="ct-x-t">
@@ -610,7 +708,7 @@ export default function CodeTool() {
                 </thead>
                 <tbody>
                   {codeRows.map((x) => {
-                    const r = masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')]));
+                    const r = masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')]));
                     return (
                       <tr key={x.i.id}>
                         <td className="ct-row-copy">
