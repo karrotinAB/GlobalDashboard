@@ -1,6 +1,6 @@
 // 🪼 광장 (지금은 관리자만 · 홈 해파리를 누르면 들어옴) — 순수 재미용
 //   집: 이사님 · 팀장님 / 1~3조 / 무역사무 한 사람에 한 채
-//       출근(근무 중)이면 창문에 불이 켜지고 캐릭터가 보임 · 퇴근 · 출장 · 휴가 · 대체시차 중 · 출근 전이면 꺼짐
+//       출근(근무 중)이면 창문에 불이 켜지고 캐릭터가 보임 · 퇴근 · 출장 · 외근 · 휴가 · 대체시차 중 · 출근 전이면 꺼짐
 //       우편함을 누르면 그림 쪽지를 그려서 보냄 (plazaNotes) · 내 집 우편함 = 받은 쪽지
 //   관리부 물류센터: 지금 '패킹 중'인 주문마다 박스 하나 (금액이 클수록 큰 박스) — 관리부 패킹 화면과 같은 기준
 //       앞의 트럭에 마우스를 올리면 출고 예정 목록
@@ -93,6 +93,14 @@ function lightOf(r: Attendance | undefined, nowMin: number, todayIso = ''): { on
   if (/훈련/.test(txt)) return { on: false, sign: '훈련', icon: '🪖', msg: `나라 지키러 갔습니다 🪖 ${backDay(r.period, todayIso)} 돌아옴` };
   // 대체시차 · 반차 · 외출: 그 시간 안이면 꺼짐
   const tm = r.period?.match(/(\d{1,2}):(\d{2})\s*[~\-–]\s*(\d{1,2}):(\d{2})/);
+  // 외근: 시간이 있으면 그 시간 안에만 꺼짐 · 시간이 없으면 하루 종일 외근으로
+  if (/외근/.test(txt)) {
+    if (tm) {
+      const a = Number(tm[1]) * 60 + Number(tm[2]);
+      const b = Number(tm[3]) * 60 + Number(tm[4]);
+      if (nowMin >= a && nowMin < b) return { on: false, sign: '외근', icon: '🚗', msg: `잠시 나갔다 오겠습니다 ${hourText(b)}에 봐요 🚗` };
+    } else return { on: false, sign: '외근', icon: '🚗', msg: '잠시 나갔다 오겠습니다 🚗' };
+  }
   if (tm && /시차|반차|외출/.test(txt)) {
     const a = Number(tm[1]) * 60 + Number(tm[2]);
     const b = Number(tm[3]) * 60 + Number(tm[4]);
