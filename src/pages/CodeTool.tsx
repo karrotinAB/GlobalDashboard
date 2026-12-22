@@ -263,7 +263,9 @@ export default function CodeTool() {
       );
     } catch (e) {
       setD((x) => ({ ...x, first: x.first || nextCode(lastKnown) }));
-      setChecking(`⚠ 회사 API 를 못 불렀어요 (${(e as Error).message}) — 마지막 코드 +1 을 넣었어요. 확인 후 써 주세요`);
+      const code = (e as { code?: string }).code ?? '';
+      const why = /internal|not-found|unavailable/.test(code) ? '서버 함수가 아직 안 올라갔어요 — deploy.bat 을 돌려 주세요' : (e as Error).message;
+      setChecking(`⚠ 회사 API 를 못 불렀어요 (${why}) — 마지막 코드 +1 을 넣었어요. 확인 후 써 주세요`);
     }
   };
 
