@@ -164,11 +164,13 @@ export default function CodeTool() {
     if (!list.length) return m;
     for (const i of filled) {
       const b = buyerOf(i).v;
+      const full = `${i.name} ${i.spec ?? ''}`;
       const scored = list
-        .map(([code, name, price]) => ({ code, name, price, sim: similar(i.name, name), same: b !== undefined && price !== null && Math.abs(price - b) < 0.5 }))
-        .filter((x) => x.sim >= 0.35 || (x.same && x.sim >= 0.2))
-        .sort((a, b2) => Number(b2.same) - Number(a.same) || b2.sim - a.sim)
-        .slice(0, 5);
+        .map(([code, name, price]) => ({ code, name, price, sim: Math.max(similar(i.name, name), similar(full, name)), same: b !== undefined && price !== null && Math.abs(price - b) < 0.5 }))
+        .filter((x) => x.sim >= 0.35 || (x.same && x.sim >= 0.15))
+        // 단가 같은 것 → 이름이 더 비슷한 것 → 최신 코드
+        .sort((a, b2) => Number(b2.same) - Number(a.same) || Math.round(b2.sim * 20) - Math.round(a.sim * 20) || (b2.code > a.code ? 1 : -1))
+        .slice(0, 8);
       m.set(i.id, scored);
     }
     return m;
@@ -400,7 +402,7 @@ export default function CodeTool() {
         <div className="ct-sec-head">
           <h2>② 코드 연결</h2>
           <span className="muted small">
-            {list.length ? `08 코드 ${list.length.toLocaleString()}개에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : '기존 제품코드가 있으면 직접 써 주세요 (관리자가 08 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)'}
+            {list.length ? `08 코드 ${list.length.toLocaleString()}개 (마지막 ${store.codes08?.last ?? ''})에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : '기존 제품코드가 있으면 직접 써 주세요 (관리자가 08 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)'}
           </span>
         </div>
         {!filled.length ? (
