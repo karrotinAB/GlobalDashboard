@@ -544,7 +544,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       window.clearTimeout(id);
       window.removeEventListener('resize', fit);
     };
-  }, [mobile, loading, wrapH]);
+  }, [mobile, loading, wrapH, report]);
   // 줄이 많으면 화면이 느려져서 최신 줄부터 조금씩만 그림 → 위로 올리면 지난 줄을 더 그림
   const STEP = 150;
   const [lim, setLim] = useState(STEP);
@@ -565,14 +565,15 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
     setLim(STEP);
     const w = wrap.current;
     if (w) w.scrollTop = w.scrollHeight;
-  }, [shown.length, range, from, to, teamF, loading]);
+  }, [shown.length, range, from, to, teamF, loading, report]); // 주간보고 mode 에서 돌아와도 최신(맨 아래)
   // 처음 열 때 페이지도 끝까지 내려서 표가 화면을 채우게 (최신 줄이 바로 보임)
   const pageDown = useRef(false);
   useEffect(() => {
-    if (mobile || loading || !wrapH || pageDown.current) return;
+    if (report) pageDown.current = false; // 주간보고 mode → 표로 돌아오면 다시 끝까지
+    if (report || mobile || loading || !wrapH || pageDown.current) return;
     pageDown.current = true;
     window.scrollTo({ top: document.documentElement.scrollHeight });
-  }, [mobile, loading, wrapH]);
+  }, [mobile, loading, wrapH, report]);
 
   // 칸 긁기 (엑셀처럼): 끌어서 고르면 합계 · Ctrl+C 로 색 · 숫자 그대로 엑셀에 붙여넣기
   type Rect = { r0: number; c0: number; r1: number; c1: number };
