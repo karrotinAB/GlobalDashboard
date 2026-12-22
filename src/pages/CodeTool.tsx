@@ -903,7 +903,7 @@ function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => 
             <div className="ct-up">
               <div>
                 <b>08 코드 엑셀</b>
-                <p className="muted small">지금까지의 08 제품코드 목록 (제품코드 · 제품명 · 판매가) — ② 비슷한 제품 찾기와 '새 코드 확인하기' 에 써요.</p>
+                <p className="muted small">지금까지의 08 제품코드 목록 (제품코드 · 제품명 · 판매가) — ② 비슷한 제품 찾기와 '최신 코드 확인하기 · 신규제품코드설정' 에 써요.</p>
                 <p className="small">{store.codes08 ? `✓ ${store.codes08.file ?? ''} · ${store.codes08.count.toLocaleString()}개 · 마지막 ${store.codes08.last}` : '아직 없음'}</p>
               </div>
               <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => codesIn.current?.click()}>
