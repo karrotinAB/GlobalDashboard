@@ -25,6 +25,7 @@ import AddressBook from './components/AddressBook';
 import TradeMemo from './pages/TradeMemo';
 import ToolsMenu, { isToolAdmin, TOOLS, toolShown } from './components/ToolsMenu';
 const Coop = lazyPage(() => import('./pages/Coop'));
+const CodeTool = lazyPage(() => import('./pages/CodeTool'));
 import ProfileMenu from './components/ProfileMenu';
 import PresentMode from './components/PresentMode';
 import ShareExpiryPrompt from './components/ShareExpiryPrompt';
@@ -72,6 +73,7 @@ const PAGES = [
   { key: 'contract', label: '계약서', icon: '✍️' },
   { key: 'coop', label: '업무협조전', icon: '🤝' },
   { key: 'manual', label: '매뉴얼', icon: '📕' },
+  { key: 'codes', label: '코드따기', icon: '🔨' },
   { key: 'marketing', label: '마케팅', icon: '📣' },
   { key: 'petty', label: '전도금', icon: '💰' },
   { key: 'overview', label: '조 현황', icon: '🔭' },
@@ -106,7 +108,7 @@ export default function App() {
   // '조 현황' 탭: 팀장님·이사님 대시보드에만 (관리자는 팀장님·이사님 대시보드를 볼 때만)
   const canOverview = leader || ((role === 'admin' || role === null) && isPersonal(viewTeam));
   const page: PageKey = tradeOnly
-    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'plaza' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop' || hashPage === 'manual' || hashPage === 'marketing'
+    ? isTradePage(hashPage) || hashPage === 'settings' || hashPage === 'plaza' || hashPage === 'calendar' || hashPage === 'translate' || hashPage === 'petty' || hashPage === 'trip' || hashPage === 'contract' || hashPage === 'coop' || hashPage === 'manual' || hashPage === 'codes' || hashPage === 'marketing'
       ? hashPage
       : 'thome'
     : isTradePage(hashPage) && !canTrade
@@ -449,6 +451,8 @@ export default function App() {
             <Contracts />
           ) : page === 'coop' ? (
             <Coop />
+          ) : page === 'codes' ? (
+            <CodeTool />
           ) : page === 'manual' ? (
             <Manual />
           ) : page === 'marketing' ? (

@@ -313,6 +313,9 @@ service cloud.firestore {
     }
     // 홈 설정 (생일 등): 누구나 읽고 관리자만 씀
     // 이사님 발표용 페이지 메모 (관리자만)
+    // 도구함 › 코드따기: 공식은 모두 쓰기 · 형식 엑셀 / 08 코드 목록은 관리자만 올림
+    match /codeFormulas/{id} { allow read, write: if isAny(); }
+    match /codeTool/{id} { allow read: if isAny(); allow write: if isAdmin(); }
     match /adminNotes/{id} {
       allow read, write: if isAdmin();
     }

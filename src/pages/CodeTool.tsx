@@ -1,0 +1,632 @@
+// 도구함 › 🔨 코드따기
+//  ① 공급가 견적서 (제품명 · 규격 · 단가 · 수량 + 매입처코드) → 옆에 바이어 견적서 (고른 공식으로 단가)
+//  ② 코드 연결: 08 코드 목록에서 이름이 비슷하고 바이어 단가가 같은 제품을 골라 제품코드 연결 (직접 써도 됨)
+//  ③ 빈코드따기: 코드가 없는 제품만 → 제품코드 등록 형식 (형식 엑셀 그대로 + 정해진 칸만 바꿈) · 전체 / 줄별 복사
+//  설정(오른쪽 위): 공식 (모두 공유) · 관리자 — 형식 엑셀 · 08 코드 엑셀 올리기
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useAccess } from '../components/AuthGate';
+import { isToolAdmin } from '../components/ToolsMenu';
+import { Modal } from '../components/ui';
+import {
+  colIdx,
+  colName,
+  evalFormula,
+  readCodes08,
+  readTemplate,
+  saveCodes08,
+  saveTemplate,
+  similar,
+  useCodeStore,
+  useFormulas,
+  type Formula,
+} from '../lib/codeTool';
+
+interface Item {
+  id: string;
+  name: string;
+  spec?: string;
+  price?: number; // 공급가 단가
+  qty?: number;
+  code?: string; // 연결한 기존 제품코드
+  mat?: string; // 제품재질 (AT)
+}
+interface Draft {
+  vendor: string; // 매입처코드
+  formulaId?: string;
+  items: Item[];
+  first?: string; // 새 제품코드 시작
+}
+const LS = 'gd:codeTool:draft';
+const uid = () => Math.random().toString(36).slice(2, 9);
+const blank = (): Item => ({ id: uid(), name: '' });
+const won = (n?: number | null) => (n === undefined || n === null || !isFinite(n) ? '' : Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 2 }));
+const numIn = (s: string) => {
+  const t = s.replace(/[,\s₩$]/g, '');
+  return t === '' || isNaN(Number(t)) ? undefined : Number(t);
+};
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** 엑셀에 붙여넣기: 글자 칸은 '텍스트'로 (08 · 01 같은 앞자리 0 이 안 없어지게) · 숫자 칸은 숫자로 */
+async function copyCells(rows: (string | number)[][]) {
+  const tsv = rows.map((r) => r.map((v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t')).join('\r\n');
+  const html =
+    '<html><head><meta charset="utf-8"></head><body><table>' +
+    rows
+      .map(
+        (r) =>
+          '<tr>' +
+          r
+            .map((v) => (typeof v === 'number' ? `<td x:num="${v}">${v}</td>` : `<td style="mso-number-format:'\\@'">${esc(String(v ?? ''))}</td>`))
+            .join('') +
+          '</tr>',
+      )
+      .join('') +
+    '</table></body></html>';
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([tsv], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+  } catch {
+    await navigator.clipboard.writeText(tsv);
+  }
+}
+/** 금액: 단가 × 수량 = 총 */
+const amtOf = (price?: number, qty?: number) =>
+  price === undefined ? '' : (
+    <>
+      <span className="ct-calc">
+        {won(price)} × {qty ?? 1} =
+      </span>{' '}
+      <b>{won(price * (qty ?? 1))}</b>
+    </>
+  );
+const nextCode = (c: string, n = 1) => (/^\d+$/.test(c) ? String(BigInt(c) + BigInt(n)).padStart(c.length, '0') : '');
+
+export default function CodeTool() {
+  const access = useAccess();
+  const admin = isToolAdmin(access);
+  const [formulas, fx] = useFormulas();
+  const store = useCodeStore();
+  const [d, setD0] = useState<Draft>(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(LS) || 'null') as Draft | null;
+      if (v?.items?.length) return v;
+    } catch {
+      /* 무시 */
+    }
+    return { vendor: '', items: [blank(), blank(), blank()] };
+  });
+  const setD = (f: (d: Draft) => Draft) =>
+    setD0((x) => {
+      const n = f(x);
+      try {
+        localStorage.setItem(LS, JSON.stringify(n));
+      } catch {
+        /* 무시 */
+      }
+      return n;
+    });
+  const setItem = (id: string, p: Partial<Item>) => setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
+  const [setting, setSetting] = useState(false);
+  const [openNew, setOpenNew] = useState(false);
+  const [copied, setCopied] = useState('');
+  const flash = (k: string) => {
+    setCopied(k);
+    setTimeout(() => setCopied((c) => (c === k ? '' : c)), 1400);
+  };
+
+  const formula: Formula | undefined = formulas.find((f) => f.id === d.formulaId) ?? formulas[0];
+  const buyerOf = (i: Item): { v?: number; err?: string } => {
+    if (i.price === undefined) return {};
+    if (!formula) return { err: '공식 없음' };
+    try {
+      return { v: evalFormula(formula.expr, i.price) };
+    } catch (e) {
+      return { err: (e as Error).message };
+    }
+  };
+  const items = d.items;
+  const filled = items.filter((i) => i.name.trim());
+  const sum = (f: (i: Item) => number | undefined) => filled.reduce((a, i) => a + (f(i) ?? 0) * (i.qty ?? 1), 0);
+  const supTotal = sum((i) => i.price);
+  const buyTotal = sum((i) => buyerOf(i).v);
+
+  // 엑셀에서 여러 줄 붙여넣기: 제품명 · (규격) · 단가 · (수량)
+  const pasteRows = (at: number, text: string) => {
+    const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
+    if (lines.length < 2 && !text.includes('\t')) return false;
+    const rows: Item[] = lines.map((l) => {
+      const c = l.split('\t').map((x) => x.trim());
+      const nums = c.map((x) => numIn(x));
+      if (c.length >= 4) return { id: uid(), name: c[0], spec: c[1] || undefined, price: nums[2], qty: nums[3] };
+      if (c.length === 3) return nums[2] !== undefined && nums[1] !== undefined ? { id: uid(), name: c[0], price: nums[1], qty: nums[2] } : { id: uid(), name: c[0], spec: c[1] || undefined, price: nums[2] };
+      if (c.length === 2) return { id: uid(), name: c[0], price: nums[1] };
+      return { id: uid(), name: c[0] };
+    });
+    setD((x) => {
+      const list = [...x.items];
+      list.splice(at, rows.length, ...rows);
+      return { ...x, items: list };
+    });
+    return true;
+  };
+
+  // ② 비슷한 제품 (08 코드 목록) — 바이어 단가가 같은 것 먼저
+  const list = store.list ?? [];
+  const sugg = useMemo(() => {
+    const m = new Map<string, { code: string; name: string; price: number | null; sim: number; same: boolean }[]>();
+    if (!list.length) return m;
+    for (const i of filled) {
+      const b = buyerOf(i).v;
+      const scored = list
+        .map(([code, name, price]) => ({ code, name, price, sim: similar(i.name, name), same: b !== undefined && price !== null && Math.abs(price - b) < 0.5 }))
+        .filter((x) => x.sim >= 0.35 || (x.same && x.sim >= 0.2))
+        .sort((a, b2) => Number(b2.same) - Number(a.same) || b2.sim - a.sim)
+        .slice(0, 5);
+      m.set(i.id, scored);
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [list, filled.map((i) => `${i.id}|${i.name}|${i.price}`).join(','), formula?.expr]);
+
+  // ③ 코드가 없는 제품 → 새 제품코드 (첫 칸만 쓰면 +1 씩)
+  const need = filled.filter((i) => !i.code?.trim());
+  const tpl = store.template;
+  const headers = tpl?.headers ?? [];
+  const width = Math.max(headers.length, colIdx('DC') + 1);
+  const codeRow = (i: Item, code: string): (string | number)[] => {
+    const r: (string | number)[] = Array.from({ length: width }, (_, k) => tpl?.row[k] ?? '');
+    const set = (c: string, v: string | number | undefined) => (r[colIdx(c)] = v ?? '');
+    const nm = `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
+    set('A', '08');
+    set('B', '08');
+    set('C', 'A0');
+    set('D', '');
+    set('E', nm);
+    set('F', nm);
+    set('G', 'DISPLAY');
+    set('H', i.spec?.trim());
+    set('U', '');
+    set('V', '');
+    set('W', buyerOf(i).v !== undefined ? Math.round(buyerOf(i).v! * 100) / 100 : '');
+    set('AT', i.mat?.trim());
+    set('AU', i.spec?.trim());
+    set('AX', d.vendor.trim());
+    set('BM', '01');
+    set('BN', '비매품(해외사업부)');
+    for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
+    return r;
+  };
+  const CHANGED = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'U', 'V', 'W', 'AT', 'AU', 'AX', 'BM', 'BN', 'CI', 'CJ', 'CK', 'CL'].map(colIdx));
+  const first = (d.first ?? '').trim();
+  const codeRows = need.map((i, k) => ({ i, code: first ? nextCode(first, k) : '' }));
+  const lastKnown = store.codes08?.last;
+  const checkNew = () => {
+    if (!lastKnown) return alert('관리자가 08 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.');
+    // TODO(API): 다음 코드를 ERP 에서 찾아보고, 있으면 없을 때까지 +1
+    setD((x) => ({ ...x, first: nextCode(lastKnown) }));
+  };
+
+  return (
+    <div className="page ct">
+      <div className="page-head ct-head">
+        <div>
+          <h1>🔨 코드따기</h1>
+          <p className="muted small">공급가 견적서 → 바이어 견적서 → 기존 코드 연결 → 없는 건 새 코드 따기</p>
+        </div>
+        <div className="ct-head-act">
+          <button type="button" className="ct-ghost" onClick={() => confirm('적은 내용을 모두 지우고 새로 시작할까요?') && setD(() => ({ vendor: '', items: [blank(), blank(), blank()] }))}>
+            🗑 새로 시작
+          </button>
+          <button type="button" className="ct-ghost" onClick={() => setSetting(true)} title="공식 · 형식 엑셀">
+            ⚙️ 설정
+          </button>
+        </div>
+      </div>
+
+      {/* ① 견적서 */}
+      <section className="card ct-sec">
+        <div className="ct-sec-head">
+          <h2>① 견적서</h2>
+          <label className="ct-vendor">
+            매입처코드 <input value={d.vendor} onChange={(e) => setD((x) => ({ ...x, vendor: e.target.value }))} placeholder="업체코드" />
+          </label>
+        </div>
+        <div className="ct-quotes">
+          <div className="ct-q">
+            <h3>공급가 견적서</h3>
+            <table className="ct-t">
+              <thead>
+                <tr>
+                  <th>제품명</th>
+                  <th className="ct-spec">규격 (선택)</th>
+                  <th className="r">단가</th>
+                  <th className="r ct-qty">수량</th>
+                  <th className="r">금액 (단가 × 수량)</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i, k) => (
+                  <tr key={i.id}>
+                    <td>
+                      <input value={i.name} placeholder={k === 0 ? '엑셀에서 여러 줄 붙여넣어도 돼요' : ''} onChange={(e) => setItem(i.id, { name: e.target.value })} onPaste={(e) => pasteRows(k, e.clipboardData.getData('text/plain')) && e.preventDefault()} />
+                    </td>
+                    <td className="ct-spec">
+                      <input value={i.spec ?? ''} onChange={(e) => setItem(i.id, { spec: e.target.value || undefined })} />
+                    </td>
+                    <td className="r">
+                      <input className="r" inputMode="decimal" value={i.price ?? ''} onChange={(e) => setItem(i.id, { price: numIn(e.target.value) })} />
+                    </td>
+                    <td className="r ct-qty">
+                      <input className="r" inputMode="numeric" value={i.qty ?? ''} placeholder="1" onChange={(e) => setItem(i.id, { qty: numIn(e.target.value) })} />
+                    </td>
+                    <td className="r ct-amt">{amtOf(i.price, i.qty)}</td>
+                    <td>
+                      <button type="button" className="ct-x" title="이 줄 지우기" onClick={() => setD((x) => ({ ...x, items: x.items.length > 1 ? x.items.filter((y) => y.id !== i.id) : [blank()] }))}>
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={4}>
+                    <button type="button" className="link small" onClick={() => setD((x) => ({ ...x, items: [...x.items, blank()] }))}>
+                      + 줄 추가
+                    </button>
+                  </td>
+                  <td className="r">
+                    <b>{won(supTotal)}</b>
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div className="ct-q ct-buyer">
+            <div className="ct-q-head">
+              <h3>바이어 견적서</h3>
+              <select value={formula?.id ?? ''} onChange={(e) => setD((x) => ({ ...x, formulaId: e.target.value }))}>
+                {!formulas.length && <option value="">공식을 먼저 만들어 주세요 (⚙️ 설정)</option>}
+                {formulas.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="ct-copy"
+                onClick={() => {
+                  void copyCells([['제품명', '규격', '단가', '수량', '금액'], ...filled.map((i) => [i.name, i.spec ?? '', buyerOf(i).v ?? '', i.qty ?? 1, buyerOf(i).v !== undefined ? buyerOf(i).v! * (i.qty ?? 1) : ''])]);
+                  flash('buyer');
+                }}
+              >
+                {copied === 'buyer' ? '✓ 복사됨' : '📋 복사'}
+              </button>
+            </div>
+            {formula && <p className="muted small ct-fx">공식: <code>{formula.expr}</code> (x = 공급가 단가)</p>}
+            <table className="ct-t">
+              <thead>
+                <tr>
+                  <th>제품명</th>
+                  <th className="r">단가</th>
+                  <th className="r">금액 (단가 × 수량)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filled.map((i) => {
+                  const b = buyerOf(i);
+                  return (
+                    <tr key={i.id}>
+                      <td className="ct-nm">
+                        {i.name}
+                        {i.spec ? <span className="muted"> {i.spec}</span> : null}
+                      </td>
+                      <td className="r">{b.err ? <span className="ct-err" title={b.err}>⚠</span> : won(b.v)}</td>
+                      <td className="r ct-amt">{amtOf(b.v, i.qty)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td colSpan={2} className="muted small">합계</td>
+                  <td className="r">
+                    <b>{won(buyTotal)}</b>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      {/* ② 코드 연결 */}
+      <section className="card ct-sec">
+        <div className="ct-sec-head">
+          <h2>② 코드 연결</h2>
+          <span className="muted small">
+            {list.length ? `08 코드 ${list.length.toLocaleString()}개에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : '기존 제품코드가 있으면 직접 써 주세요 (관리자가 08 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)'}
+          </span>
+        </div>
+        {!filled.length ? (
+          <p className="muted small">① 에 제품을 먼저 적어 주세요.</p>
+        ) : (
+          <table className="ct-t ct-link">
+            <thead>
+              <tr>
+                <th>제품명</th>
+                <th className="r">바이어 단가</th>
+                <th>제품코드</th>
+                {list.length > 0 && <th>비슷한 제품</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {filled.map((i) => (
+                <tr key={i.id} className={i.code ? 'ok' : ''}>
+                  <td className="ct-nm">
+                    {i.name}
+                    {i.spec ? <span className="muted"> {i.spec}</span> : null}
+                  </td>
+                  <td className="r">{won(buyerOf(i).v)}</td>
+                  <td className="ct-code">
+                    <input value={i.code ?? ''} placeholder="없으면 비워 두기" onChange={(e) => setItem(i.id, { code: e.target.value.trim() || undefined })} />
+                  </td>
+                  {list.length > 0 && (
+                    <td className="ct-sugg">
+                      {(sugg.get(i.id) ?? []).map((s) => (
+                        <button key={s.code} type="button" className={`ct-chip ${s.same ? 'same' : ''} ${i.code === s.code ? 'on' : ''}`} onClick={() => setItem(i.id, { code: i.code === s.code ? undefined : s.code })} title={`${s.code} · ${s.name} · ₩${won(s.price)}`}>
+                          {s.same ? '✓ ' : ''}
+                          <b>{s.code}</b> {s.name.replace(/^\(\d+\)\s*/, '')} · ₩{won(s.price)}
+                        </button>
+                      ))}
+                      {!(sugg.get(i.id) ?? []).length && <span className="muted small">비슷한 제품 없음</span>}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="ct-new-bar">
+          <button type="button" className={`primary ct-new-btn ${openNew ? 'on' : ''}`} onClick={() => setOpenNew(!openNew)} disabled={!need.length && !openNew}>
+            {openNew ? '▲ 빈코드따기 닫기' : `▼ 빈코드따기${need.length ? ` (${need.length}개)` : ''}`}
+          </button>
+          {!need.length && filled.length > 0 && <span className="muted small">모든 제품에 코드가 연결됐어요</span>}
+        </div>
+      </section>
+
+      {/* ③ 코드 따기 */}
+      {openNew && (
+        <section className="card ct-sec">
+          <div className="ct-sec-head">
+            <h2>③ 제품코드 따기</h2>
+            <label className="ct-vendor">
+              첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
+            </label>
+            <button type="button" className="ct-ghost" onClick={checkNew} title={lastKnown ? `올린 08 코드의 마지막: ${lastKnown}` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
+              🔍 새 코드 확인하기
+            </button>
+            <span className="ct-sp" />
+            <button
+              type="button"
+              className="ct-copy"
+              disabled={!first}
+              onClick={() => {
+                void copyCells(codeRows.map((x) => codeRow(x.i, x.code)));
+                flash('all');
+              }}
+            >
+              {copied === 'all' ? '✓ 복사됨' : '📋 전체 복사'}
+            </button>
+            <button
+              type="button"
+              className="ct-ghost"
+              disabled={!first}
+              onClick={() => {
+                void copyCells([headers.length ? headers : Array.from({ length: width }, (_, k) => colName(k)), ...codeRows.map((x) => codeRow(x.i, x.code))]);
+                flash('allh');
+              }}
+            >
+              {copied === 'allh' ? '✓ 복사됨' : '제목줄 포함'}
+            </button>
+          </div>
+          {!tpl && (
+            <p className="ct-warn">
+              ⚠ 형식 엑셀이 아직 없어서 정해진 칸만 채워져요. {admin ? '⚙️ 설정에서 형식 엑셀을 올려 주세요.' : '관리자에게 형식 엑셀을 올려 달라고 해 주세요.'}
+            </p>
+          )}
+          {!first && <p className="muted small">첫 제품코드를 쓰면 다음 제품부터 +1 씩 붙어요.</p>}
+          <div className="ct-mats">
+            {need.map((i) => (
+              <label key={i.id}>
+                <span>{i.name}</span>
+                <input value={i.mat ?? ''} placeholder="제품재질 (AT)" onChange={(e) => setItem(i.id, { mat: e.target.value || undefined })} />
+              </label>
+            ))}
+          </div>
+          <div className="ct-wide">
+            <table className="ct-x-t">
+              <thead>
+                <tr>
+                  <th className="ct-row-copy" />
+                  {Array.from({ length: width }, (_, k) => (
+                    <th key={k} className={CHANGED.has(k) ? 'chg' : ''} title={headers[k] || colName(k)}>
+                      <span className="ct-col">{colName(k)}</span>
+                      {headers[k] || ''}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {codeRows.map((x) => {
+                  const r = codeRow(x.i, x.code);
+                  return (
+                    <tr key={x.i.id}>
+                      <td className="ct-row-copy">
+                        <button
+                          type="button"
+                          title="이 줄만 복사"
+                          disabled={!first}
+                          onClick={() => {
+                            void copyCells([r]);
+                            flash(x.i.id);
+                          }}
+                        >
+                          {copied === x.i.id ? '✓' : '📋'}
+                        </button>
+                      </td>
+                      {r.map((v, k) => (
+                        <td key={k} className={CHANGED.has(k) ? 'chg' : ''}>
+                          {typeof v === 'number' ? won(v) : v}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="ct-master">
+            <h3>생산마스터 따기</h3>
+            <p className="muted small">준비 중이에요 — 형식을 알려 주시면 여기에 같은 방식으로 만들어요.</p>
+          </div>
+        </section>
+      )}
+
+      {setting && <Settings onClose={() => setSetting(false)} admin={admin} formulas={formulas} fx={fx} store={store} by={access.accountName || access.email.split('@')[0]} />}
+    </div>
+  );
+}
+
+function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => void; admin: boolean; formulas: Formula[]; fx: ReturnType<typeof useFormulas>[1]; store: ReturnType<typeof useCodeStore>; by?: string }) {
+  const [edit, setEdit] = useState<Formula | null>(null);
+  const [test, setTest] = useState('10000');
+  const [busy, setBusy] = useState('');
+  const tplIn = useRef<HTMLInputElement>(null);
+  const codesIn = useRef<HTMLInputElement>(null);
+  const preview = (expr: string) => {
+    try {
+      return `= ${won(evalFormula(expr, numIn(test) ?? 0))}`;
+    } catch (e) {
+      return `⚠ ${(e as Error).message}`;
+    }
+  };
+  const up = async (kind: 'tpl' | 'codes', f?: File) => {
+    if (!f) return;
+    setBusy(kind);
+    try {
+      if (kind === 'tpl') {
+        const t = await readTemplate(f);
+        await saveTemplate(t);
+        alert(`형식 엑셀을 저장했어요 (${t.headers.length}칸)`);
+      } else {
+        const l = await readCodes08(f);
+        if (!l.length) throw new Error('제품코드 줄이 없어요');
+        await saveCodes08(l, f.name);
+        alert(`08 코드 ${l.length.toLocaleString()}개를 저장했어요`);
+      }
+    } catch (e) {
+      alert(`못 올렸어요: ${(e as Error).message} (deploy.bat 확인)`);
+    } finally {
+      setBusy('');
+      if (tplIn.current) tplIn.current.value = '';
+      if (codesIn.current) codesIn.current.value = '';
+    }
+  };
+  useEffect(() => setTest((t) => t), []);
+  return (
+    <Modal title="⚙️ 코드따기 설정" onClose={onClose} wide>
+      <div className="ct-set">
+        <h3>공식 <span className="muted small">— 모두에게 보여요 · x = 공급가 단가</span></h3>
+        <p className="muted small">
+          예: <code>x * 1.3</code> · <code>ROUNDUP(x / 0.7, -1)</code> (10원 단위 올림) · <code>ROUND(x * 1.1 * 1.25, 0)</code>
+        </p>
+        <label className="ct-test">
+          시험 단가 <input value={test} onChange={(e) => setTest(e.target.value)} />
+        </label>
+        <table className="ct-t ct-ftab">
+          <tbody>
+            {formulas.map((f) =>
+              edit?.id === f.id ? null : (
+                <tr key={f.id}>
+                  <td>
+                    <b>{f.name}</b>
+                    {f.by && <span className="muted small"> · {f.by}</span>}
+                  </td>
+                  <td>
+                    <code>{f.expr}</code>
+                  </td>
+                  <td className="muted small">{preview(f.expr)}</td>
+                  <td className="r">
+                    <button type="button" className="link small" onClick={() => setEdit(f)}>
+                      고치기
+                    </button>{' '}
+                    <button type="button" className="link small danger" onClick={() => confirm(`'${f.name}' 공식을 지울까요? (모두에게서 지워져요)`) && void fx.del(f.id)}>
+                      지우기
+                    </button>
+                  </td>
+                </tr>
+              ),
+            )}
+          </tbody>
+        </table>
+        {edit ? (
+          <div className="ct-fedit">
+            <input placeholder="공식 이름 (예: 미국 매대)" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
+            <input className="ct-expr" placeholder="식 (예: ROUNDUP(x * 1.3, -1))" value={edit.expr} onChange={(e) => setEdit({ ...edit, expr: e.target.value })} />
+            <span className="muted small">{edit.expr ? preview(edit.expr) : ''}</span>
+            <button
+              type="button"
+              className="primary"
+              disabled={!edit.name.trim() || !edit.expr.trim() || preview(edit.expr).startsWith('⚠')}
+              onClick={async () => {
+                const f = { ...edit, name: edit.name.trim(), expr: edit.expr.trim(), by, at: edit.at ?? Date.now() };
+                if (f.id) await fx.save(f);
+                else await fx.add({ name: f.name, expr: f.expr, by: f.by, at: f.at });
+                setEdit(null);
+              }}
+            >
+              저장
+            </button>
+            <button type="button" onClick={() => setEdit(null)}>
+              취소
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="ct-ghost" onClick={() => setEdit({ id: '', name: '', expr: '' })}>
+            + 공식 추가
+          </button>
+        )}
+
+        {admin && (
+          <>
+            <h3 className="ct-adm">관리자 <span className="muted small">— 다른 사람에게는 안 보여요</span></h3>
+            <div className="ct-up">
+              <div>
+                <b>형식 엑셀</b>
+                <p className="muted small">제품코드 등록 형식 — 1번째 줄 제목, 2번째 줄 기본값. 정해진 칸 말고는 이 2번째 줄 값이 그대로 들어가요.</p>
+                <p className="small">{store.template ? `✓ ${store.template.file ?? ''} · ${store.template.headers.length}칸` : '아직 없음'}</p>
+              </div>
+              <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => tplIn.current?.click()}>
+                {busy === 'tpl' ? '읽는 중…' : '📥 올리기'}
+              </button>
+              <input ref={tplIn} type="file" accept=".xlsx" hidden onChange={(e) => void up('tpl', e.target.files?.[0])} />
+            </div>
+            <div className="ct-up">
+              <div>
+                <b>08 코드 엑셀</b>
+                <p className="muted small">지금까지의 08 제품코드 목록 (제품코드 · 제품명 · 판매가) — ② 비슷한 제품 찾기와 '새 코드 확인하기' 에 써요.</p>
+                <p className="small">{store.codes08 ? `✓ ${store.codes08.file ?? ''} · ${store.codes08.count.toLocaleString()}개 · 마지막 ${store.codes08.last}` : '아직 없음'}</p>
+              </div>
+              <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => codesIn.current?.click()}>
+                {busy === 'codes' ? '읽는 중…' : '📥 올리기'}
+              </button>
+              <input ref={codesIn} type="file" accept=".xlsx" hidden onChange={(e) => void up('codes', e.target.files?.[0])} />
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
