@@ -308,7 +308,7 @@ export default function CodeTool() {
   }
   const masterGaps: string[] = [];
   if (!first) masterGaps.push('제품코드 (B)');
-  if (!d.vendor.trim()) masterGaps.push('발주처 (G)');
+  if (!d.vendor.trim()) masterGaps.push('발주처 (G) — ① 의 매입처코드와 같은 값');
   if (!d.poDate) masterGaps.push('발주일자 (L)');
   if (!emp.trim()) masterGaps.push('담당자 사번 (R)');
   for (const i of need) {
