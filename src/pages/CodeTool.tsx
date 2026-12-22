@@ -406,7 +406,7 @@ export default function CodeTool() {
           </span>
           <span className="ct-sp" />
           <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `08 코드 마지막 ${lastKnown} 뒤에 새로 딴 코드를 회사에서 찾아 목록에 더하고, ③ 첫 제품코드도 넣어요` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
-            🔍 새 코드 확인하기
+            🔍 최신 코드 확인하기
           </button>
         </div>
         {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
@@ -462,6 +462,9 @@ export default function CodeTool() {
         <section className="card ct-sec">
           <div className="ct-sec-head">
             <h2>③ 제품코드 따기</h2>
+            <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title="회사에 최신 코드를 한 번 더 물어보고, 비어 있는 코드로 첫 제품코드를 넣어요">
+              🔢 신규제품코드설정
+            </button>
             <label className="ct-vendor">
               첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
             </label>
@@ -494,6 +497,7 @@ export default function CodeTool() {
               ⚠ 형식 엑셀이 아직 없어서 정해진 칸만 채워져요. {admin ? '⚙️ 설정에서 형식 엑셀을 올려 주세요.' : '관리자에게 형식 엑셀을 올려 달라고 해 주세요.'}
             </p>
           )}
+          {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
           {!first && <p className="muted small">첫 제품코드를 쓰면 다음 제품부터 +1 씩 붙어요.</p>}
           <div className="ct-mats">
             {need.map((i) => (
