@@ -12295,3 +12295,4 @@ html.dr-open { overflow: hidden; }
 .ct-up { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f3ece9; }
 .ct-up p { margin: 2px 0; }
 .ct-t .ct-calc { color: #a08e89; font-size: 12px; } .ct-t td.ct-amt { white-space: nowrap; }
+.ct-x-t td.ct-due { padding: 1px 3px; } .ct-x-t td.ct-due input { border: 1px solid #ecd6d9; border-radius: 5px; padding: 2px 4px; font: inherit; background: #fff; } .ct-master .ct-vendor input[type=date] { width: 140px; }

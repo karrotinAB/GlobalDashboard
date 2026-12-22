@@ -35,7 +35,15 @@ interface Draft {
   formulaId?: string;
   items: Item[];
   first?: string; // 새 제품코드 시작
+  due?: string; // 생산마스터 납기일자 (YYYY-MM-DD)
+  poDate?: string; // 발주일자
+  dues?: Record<string, string>; // 제품별 납기일자 (다르면)
 }
+const LS_EMP = 'gd:codeTool:emp'; // 담당자 사번 (사람마다 · 이 컴퓨터)
+/** 생산마스터 형식 (A~AG) — 노란 칸 · 자동 칸은 비움 */
+const MASTER_HEAD = ['원가번호', '[F9]제품코드', '제품명', '생산제품종수', '생산수량', '납기일자', '[F9]발주처', '', '최종납품처', '', '생산구분', '발주일자', '발주금액', '발주단가', '예정제작단가', '예정판매단가', '원가율', '담당자', '담당자명', '[F9]공정코드', '공정명', '[F9]자재코드', '자재명', '자재수량', '자재LOSS율', '자재단가', '자재금액', '[F9]제작거래처', '제작거래처명', '[F9]납품거래처', '납품거래처명', '납품예정일', '대금결재조건'];
+const MASTER_SET = new Set(['B', 'C', 'D', 'E', 'F', 'G', 'I', 'K', 'L', 'N', 'R', 'T', 'V'].map(colIdx));
+const dot = (iso?: string) => (iso ? iso.replace(/-/g, '.') : '');
 const LS = 'gd:codeTool:draft';
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Item => ({ id: uid(), name: '' });
@@ -197,6 +205,39 @@ export default function CodeTool() {
   const CHANGED = new Set(['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'U', 'V', 'W', 'AT', 'AU', 'AX', 'BM', 'BN', 'CI', 'CJ', 'CK', 'CL'].map(colIdx));
   const first = (d.first ?? '').trim();
   const codeRows = need.map((i, k) => ({ i, code: first ? nextCode(first, k) : '' }));
+  const [emp, setEmp0] = useState(() => {
+    try {
+      return localStorage.getItem(LS_EMP) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const setEmp = (v: string) => {
+    setEmp0(v);
+    try {
+      localStorage.setItem(LS_EMP, v);
+    } catch {
+      /* 무시 */
+    }
+  };
+  const masterRow = (i: Item, code: string, nm: string): (string | number)[] => {
+    const r: (string | number)[] = Array.from({ length: MASTER_HEAD.length }, () => '');
+    const set = (c: string, v: string | number | undefined) => (r[colIdx(c)] = v ?? '');
+    set('B', code);
+    set('C', nm);
+    set('D', 1);
+    set('E', i.qty ?? 1);
+    set('F', dot(d.dues?.[i.id] || d.due));
+    set('G', d.vendor.trim());
+    set('I', '9999');
+    set('K', '01 신제품');
+    set('L', dot(d.poDate));
+    set('N', i.price ?? '');
+    set('R', emp.trim());
+    set('T', '03');
+    set('V', '301013');
+    return r;
+  };
   const lastKnown = store.codes08?.last;
   const checkNew = () => {
     if (!lastKnown) return alert('관리자가 08 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.');
@@ -488,8 +529,90 @@ export default function CodeTool() {
             </table>
           </div>
           <div className="ct-master">
-            <h3>생산마스터 따기</h3>
-            <p className="muted small">준비 중이에요 — 형식을 알려 주시면 여기에 같은 방식으로 만들어요.</p>
+            <div className="ct-sec-head">
+              <h3>생산마스터 따기</h3>
+              <label className="ct-vendor">
+                납기일자 <input type="date" value={d.due ?? ''} onChange={(e) => setD((x) => ({ ...x, due: e.target.value || undefined }))} />
+              </label>
+              <label className="ct-vendor">
+                발주일자 <input type="date" value={d.poDate ?? ''} onChange={(e) => setD((x) => ({ ...x, poDate: e.target.value || undefined }))} />
+              </label>
+              <label className="ct-vendor">
+                담당자 사번 <input value={emp} onChange={(e) => setEmp(e.target.value.trim())} placeholder="사번" />
+              </label>
+              <span className="ct-sp" />
+              <button
+                type="button"
+                className="ct-copy"
+                disabled={!first}
+                onClick={() => {
+                  void copyCells(codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')]))));
+                  flash('mall');
+                }}
+              >
+                {copied === 'mall' ? '✓ 복사됨' : '📋 전체 복사'}
+              </button>
+              <button
+                type="button"
+                className="ct-ghost"
+                disabled={!first}
+                onClick={() => {
+                  void copyCells([MASTER_HEAD, ...codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')])))]);
+                  flash('mallh');
+                }}
+              >
+                {copied === 'mallh' ? '✓ 복사됨' : '제목줄 포함'}
+              </button>
+            </div>
+            <p className="muted small">납기일자 · 발주일자 · 사번은 모든 줄에 같이 들어가요 (제품마다 납기가 다르면 표에서 그 줄만 바꿔요). 발주금액 · 노란 칸 · 자동 칸은 비워 둬요.</p>
+            <div className="ct-wide">
+              <table className="ct-x-t">
+                <thead>
+                  <tr>
+                    <th className="ct-row-copy" />
+                    {MASTER_HEAD.map((h, k) => (
+                      <th key={k} className={MASTER_SET.has(k) ? 'chg' : ''}>
+                        <span className="ct-col">{colName(k)}</span>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {codeRows.map((x) => {
+                    const r = masterRow(x.i, x.code, String(codeRow(x.i, x.code)[colIdx('E')]));
+                    return (
+                      <tr key={x.i.id}>
+                        <td className="ct-row-copy">
+                          <button
+                            type="button"
+                            title="이 줄만 복사"
+                            disabled={!first}
+                            onClick={() => {
+                              void copyCells([r]);
+                              flash(`m${x.i.id}`);
+                            }}
+                          >
+                            {copied === `m${x.i.id}` ? '✓' : '📋'}
+                          </button>
+                        </td>
+                        {r.map((v, k) =>
+                          k === colIdx('F') ? (
+                            <td key={k} className="chg ct-due">
+                              <input type="date" value={d.dues?.[x.i.id] || d.due || ''} onChange={(e) => setD((y) => ({ ...y, dues: { ...y.dues, [x.i.id]: e.target.value } }))} />
+                            </td>
+                          ) : (
+                            <td key={k} className={MASTER_SET.has(k) ? 'chg' : ''}>
+                              {typeof v === 'number' ? won(v) : v}
+                            </td>
+                          ),
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       )}
