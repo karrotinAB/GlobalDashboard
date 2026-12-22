@@ -10,6 +10,7 @@ import { Modal } from '../components/ui';
 import {
   colIdx,
   colName,
+  askNextFree,
   evalFormula,
   readCodes08,
   readTemplate,
@@ -239,10 +240,22 @@ export default function CodeTool() {
     return r;
   };
   const lastKnown = store.codes08?.last;
-  const checkNew = () => {
+  const [checking, setChecking] = useState('');
+  const checkNew = async () => {
     if (!lastKnown) return alert('관리자가 08 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.');
-    // TODO(API): 다음 코드를 ERP 에서 찾아보고, 있으면 없을 때까지 +1
-    setD((x) => ({ ...x, first: nextCode(lastKnown) }));
+    setChecking('회사에 물어보는 중…');
+    try {
+      const r = await askNextFree(lastKnown, Math.max(1, need.length));
+      setD((x) => ({ ...x, first: r.next }));
+      setChecking(
+        r.found.length
+          ? `${r.found.map((f) => f[0]).join(', ')} 은 이미 있어서 건너뛰었어요${r.done ? '' : ' — 더 있을 수 있어요, 한 번 더 눌러 주세요'}`
+          : `${r.next}${need.length > 1 ? ` ~ ${nextCode(r.next, need.length - 1)}` : ''} 은 아직 없는 코드예요`,
+      );
+    } catch (e) {
+      setD((x) => ({ ...x, first: x.first || nextCode(lastKnown) }));
+      setChecking(`⚠ 회사 API 를 못 불렀어요 (${(e as Error).message}) — 마지막 코드 +1 을 넣었어요. 확인 후 써 주세요`);
+    }
   };
 
   return (
@@ -445,7 +458,7 @@ export default function CodeTool() {
             <label className="ct-vendor">
               첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
             </label>
-            <button type="button" className="ct-ghost" onClick={checkNew} title={lastKnown ? `올린 08 코드의 마지막: ${lastKnown}` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
+            <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `올린 08 코드의 마지막: ${lastKnown}` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
               🔍 새 코드 확인하기
             </button>
             <span className="ct-sp" />
@@ -477,6 +490,7 @@ export default function CodeTool() {
               ⚠ 형식 엑셀이 아직 없어서 정해진 칸만 채워져요. {admin ? '⚙️ 설정에서 형식 엑셀을 올려 주세요.' : '관리자에게 형식 엑셀을 올려 달라고 해 주세요.'}
             </p>
           )}
+          {checking && <p className={checking.startsWith('⚠') ? 'ct-warn' : 'muted small'}>{checking}</p>}
           {!first && <p className="muted small">첫 제품코드를 쓰면 다음 제품부터 +1 씩 붙어요.</p>}
           <div className="ct-mats">
             {need.map((i) => (

@@ -926,7 +926,16 @@ export const skuMissingNightly = onScheduleM('skuMissingNightly', { ...skuOpts, 
   logger.info('sku missing nightly', r);
 });
 // 주문 이름을 매장명으로: 매장코드 → STORE_NAME (한 번 찾은 매장은 다시 안 물음)
-import { lookupStoreNames } from './storeNames.js';
+import { lookupStoreNames, nextFreeCode } from './storeNames.js';
+// 🔨 코드따기 › 새 코드 확인하기: 마지막 코드 +1 이 회사에 이미 있으면 없을 때까지 +1
+export const codeNextFree = onCall({ region: REGION, timeoutSeconds: 120 }, async (req) => {
+  await dashRole(req);
+  try {
+    return await nextFreeCode(db, req.data?.start, { count: req.data?.count });
+  } catch (e) {
+    throw new HttpsError('failed-precondition', e.message);
+  }
+});
 export const storeNamesLookup = onCall({ region: REGION, timeoutSeconds: 120 }, async (req) => {
   const role = await dashRole(req);
   try {

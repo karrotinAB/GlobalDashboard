@@ -1,7 +1,8 @@
 // 도구함 › 🔨 코드따기 — 공식 계산 · 공유 저장소 (공식 · 형식 엑셀 · 08 코드 목록)
 import { useEffect, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, setDoc, writeBatch } from 'firebase/firestore';
-import { db } from '../firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
 /* ── 공식: x(=공급가 단가) 로 쓰는 엑셀 같은 식 ─────────────
@@ -225,13 +226,21 @@ export function useCodeStore(): Store {
       (s) => {
         const n: Store = {};
         const parts: Record<number, Code08[]> = {};
+        let found: Code08[] = [];
         s.forEach((d) => {
           const v = d.data();
           if (d.id === 'template') n.template = v as Template;
           else if (d.id === 'codes08') n.codes08 = v as Codes08Meta;
+          else if (d.id === 'found') found = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
           else if (d.id.startsWith('codes08-')) parts[Number(d.id.slice(8))] = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
         });
-        if (n.codes08) n.list = Array.from({ length: n.codes08.chunks }, (_, i) => parts[i] ?? []).flat();
+        if (n.codes08) {
+          // 새 코드 확인하기로 찾은 코드 (엑셀 뒤에 누가 딴 것) 도 같이
+          const base = Array.from({ length: n.codes08.chunks }, (_, i) => parts[i] ?? []).flat();
+          const have = new Set(base.map((r) => r[0]));
+          n.list = [...base, ...found.filter((r) => !have.has(r[0]))];
+          n.codes08 = { ...n.codes08, last: n.list.reduce((m, r) => (r[0] > m ? r[0] : m), n.codes08.last) };
+        }
         setSt(n);
       },
       () => {},
@@ -356,3 +365,9 @@ export const colName = (i: number) => {
   return s;
 };
 export const colIdx = (name: string) => [...name].reduce((a, c) => a * 26 + (c.charCodeAt(0) - 64), 0) - 1;
+
+/** 새 코드 확인하기: start(마지막 코드) +1 을 회사 API 로 물어보고, 이미 있으면 없을 때까지 +1 */
+export async function askNextFree(start: string, count: number): Promise<{ next: string; found: Code08[]; done: boolean }> {
+  if (DATA_MODE === 'local') return { next: String(BigInt(start) + 1n).padStart(start.length, '0'), found: [], done: true };
+  return (await httpsCallable(functions, 'codeNextFree', { timeout: 120000 })({ start, count })).data as { next: string; found: Code08[]; done: boolean };
+}

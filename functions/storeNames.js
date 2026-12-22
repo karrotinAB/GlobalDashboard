@@ -90,3 +90,57 @@ export async function lookupStoreNames(db, ids0, { fetchImpl = fetch, wait = sle
   }
   return { asked, found, left: todo.length - doneIds, stopped, results };
 }
+
+// 🔨 코드따기 › 새 코드 확인하기: 제품코드 +1 을 getproductinfo.asp?SKU_CODE= 로 물어봄
+//   있으면 (이미 누가 딴 코드) codeTool/found 에 적어 두고 다음 +1 · 없으면 그 코드가 새 코드
+//   1분 30번 제한 → 2.1초씩 쉼 · 한 번에 최대 25개까지 (그래도 계속 있으면 다음에 거기서부터)
+const PRODUCT = 'https://ex.artbox.kr/api/getproductinfo.asp';
+const plus = (c, n = 1) => String(BigInt(c) + BigInt(n)).padStart(c.length, '0');
+//   count: 새로 딸 제품 수 → 연달아 비어 있는 count 개를 찾음 (중간에 있으면 그 뒤부터 다시)
+export async function nextFreeCode(db, start0, { count: count0 = 1, fetchImpl = fetch, wait = sleep, max = 25 } = {}) {
+  const count = Math.max(1, Math.min(20, Number(count0) || 1));
+  const start = String(start0 ?? '').trim();
+  if (!/^\d{6,12}$/.test(start)) throw new Error('시작 코드가 숫자가 아니에요');
+  const sec = (await db.doc('secrets/sku').get()).data() ?? {};
+  const cfg = await exCfg(db, sec);
+  const last = { at: 0 };
+  const ref = db.doc('codeTool/found');
+  const prev = (await ref.get()).data() ?? {};
+  const rows = Array.isArray(prev.rows) ? prev.rows : [];
+  const seen = new Set(rows.map((r) => JSON.parse(r)[0]));
+  // 지난번에 이미 찾아 둔 코드는 건너뜀
+  let code = plus(start);
+  while (seen.has(code)) code = plus(code);
+  const found = [];
+  let sample = '';
+  let run = code; // 비어 있는 줄의 시작
+  let free = 0; // run 부터 연달아 빈 개수
+  for (let i = 0; i < max; i++) {
+    if (seen.has(code)) {
+      code = plus(code);
+      run = code;
+      free = 0;
+      continue;
+    }
+    const body = await call(PRODUCT, cfg, { SKU_CODE: code }, fetchImpl, wait, last);
+    const item = listOf(body).map((x) => flat(x)).find((f) => Object.entries(f).some(([k, v]) => /sku|code/.test(k) && String(v ?? '').trim() === code));
+    if (!sample) sample = JSON.stringify(body).slice(0, 300);
+    if (!item) {
+      free++;
+      if (free >= count) {
+        if (found.length) await ref.set({ rows: [...rows, ...found.map((r) => JSON.stringify(r))], at: Date.now() });
+        return { next: run, found, done: true, sample };
+      }
+      code = plus(code);
+      continue;
+    }
+    const pick = (re) => Object.entries(item).find(([k, v]) => re.test(k) && v !== '' && v !== null && typeof v !== 'object')?.[1];
+    const price = Number(String(pick(/saleprice|sellprice|price/) ?? '').replace(/[,\s]/g, ''));
+    found.push([code, String(pick(/skuname|productname|nickname|name/) ?? ''), isFinite(price) && price ? price : null]);
+    code = plus(code);
+    run = code;
+    free = 0;
+  }
+  await ref.set({ rows: [...rows, ...found.map((r) => JSON.stringify(r))], at: Date.now() });
+  return { next: run, found, done: false, sample };
+}
