@@ -115,8 +115,11 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.orders, byStoreIds, byStoreBranches, storeNames]);
-  /** 아직 아무도 이름을 안 바꾼 자동 등록 주문 → NEW */
+  /** 아직 아무도 이름을 안 바꾼 자동 등록 주문 → NEW (자동 이름 그대로 쓰는 데 씀) */
   const isFreshAuto = (o: Order) => !!o.autoImported && (o.name === '새 주문' || (!!o.autoName && o.name === o.autoName));
+  /** NEW 표시: 자동 등록 + 이름 안 바꿈 + 들어온 지 1주일 안 */
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+  const showNew = (o: Order) => isFreshAuto(o) && (!o.createdAt || o.createdAt.slice(0, 10) > weekAgo);
   // 외화 금액 보이기: 보통은 USD 크게 + 원래 통화 작게 · 엔화(JPY)가 주요 통화인 업체는 엔화 크게 + USD 연하게
   const yenFirst = (o: { companyId?: string | null }) => fxc.curOf(o) === 'JPY';
   const fxShow = (o: Order, v: number) =>
@@ -1054,7 +1057,7 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
           </td>
           <td className="c-name">
             <div className="m-name">
-              {isFreshAuto(o) && <span className="auto-tag">NEW</span>}
+              {showNew(o) && <span className="auto-tag">NEW</span>}
               <span className="m-name-t">{shownName(o)}</span>
             </div>
             {o.note && <div className="m-note-line">{o.note}</div>}
@@ -1251,8 +1254,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
         </td>
         <td className="c-name">
           <div className="name-wrap">
-            {isFreshAuto(o) && (
-              <span className="auto-tag" title={`ERP 에서 자동으로 등록된 주문이에요${o.expNo ? ` (EXP_NO ${o.expNo})` : ''}. 이름을 바꾸면 표시가 사라져요.`}>
+            {showNew(o) && (
+              <span className="auto-tag" title={`ERP 에서 자동으로 등록된 주문이에요${o.expNo ? ` (EXP_NO ${o.expNo})` : ''}. 이름을 바꾸거나 들어온 지 1주일이 지나면 표시가 사라져요.`}>
                 NEW
               </span>
             )}
