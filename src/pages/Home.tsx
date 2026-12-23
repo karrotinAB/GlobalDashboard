@@ -20,6 +20,7 @@ import { CHARACTERS, characterSrc, Modal, Ring, charOf } from '../components/ui'
 const HOME_TZ = 'Asia/Seoul';
 // 휴대폰에서만 쓰는 시계 지도 (지도 데이터는 그때만 불러옴)
 import NowTodo from '../components/NowTodo';
+import NewsFeed from '../components/NewsFeed';
 import { usePeople } from '../components/AddressBook';
 import { useSpaceCheckRole } from '../lib/reports';
 const ClockMap = lazyPage(() => import('../components/ClockMap'));
@@ -339,6 +340,9 @@ export default function Home(_props: { go: (page: string) => void }) {
         ))}
       </section>
       )}
+
+      {/* 이사님: 업체 tracking 자리에 이번 주 새 주문 · 출항/출고 */}
+      {director && <NewsFeed />}
 
       <SalesPanel companies={companies} />
 

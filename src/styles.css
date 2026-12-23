@@ -12239,3 +12239,32 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 /* 이사님 홈: Today's schedule 한 칸 · 부서 출근 현황 가로 전체 */
 .zones.zones-one { grid-template-columns: minmax(0, 1fr); }
 .team.team-leader.dir-roster { grid-template-columns: minmax(0, 1fr); }
+/* 이사님 홈 › NEWS FEED */
+.nf .section-head { align-items: center; }
+.nf-wk { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #4a3633; }
+.nf-wk > button:not(.link) { display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #e6d9d5; background: #fff; border-radius: 8px; width: 26px; height: 26px; cursor: pointer; font-size: 15px; line-height: 1; color: #6b5a56; }
+.nf-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.nf-card { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px 16px; }
+.nf-card h3 { margin: 0 0 8px; font-size: 15px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.nf-n { font-size: 12px; font-weight: 600; color: #9a8783; }
+.nf-sum { margin-left: auto; font-size: 13px; font-weight: 700; color: #8f2d3c; font-variant-numeric: tabular-nums; }
+.nf-sub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 700; color: #5a4744; margin: 10px 0 4px; padding-top: 8px; border-top: 1px solid #f1e9e6; }
+.nf-sub:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+.nf-list { list-style: none; margin: 0; padding: 0; }
+.nf-list li { display: grid; grid-template-columns: 74px 34px minmax(0, 0.9fr) minmax(0, 1.4fr) auto auto; gap: 8px; align-items: center; font-size: 13px; padding: 6px 2px; border-bottom: 1px dashed #f1e9e6; }
+.nf-list li:last-child { border-bottom: 0; }
+.nf-date { color: #6b5a56; font-variant-numeric: tabular-nums; }
+.nf-team { font-size: 11.5px; color: #9a8783; }
+.nf-co { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.nf-co i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.nf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4a3633; }
+.nf-name small { color: #9a8783; }
+.nf-amt { font-variant-numeric: tabular-nums; color: #2f2422; white-space: nowrap; text-align: right; }
+.nf-st { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: #fdf0e0; color: #b5652b; white-space: nowrap; }
+.nf-st.done { background: #e2f2e7; color: #3f7d5a; }
+.nf-none { margin: 4px 2px 6px; }
+@media (max-width: 900px) {
+  .nf-grid { grid-template-columns: 1fr; }
+  .nf-list li { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: 'd c a' 'd n s'; row-gap: 2px; }
+  .nf-date { grid-area: d; } .nf-team { display: none; } .nf-co { grid-area: c; } .nf-name { grid-area: n; } .nf-amt { grid-area: a; } .nf-st { grid-area: s; justify-self: end; }
+}
