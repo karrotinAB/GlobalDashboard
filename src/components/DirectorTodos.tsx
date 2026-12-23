@@ -34,11 +34,14 @@ export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'al
   const pass = (t: Task) =>
     (!ql || `${t.title} ${t.note ?? ''}`.toLowerCase().includes(ql)) && (!emojiF || (emojiF === '-' ? !t.emoji : t.emoji === emojiF)) && (!kindF || t.kind === kindF);
   // 쓰인 이모티콘 (거르기 칩)
+  // 이모티콘 거르기 칩: 붙여 둔 이모티콘 전부 (끝난 일 포함) · 숫자는 지금 보이는 할일(완료 포함/미완료만/완료만) 기준
+  const scope = status === 'open' ? open : status === 'done' ? done : all;
   const used = useMemo(() => {
     const m = new Map<string, number>();
-    for (const t of open) if (t.emoji) m.set(t.emoji, (m.get(t.emoji) ?? 0) + 1);
+    for (const t of all) if (t.emoji) m.set(t.emoji, 0);
+    for (const t of scope) if (t.emoji) m.set(t.emoji, (m.get(t.emoji) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
-  }, [open]);
+  }, [all, scope]);
 
   const patch = (t: Task, p: Partial<Task>) => save('tasks', { ...t, ...p });
   const add = () => {
@@ -76,15 +79,16 @@ export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'al
               모두 보기
             </button>
             {used.map(([e, n]) => (
-              <button key={e} type="button" title="남은 할일 수" className={`dt-chip ${emojiF === e ? 'on' : ''}`} onClick={() => setEmojiF(emojiF === e ? '' : e)}>
+              <button key={e} type="button" title="할일 수" className={`dt-chip ${emojiF === e ? 'on' : ''}`} onClick={() => setEmojiF(emojiF === e ? '' : e)}>
                 <span className="dt-em">{e}</span> <b>{n}</b>
               </button>
             ))}
-            {open.some((t) => !t.emoji) && (
+            {used.length > 0 && scope.some((t) => !t.emoji) && (
               <button type="button" className={`dt-chip ${emojiF === '-' ? 'on' : ''}`} onClick={() => setEmojiF(emojiF === '-' ? '' : '-')}>
-                없음 <b>{open.filter((t) => !t.emoji).length}</b>
+                이모티콘 없음 <b>{scope.filter((t) => !t.emoji).length}</b>
               </button>
             )}
+            {!used.length && <span className="dt-chip-hint">할일 앞 + 로 이모티콘을 붙이면 여기서 이모티콘별로 골라 볼 수 있어요</span>}
             <span className="dt-chip-sep" />
             {KINDS.map((k) => (
               <button key={k.key} type="button" title="남은 할일 수" className={`dt-kchip ${kindF === k.key ? 'on' : ''}`} style={{ color: k.color, background: kindF === k.key ? k.bg : undefined, borderColor: k.bg }} onClick={() => setKindF(kindF === k.key ? '' : k.key)}>
