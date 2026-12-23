@@ -12359,3 +12359,11 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dir-today .zone-date { font-size: 26px; }
 .dir-today .zone-now { font-size: 22px; }
 @media (max-width: 900px) { .dir-left { margin-top: 0; } }
+/* 이사님 홈: 출근 현황 제목은 카드 안으로 → 왼쪽 TODAY 와 위 줄 맞춤 · 일정 칸이 옆 카드 높이까지 */
+.dir-row { align-items: stretch; }
+.dir-left { margin-top: 0; }
+.dir-left .dir-sch { flex: 1; }
+.dir-att .dir-roster { height: 100%; }
+.dir-att .dir-roster .roster { height: 100%; box-sizing: border-box; }
+.roster-tabs.roster-tabs-h { align-items: center; }
+.roster-tabs-h .roster-heading { margin: 0 auto 0 0; font-size: 16px; font-weight: 700; color: var(--ink); }

@@ -26,7 +26,7 @@ const dur = (min: number) => {
 type Tab = 'lead' | '1' | '2' | '3' | 'trade';
 
 // leaders: 이사님 · 팀장님 탭도 (이사님 대시보드)
-export default function DeptRoster({ todayIso, nowMin, leaders = false, title }: { todayIso: string; nowMin: number; leaders?: boolean; title?: string }) {
+export default function DeptRoster({ todayIso, nowMin, leaders = false, title, heading }: { todayIso: string; nowMin: number; leaders?: boolean; title?: string; heading?: string }) {
   const tile = !!title; // 이사님 홈: 제목 · 탭이 한 줄 + 깔끔한 타일 카드
   const [tab, setTab] = useState<Tab>(() => {
     try {
@@ -59,7 +59,9 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false, title }:
   return (
     <div className={`roster ${tile ? 'roster-tile' : ''}`}>
       {tile && <h2 className="roster-title">{title}</h2>}
-      <div className="roster-tabs">
+      {/* heading: 이사님 홈 — 원래 카드 모양 그대로, 제목만 카드 안 왼쪽 위 (탭과 한 줄) */}
+      <div className={`roster-tabs ${heading ? 'roster-tabs-h' : ''}`}>
+        {heading && <h2 className="roster-heading">{heading}</h2>}
         {leaders && (
           <button className={`cchip ${tab === 'lead' ? 'on' : ''}`} onClick={() => pick('lead')}>
             이사님 · 팀장님
