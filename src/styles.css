@@ -12207,7 +12207,7 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-t input:not([type=checkbox]):hover { border-color: #ece2de; background: #fff; }
 .dt-t input:not([type=checkbox]):focus { border-color: #c98b95; background: #fff; outline: none; }
 .dt-t tr.dt-new input:not([type=checkbox]) { border-color: #ece2de; background: #fff; }
-.dt-t tr.done .dt-in { text-decoration: line-through; color: #a8958f; }
+.dt-t tr.done td:nth-child(2) .dt-in { text-decoration: line-through; color: #a8958f; }
 .dt-c-em { width: 46px; text-align: center; } .dt-c-done { width: 52px; text-align: center; } .dt-c-kind { width: 130px; } .dt-c-act { width: 96px; white-space: nowrap; text-align: right; }
 .dt-c-done input { width: 18px; height: 18px; accent-color: #3f7d5a; cursor: pointer; }
 .dt-kind { width: 100%; padding: 5px 6px; border: 1px solid #e6d9d5; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; background: #fff; color: #8a7773; cursor: pointer; }
@@ -12278,3 +12278,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt { margin-top: 18px; }
 .dt-title { margin: 0 0 12px; font-size: 17px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 .dt-title .muted { font-weight: 400; font-size: 12.5px; }
+.dt-chip-sep { width: 1px; align-self: stretch; background: #eadfdb; margin: 2px 4px; }

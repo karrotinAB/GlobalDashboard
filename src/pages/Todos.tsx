@@ -402,6 +402,7 @@ function TeamTodos({ director = false }: { director?: boolean }) {
       <NoticeTodo monday={monday} thisMonday={thisMonday} />
 
       <div className="toolbar todo-toolbar">
+        {!director && (<>
         <div className="seg hide-m">
           <button className={memberFilter !== '__none' ? 'on' : ''} onClick={() => setMemberFilter(null)}>
             {memberFilter && memberFilter !== '__none' ? `${memberById.get(memberFilter)?.name ?? ''} ✕` : '전체'}
@@ -424,13 +425,15 @@ function TeamTodos({ director = false }: { director?: boolean }) {
             <>업체 고르기 {showCompanies ? '▴' : '▾'}</>
           )}
         </button>
-        <select className="hide-m" value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
+        </>)}
+        {/* 이사님: 완료 포함 · 검색만 (아래 개인 할일에도 같이 걸림) */}
+        <select className={director ? '' : 'hide-m'} value={status} onChange={(e) => setStatus(e.target.value as StatusFilter)}>
           <option value="all">완료 포함</option>
           <option value="open">미완료만</option>
           <option value="done">완료만</option>
         </select>
         <input className="search" placeholder="할일 / 비고 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-        <div className="seg">
+        {!director && <div className="seg">
           <button className={groupBy === 'company' ? 'on' : ''} onClick={() => setGroupBy('company')}>
             업체별
           </button>
@@ -440,8 +443,8 @@ function TeamTodos({ director = false }: { director?: boolean }) {
           <button className={groupBy === 'due' ? 'on' : ''} onClick={() => setGroupBy('due')}>
             마감순
           </button>
-        </div>
-        {showCompanies && !companyFilter && (
+        </div>}
+        {!director && showCompanies && !companyFilter && (
         <div className="company-chips hide-m">
           {companies.map((c) => (
             <button
@@ -802,7 +805,7 @@ function TeamTodos({ director = false }: { director?: boolean }) {
       </div>
 
       {/* 이사님: 보고방 밑에 개인 할일 (이모티콘 · 완료 · 종류 · 비고) */}
-      {director && <DirectorTodos />}
+      {director && <DirectorTodos status={status} q={q} />}
 
       {linking && (
         <OrderLinkPicker

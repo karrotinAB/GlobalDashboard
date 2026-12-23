@@ -19,9 +19,9 @@ const kindOf = (k?: TaskKind) => KINDS.find((x) => x.key === k);
 const FLAGS = ['🇰🇷', '🇺🇸', '🇯🇵', '🇨🇳', '🇹🇼', '🇭🇰', '🇻🇳', '🇹🇭', '🇵🇭', '🇮🇩', '🇲🇾', '🇸🇬', '🇲🇳', '🇰🇿', '🇺🇿', '🇮🇳', '🇦🇪', '🇸🇦', '🇦🇺', '🇳🇿', '🇨🇦', '🇲🇽', '🇪🇨', '🇧🇷', '🇨🇱', '🇵🇪', '🇬🇧', '🇫🇷', '🇩🇪', '🇪🇸', '🇮🇹', '🇳🇱', '🇷🇺', '🇹🇷'];
 const OTHERS = ['🧠', '⭐', '🔥', '📌', '💡', '📞', '✈️', '📦', '💰', '📝', '🤝', '🎯'];
 
-export default function DirectorTodos() {
+/** status · q: 위 주간 할일 줄의 '완료 포함 / 미완료만 / 완료만' · 검색 */
+export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'all' | 'open' | 'done'; q?: string }) {
   const { data, save, remove } = useStore();
-  const [showDone, setShowDone] = useState(false);
   const [emojiF, setEmojiF] = useState<string>(''); // '' 전체 · '-' 이모티콘 없음
   const [kindF, setKindF] = useState<TaskKind | ''>('');
   const [draft, setDraft] = useState<{ emoji?: string; title: string; kind?: TaskKind; note?: string }>({ title: '' });
@@ -30,7 +30,9 @@ export default function DirectorTodos() {
   const all = useMemo(() => data.tasks.filter((t) => !t.reportId).sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)), [data.tasks]);
   const open = all.filter((t) => !t.done);
   const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
-  const pass = (t: Task) => (!emojiF || (emojiF === '-' ? !t.emoji : t.emoji === emojiF)) && (!kindF || t.kind === kindF);
+  const ql = q.trim().toLowerCase();
+  const pass = (t: Task) =>
+    (!ql || `${t.title} ${t.note ?? ''}`.toLowerCase().includes(ql)) && (!emojiF || (emojiF === '-' ? !t.emoji : t.emoji === emojiF)) && (!kindF || t.kind === kindF);
   // 쓰인 이모티콘 (거르기 칩)
   const used = useMemo(() => {
     const m = new Map<string, number>();
@@ -56,7 +58,8 @@ export default function DirectorTodos() {
     save('tasks', { ...o, order: t.order });
   };
 
-  const rows = (showDone ? done : open).filter(pass);
+  // 완료 포함: 안 끝난 일 먼저, 끝난 일은 아래에 (최근 끝낸 순)
+  const rows = (status === 'open' ? open : status === 'done' ? done : [...open, ...done]).filter(pass);
   return (
     <div className="dt">
       <section className="card dt-card">
@@ -78,8 +81,7 @@ export default function DirectorTodos() {
                 없음 <b>{open.filter((t) => !t.emoji).length}</b>
               </button>
             )}
-          </div>
-          <div className="dt-chips">
+            <span className="dt-chip-sep" />
             {KINDS.map((k) => (
               <button key={k.key} type="button" className={`dt-kchip ${kindF === k.key ? 'on' : ''}`} style={{ color: k.color, background: kindF === k.key ? k.bg : undefined, borderColor: k.bg }} onClick={() => setKindF(kindF === k.key ? '' : k.key)}>
                 {k.label} <b>{open.filter((t) => t.kind === k.key).length}</b>
@@ -134,7 +136,7 @@ export default function DirectorTodos() {
                 </td>
               </tr>
             ))}
-            {!showDone && (
+            {status !== 'done' && (
               <tr className="dt-new">
                 <td className="dt-c-em">
                   <EmojiPick value={draft.emoji} onPick={(e) => setDraft((d) => ({ ...d, emoji: e || undefined }))} />
@@ -158,12 +160,7 @@ export default function DirectorTodos() {
             )}
           </tbody>
         </table>
-        {!rows.length && <p className="muted small dt-empty">{showDone ? '완료한 할일이 없어요.' : emojiF || kindF ? '고른 칸에 맞는 할일이 없어요.' : ''}</p>}
-        <div className="dt-foot">
-          <button type="button" className="link small" onClick={() => setShowDone(!showDone)}>
-            {showDone ? '← 할일로 돌아가기' : `✓ 완료한 일 ${done.length}개 보기`}
-          </button>
-        </div>
+        {!rows.length && <p className="muted small dt-empty">{status === 'done' ? '완료한 할일이 없어요.' : emojiF || kindF || ql ? '조건에 맞는 할일이 없어요.' : ''}</p>}
       </section>
     </div>
   );
