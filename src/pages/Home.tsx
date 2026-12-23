@@ -236,11 +236,17 @@ export default function Home(_props: { go: (page: string) => void }) {
       {/* 이사님: Today's schedule | 부서 출근 현황 한 줄로 */}
       {director && (
         <section className="section dir-row">
-          <div className="zone zone-week dir-sch">
-            <TodaySchedule />
+          <div className="dir-left">
+            <TodayZone />
+            <div className="zone zone-week dir-sch">
+              <TodaySchedule />
+            </div>
           </div>
           <div className="dir-att">
-            <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders title="🏢 부서 출근 현황" />
+            <h2 className="dir-att-h">🏢 부서 출근 현황</h2>
+            <div className="team team-leader dir-roster">
+              <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders />
+            </div>
           </div>
         </section>
       )}
@@ -744,6 +750,31 @@ function TodaySchedule() {
 }
 
 /** 제목 + 인사 + TODAY / THIS WEEK 구역 (2조 홈, 무역사무 홈 같이 씀) */
+/** 이사님 홈: 다른 대시보드의 빨간 TODAY 칸 (날짜 · 지금 시각 · 생일) — 일정 칸 위에 */
+function TodayZone() {
+  const now = useNow();
+  const seoul = tzParts(now, HOME_TZ);
+  const todayIso = today();
+  const d = fromISO(todayIso);
+  const nowAp = ampm(`${seoul.h}:${seoul.mi}`);
+  const bdays = birthdaysOn(useBirthdays(), todayIso);
+  return (
+    <div className="zone zone-today dir-today">
+      <span className="zone-tag">TODAY</span>
+      <div className="dir-today-row">
+        <div className="zone-date">
+          {d.getMonth() + 1}월 {d.getDate()}일<span>{DOW[d.getDay()]}요일</span>
+        </div>
+        <span className="zone-now">
+          {nowAp.t}
+          <small>{nowAp.p}</small>
+        </span>
+      </div>
+      {bdays.length > 0 && <span className="zone-bday">🎂 오늘 {bdays.map((b) => b.name).join(' · ')} 생일이에요</span>}
+    </div>
+  );
+}
+
 export function Hero({ title, scheduleOnly = false }: { title: string; scheduleOnly?: boolean }) {
   const now = useNow();
   const seoul = tzParts(now, HOME_TZ);
@@ -766,7 +797,7 @@ export function Hero({ title, scheduleOnly = false }: { title: string; scheduleO
   return (
     <>
     {/* 제목 + 오늘 / 이번주 구역 */}
-    <header className="hero">
+    <header className={`hero ${scheduleOnly ? 'hero-tight' : ''}`}>
       <h1>{title}</h1>
       <div className="hero-greet-row">
         <p className="hero-greet">

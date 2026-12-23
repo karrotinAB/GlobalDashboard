@@ -12348,3 +12348,14 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 }
 .nf-sum { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
 .nf-sum-k { font-size: 11.5px; color: #8a7470; }
+/* 이사님 홈: 원래 부서 출근 카드로 · 왼쪽에 빨간 TODAY + 일정 · 인사말과 카드 사이 좁게 */
+.hero.hero-tight { margin-bottom: 0; }
+.hero.hero-tight .hero-greet-row { margin-bottom: 4px; }
+.dir-row { align-items: start; }
+.dir-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 33px; }
+.dir-left .dir-sch { margin-top: 0; flex: 1; }
+.dir-today { gap: 4px; padding: 14px 22px 14px; }
+.dir-today-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dir-today .zone-date { font-size: 26px; }
+.dir-today .zone-now { font-size: 22px; }
+@media (max-width: 900px) { .dir-left { margin-top: 0; } }
