@@ -52,6 +52,9 @@ export interface Company {
   exportCurrency?: string; // 수출 외화 통화 (없으면 USD). USD 가 아니면 화면에는 USD 로 바꿔서 보여주고 원래 외화는 아래 작게
 }
 
+/** 이사님 할일 종류 */
+export type TaskKind = 'urgent' | 'short' | 'medium' | 'long' | 'personal';
+
 export interface Task {
   id: string;
   companyId: string | null;
@@ -70,6 +73,8 @@ export interface Task {
   reportId?: string; // 보고방 보고 (팀장님·이사님 '보고 확인하기' 할일)
   reportTeam?: string;
   linkedReportId?: string; // 직접 연결한 보고방 보고 (📑↗ 로 그 보고로)
+  emoji?: string; // 이사님 할일: 맨 앞 이모티콘 (나라 국기 · 🧠 …)
+  kind?: TaskKind; // 이사님 할일: 종류
   order: number;
   createdAt: string; // YYYY-MM-DD
 }

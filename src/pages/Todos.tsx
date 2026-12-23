@@ -14,6 +14,7 @@ import { characterSrc, charOf, CompanyDot, Empty, Modal, Ring } from '../compone
 import { useAccess } from '../components/AuthGate';
 import OrderLinkPicker from '../components/OrderLinkPicker';
 import { NoticeTodo } from '../components/Notices';
+import DirectorTodos from '../components/DirectorTodos';
 import { AddCompany, AddTaskRow, AssigneeCell, CompanyMemo, DueCell, EditableText, NumCell, RowMenu } from '../components/SheetCells';
 
 type GroupBy = 'company' | 'member' | 'due';
@@ -21,7 +22,15 @@ type StatusFilter = 'all' | 'open' | 'done';
 type Row = { task: Task; doneInWeek: boolean };
 type Group = { key: string; title: string; color?: string; company?: Company; member?: Member; rows: Row[] };
 
+/** 이사님 대시보드면 업체 없이 '할일' 한 칸 · 아니면 지금 주간 할일 */
 export default function Todos() {
+  const access = useAccess();
+  const { roles: people } = usePeople(isPersonal(access.viewTeam) && access.role === 'admin');
+  const checkRole = useSpaceCheckRole(access.role, access.viewTeam, people);
+  return checkRole === 'director' ? <DirectorTodos /> : <TeamTodos />;
+}
+
+function TeamTodos() {
   const { data, save, saveMany, remove } = useStore();
   const { members, myCompanies: companies, memberById, companyById } = useLookups();
   const mirrorClaims = useMirrorClaims(companies);
