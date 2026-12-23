@@ -12374,3 +12374,8 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 @media (max-width: 760px) { .nf-row { grid-template-columns: 1fr; } }
 .nf-kind { font-size: 11px; }
 @media (min-width: 761px) { .nf-row > :nth-child(3) { padding-left: 10px; } }
+/* 이사님 홈: 내 카드 캐릭터 눌러 바꾸기 */
+.mini-char-btn { position: relative; border: 0; background: none; padding: 0; cursor: pointer; border-radius: 12px; }
+.mini-char-btn:hover { background: #f6eeeb; }
+.mini-char-edit { position: absolute; right: -6px; bottom: -2px; width: 18px; height: 18px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 11px; line-height: 18px; text-align: center; opacity: 0; transition: opacity .15s; }
+.mini-char-btn:hover .mini-char-edit, .mini-char-btn:focus-visible .mini-char-edit { opacity: 1; }

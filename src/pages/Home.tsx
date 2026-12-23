@@ -244,7 +244,7 @@ export default function Home(_props: { go: (page: string) => void }) {
           </div>
           <div className="dir-att">
             <div className="team team-leader dir-roster">
-              <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders heading="🏢 부서 출근 현황" />
+              <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders heading="🏢 부서 출근 현황" mySpace={access.viewTeam} onPickChar={access.auditor ? undefined : (m) => setEditing(m)} />
             </div>
           </div>
         </section>
@@ -802,9 +802,11 @@ export function Hero({ title, scheduleOnly = false }: { title: string; scheduleO
         <p className="hero-greet">
           {myBday ? birthdayGreeting(seoul.h, seoul.mi) : (wxGreet ?? greeting(seoul.h, seoul.mi))}
         </p>
-        <a href="#/calendar" className="hero-cal" title="부서 구글 캘린더 일정 보기">
-          📅 달력
-        </a>
+        {!scheduleOnly && (
+          <a href="#/calendar" className="hero-cal" title="부서 구글 캘린더 일정 보기">
+            📅 달력
+          </a>
+        )}
       </div>
       {scheduleOnly ? null : (
       <div className="zones">

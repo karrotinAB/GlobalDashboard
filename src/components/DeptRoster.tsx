@@ -26,7 +26,7 @@ const dur = (min: number) => {
 type Tab = 'lead' | '1' | '2' | '3' | 'trade';
 
 // leaders: 이사님 · 팀장님 탭도 (이사님 대시보드)
-export default function DeptRoster({ todayIso, nowMin, leaders = false, title, heading }: { todayIso: string; nowMin: number; leaders?: boolean; title?: string; heading?: string }) {
+export default function DeptRoster({ todayIso, nowMin, leaders = false, title, heading, mySpace, onPickChar }: { todayIso: string; nowMin: number; leaders?: boolean; title?: string; heading?: string; mySpace?: string; onPickChar?: (m: Member) => void }) {
   const tile = !!title; // 이사님 홈: 제목 · 탭이 한 줄 + 깔끔한 타일 카드
   const [tab, setTab] = useState<Tab>(() => {
     try {
@@ -80,7 +80,7 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false, title, h
         leaderRoles.length ? (
           <div className="roster-grid">
             {leaderRoles.map((r) => (
-              <LeaderCard key={r.email} email={r.email} name={r.name} space={r.space!} todayIso={todayIso} nowMin={nowMin} tile={tile} />
+              <LeaderCard key={r.email} email={r.email} name={r.name} space={r.space!} todayIso={todayIso} nowMin={nowMin} tile={tile} onPickChar={r.space === mySpace ? onPickChar : undefined} />
             ))}
           </div>
         ) : (
@@ -102,16 +102,20 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false, title, h
 }
 
 /** 이사님 · 팀장님 카드: 그 사람 개인 공간의 담당자 카드 (없으면 이름만으로) */
-function LeaderCard({ email, name, space, todayIso, nowMin, tile }: { email: string; name?: string; space: string; todayIso: string; nowMin: number; tile?: boolean }) {
+/** onPickChar: 이 대시보드 주인 카드 — 캐릭터를 눌러 바꾸기 (이 공간 저장소의 담당자 카드) */
+function LeaderCard({ email, name, space, todayIso, nowMin, tile, onPickChar }: { email: string; name?: string; space: string; todayIso: string; nowMin: number; tile?: boolean; onPickChar?: (m: Member) => void }) {
   const { data } = useStore();
   const sp = useSpaceData(space, ['members']);
   const list = (sp.data.members as Member[]) ?? [];
   const m: Member | undefined = list.find((x) => x.email?.toLowerCase() === email.toLowerCase()) ?? list[0];
   const card: Member = m ?? ({ id: email, name: name || email.split('@')[0], email, order: 0 } as Member);
-  return <MiniCard m={card} r={attendanceOf(card, todayIso, [], data.memAttendance)} nowMin={nowMin} tile={tile} />;
+  // 내 공간이면 지금 저장소(바로 저장되는 쪽)의 카드로
+  const own = onPickChar ? (data.members.find((x) => x.email?.toLowerCase() === email.toLowerCase()) ?? data.members[0]) : undefined;
+  const shown = own ?? card;
+  return <MiniCard m={shown} r={attendanceOf(shown, todayIso, [], data.memAttendance)} nowMin={nowMin} tile={tile} onChar={own ? () => onPickChar!(own) : undefined} />;
 }
 
-function MiniCard({ m, r, nowMin, tile }: { m: Member; r?: Attendance; nowMin: number; tile?: boolean }) {
+function MiniCard({ m, r, nowMin, tile, onChar }: { m: Member; r?: Attendance; nowMin: number; tile?: boolean; onChar?: () => void }) {
   const out = !!r && r.status.includes('퇴근');
   const working = !!r && (r.status === '근무' || out);
   // 대체시차 · 반차 · 외출: 하루 종일 쉬는 게 아니라 일부 시간만 (예: '대체시차 10:00~11:00')
@@ -191,7 +195,14 @@ function MiniCard({ m, r, nowMin, tile }: { m: Member; r?: Attendance; nowMin: n
         <span className="mini-band-side">{side || '\u00a0'}</span>
       </div>
       <div className="mini-body">
-        <img className="mini-char" src={characterSrc(charOf(m))} alt="" />
+        {onChar ? (
+          <button type="button" className="mini-char-btn" onClick={onChar} title="눌러서 내 캐릭터 바꾸기">
+            <img className="mini-char" src={characterSrc(charOf(m))} alt="" />
+            <span className="mini-char-edit">✎</span>
+          </button>
+        ) : (
+          <img className="mini-char" src={characterSrc(charOf(m))} alt="" />
+        )}
         <div className="mini-main">
           <b>{m.name}</b>
           <span className="mini-sub">
