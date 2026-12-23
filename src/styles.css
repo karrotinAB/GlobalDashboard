@@ -12394,3 +12394,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .olog-t td { padding: 6px 10px; border-top: 1px solid #f1e8e6; vertical-align: top; }
 .olog-t td.nw { white-space: nowrap; }
 .olog-t td.c { text-align: center; }
+.pk-find-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; background: #fff7f5; border: 1px solid #f0d9d4; border-radius: 10px; font-size: 13px; }

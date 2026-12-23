@@ -38,9 +38,12 @@ const won = (n: number) => (n >= 100_000_000 ? `${(n / 100_000_000).toFixed(n >=
 
 export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs: ReactNode; title?: string }) {
   const access = useAccess();
-  const t1 = useSpaceData('1', ['orders', 'companies'], { recent: true });
-  const t2 = useSpaceData('2', ['orders', 'companies'], { recent: true });
-  const t3 = useSpaceData('3', ['orders', 'companies'], { recent: true });
+  // 검색: 주문명 · 업체 · 매장코드 · 수출번호 · 주문일 (예: 11.23) — 찾는 동안은 6개월 넘은 주문까지 읽음
+  const [q, setQ] = useState('');
+  const nq = q.trim().toLowerCase();
+  const t1 = useSpaceData('1', ['orders', 'companies'], { recent: !nq });
+  const t2 = useSpaceData('2', ['orders', 'companies'], { recent: !nq });
+  const t3 = useSpaceData('3', ['orders', 'companies'], { recent: !nq });
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
   const [patched, setPatched] = useState<Record<string, T>>({});
   // 서버에서 그 조 주문 목록이 새로 오면 '내가 방금 고친 것' 은 버림 (안 그러면 다른 사람이 나중에 고친 게 내 화면에만 안 보임)
@@ -69,9 +72,6 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [t1.data.companies, t2.data.companies, t3.data.companies]);
   const [teamF, setTeamF] = useState('');
-  // 검색: 주문명 · 업체 · 매장코드 · 수출번호 · 주문일 (예: 11.23)
-  const [q, setQ] = useState('');
-  const nq = q.trim().toLowerCase();
   const hit = (o: T) => {
     if (!nq) return true;
     const c = companies.get(o.companyId ?? '');
@@ -103,6 +103,11 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     }
   };
   const [stage, setStage] = useState<'todo' | 'late' | 'pack' | 'pal' | 'ship' | 'all'>('todo');
+  // 찾기 시작하면 출고 끝난 지난 주문까지 (전체) — 지울 때는 그대로
+  const searching = !!nq;
+  useEffect(() => {
+    if (searching) setStage('all');
+  }, [searching]);
 
   // 줄: 시작(접수일 · 없으면 주문일자) ~ 끝(패킹완료일 · 없으면 주문일자 + 14일)
   //   묶음 주문은 같은 주문일(접수일)끼리 한 줄 (가장 늦은 패킹완료일까지) · 주문일이 다르면 따로 · 묶음 아닌 주문은 주문마다
@@ -383,7 +388,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
           const order = { pack: 0, pal: 1, ship: 2, 'ship-done': 3 } as const;
           const shownRows = rows
             .filter((r) => (stage === 'all' ? true : stage === 'todo' ? r.st !== 'ship-done' : stage === 'late' ? r.b.delay > 0 : r.st === stage))
-            .sort((a, z) => order[a.st as keyof typeof order] - order[z.st as keyof typeof order] || (a.b.doneAt ?? a.b.end).localeCompare(z.b.doneAt ?? z.b.end) || a.b.o.team.localeCompare(z.b.o.team));
+            .sort((a, z) => (nq ? z.b.start.localeCompare(a.b.start) : 0) || order[a.st as keyof typeof order] - order[z.st as keyof typeof order] || (a.b.doneAt ?? a.b.end).localeCompare(z.b.doneAt ?? z.b.end) || a.b.o.team.localeCompare(z.b.o.team));
           const cnt = (k: string) => rows.filter((r) => (k === 'todo' ? r.st !== 'ship-done' : k === 'late' ? r.b.delay > 0 : r.st === k)).length;
           const byKey = new Map(rows.map((r) => [r.b.key, r]));
           const pills = (r: (typeof rows)[number]) => {
@@ -545,6 +550,14 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
         })()
       ) : (
         <>
+          {nq && (
+            <p className="pk-find-hint">
+              🔎 '{q.trim()}' 찾은 주문 {bars.length}건 — 달력은 이 2주만 보여요.{' '}
+              <button className="primary small" onClick={() => setView('list')}>
+                📋 주문별 상태에서 지난 주문까지 (패킹 · 팔렛트 · 출고 날짜)
+              </button>
+            </p>
+          )}
           {/* 위: 2주 보드 */}
           <div className="pb-board">
             {[0, 1].map((w) => (
