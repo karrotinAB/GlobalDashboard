@@ -213,6 +213,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // 주문 변경 기록: 서버(함수)만 씀 · 관리자만 읽음
+    match /orderLog/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     match /roles/{email} {
       // 내 권한은 나도 볼 수 있어야 '권한 없음' 화면을 띄움
       allow read: if signedIn() && (email == myEmail() || isAny());

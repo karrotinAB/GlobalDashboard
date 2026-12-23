@@ -12385,3 +12385,12 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-chip-hint { font-size: 12px; color: #a8958f; align-self: center; padding: 0 4px; }
 .dir-left { gap: 16px; }
 .psh-t td.psh-wait { color: #a8958f; font-size: 11.5px; white-space: nowrap; } /* 출고일자: 아직 출고 칸 전 (예정 · 출항 대기) */
+/* 📜 주문 변경 기록 (설정 › 관리자) */
+.olog-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 10px; }
+.olog-q { flex: 1; min-width: 200px; }
+.olog-wrap { max-height: 70vh; overflow: auto; border: 1px solid var(--line, #eadfdc); border-radius: 10px; }
+.olog-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+.olog-t th { position: sticky; top: 0; background: #f6eeec; text-align: left; padding: 7px 10px; font-weight: 600; }
+.olog-t td { padding: 6px 10px; border-top: 1px solid #f1e8e6; vertical-align: top; }
+.olog-t td.nw { white-space: nowrap; }
+.olog-t td.c { text-align: center; }

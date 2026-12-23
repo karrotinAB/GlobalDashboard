@@ -1317,3 +1317,19 @@ export const mktTasksSyncAll = onCall({ region: REGION, timeoutSeconds: 300 }, a
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만');
   return syncAllMktTasks(db);
 });
+
+// ---------- 주문 변경 기록 (관리자만 봄 · 설정 › 관리자) ----------
+import { onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
+import { logOrderWrite } from './orderLog.js';
+const orderLogTrigger = (team) =>
+  onDocumentWrittenWithAuthContext({ document: `${colOf(team, 'orders')}/{id}`, region: REGION }, (e) => logOrderWrite(db, getAuth, FieldValue, team, e).catch((err) => logger.warn('orderLog', err.message)));
+export const orderLog1 = orderLogTrigger('1');
+export const orderLog2 = orderLogTrigger('2');
+export const orderLog3 = orderLogTrigger('3');
+// 180일 지난 기록 지우기 (매일 새벽)
+export const orderLogCleanup = onSchedule({ schedule: '20 3 * * *', timeZone: 'Asia/Seoul', region: REGION }, async () => {
+  const old = await db.collection('orderLog').where('exp', '<', new Date().toISOString()).limit(400).get();
+  const b = db.batch();
+  old.docs.forEach((d) => b.delete(d.ref));
+  if (!old.empty) await b.commit();
+});

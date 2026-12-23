@@ -26,6 +26,7 @@ import { useFullName } from '../lib/fullName';
 import { useStoreNames } from '../lib/storeNames';
 import { DATA_MODE, useLookups, useStore } from '../data/store';
 import ReadStats from '../components/ReadStats';
+import OrderLogView from '../components/OrderLogView';
 import { uid, pickColor } from '../lib/date';
 import type { Company, Member } from '../types';
 
@@ -343,6 +344,7 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
       {admIn('erp') && access.role === 'admin' && <OrderNameAdmin />}
       {admIn('link') && access.role === 'admin' && <MemAutoSection />}
       {admIn('stat') && access.role === 'admin' && <ReadStats />}
+      {admIn('log') && access.role === 'admin' && <OrderLogView />}
 
 
 
@@ -353,13 +355,14 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
   );
 }
 
-type AdmGroup = 'users' | 'erp' | 'link' | 'show' | 'stat';
+type AdmGroup = 'users' | 'erp' | 'link' | 'show' | 'stat' | 'log';
 const ADM_GROUPS: { key: AdmGroup; label: string; hint: string }[] = [
   { key: 'users', label: '👥 사용자 · 권한', hint: '대시보드 사용자 · 권한' },
   { key: 'erp', label: '🔌 ERP · 판매 데이터', hint: '판매 데이터 API · 환율 · 지난 수출 데이터 · 주문 이름 자동' },
   { key: 'link', label: '📅 mem · 캘린더', hint: 'mem 근태 자동 가져오기 · 구글 캘린더' },
   { key: 'show', label: '🎤 발표 · 설명', hint: 'IT 발표 모드 · 글사부 설명 모드' },
   { key: 'stat', label: '📊 사용량', hint: '사이트 읽기 측정' },
+  { key: 'log', label: '📜 주문 변경 기록', hint: '누가 언제 주문 체크 · 날짜 · 승인을 바꿨는지' },
 ];
 
 /** 관리자가 '대시보드 사용자'에 저장해 둔 계정 (담당자 로그인 이메일 고르기용) */
