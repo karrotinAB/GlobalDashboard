@@ -232,13 +232,17 @@ export default function Home(_props: { go: (page: string) => void }) {
     <div className="page">
       <Hero title={`${access.viewLabel} Dashboard`} scheduleOnly={director} />
 
+      {/* 이사님: Today's schedule | 부서 출근 현황 한 줄로 */}
       {director && (
-        <section className="section">
-          <div className="section-head">
-            <h2>🏢 부서 출근 현황</h2>
+        <section className="section dir-row">
+          <div className="zone zone-week dir-sch">
+            <TodaySchedule />
           </div>
-          <div className="team team-leader dir-roster">
-            <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders />
+          <div className="dir-att">
+            <h2 className="dir-att-h">🏢 부서 출근 현황</h2>
+            <div className="team team-leader dir-roster">
+              <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders />
+            </div>
           </div>
         </section>
       )}
@@ -774,13 +778,7 @@ export function Hero({ title, scheduleOnly = false }: { title: string; scheduleO
           📅 달력
         </a>
       </div>
-      {scheduleOnly ? (
-        <div className="zones zones-one">
-          <div className="zone zone-week">
-            <TodaySchedule />
-          </div>
-        </div>
-      ) : (
+      {scheduleOnly ? null : (
       <div className="zones">
         <div className="zone zone-today">
           <span className="zone-tag">TODAY</span>

@@ -12268,3 +12268,12 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
   .nf-list li { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-areas: 'd c a' 'd n s'; row-gap: 2px; }
   .nf-date { grid-area: d; } .nf-team { display: none; } .nf-co { grid-area: c; } .nf-name { grid-area: n; } .nf-amt { grid-area: a; } .nf-st { grid-area: s; justify-self: end; }
 }
+/* 이사님 홈: Today's schedule | 부서 출근 현황 같은 줄 */
+.dir-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 16px; align-items: stretch; }
+.dir-row .dir-sch { min-height: 0; margin-top: 33px; }
+@media (max-width: 900px) { .dir-row .dir-sch { margin-top: 0; } }
+.dir-att { display: flex; flex-direction: column; min-width: 0; }
+.dir-att-h { margin: 0 0 8px; font-size: 17px; }
+.dir-att .dir-roster { flex: 1; }
+.dir-att .dir-roster .roster-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+@media (max-width: 900px) { .dir-row { grid-template-columns: 1fr; } }
