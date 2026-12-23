@@ -166,6 +166,18 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     const s = [...ds].sort();
     return s[0] === s[s.length - 1] ? md(s[0]) : `${md(s[0])}~${md(s[s.length - 1])}`;
   };
+  /** 출고 · 출항: 날짜마다 따로, 이어진 날만 '~' 로 (예: 12/2, 12/8~12/10, 12/27) */
+  const runs = (ds: string[]) => {
+    const s = [...new Set(ds.map((d) => d.slice(0, 10)))].sort();
+    const out: string[] = [];
+    for (let i = 0; i < s.length; ) {
+      let j = i;
+      while (j + 1 < s.length && Date.parse(s[j + 1]) - Date.parse(s[j]) === 86400000) j++;
+      out.push(i === j ? md(s[i]) : `${md(s[i])}~${md(s[j])}`);
+      i = j + 1;
+    }
+    return out.join(', ');
+  };
   const total = (gs: Group[]) => {
     const fx = new Map<string, number>();
     let krw = 0;
@@ -242,14 +254,14 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                     </td>
                   )}
                   <td style={B}>{g.label}</td>
-                  <td style={B}>{range(g.dates)}</td>
+                  <td style={B}>{/출고/.test(dateLabel) ? runs(g.dates) : range(g.dates)}</td>
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {fxStr(g.fx)}
                   </td>
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {won(g.krw)}
                   </td>
-                  <td style={B}>{[...(g.obd.length ? [`(출항 ${range(g.obd)})`] : []), ...[...g.bundles].map((b) => (g.bObd.get(b)?.length ? `${b} (출항 ${range(g.bObd.get(b)!)})` : b))].join(', ')}</td>
+                  <td style={B}>{[...(g.obd.length ? [`(출항 ${runs(g.obd)})`] : []), ...[...g.bundles].map((b) => (g.bObd.get(b)?.length ? `${b} (출항 ${runs(g.bObd.get(b)!)})` : b))].join(', ')}</td>
                 </tr>
               )),
             )}
