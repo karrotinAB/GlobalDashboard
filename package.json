@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "country-flag-emoji-polyfill": "^0.1.10",
     "exceljs": "^4.4.0",
     "fflate": "0.8.2",
     "firebase": "^12.19.0",

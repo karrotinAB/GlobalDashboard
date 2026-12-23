@@ -4,6 +4,11 @@ import App from './App';
 import { DATA_MODE, StoreProvider } from './data/store';
 import AuthGate from './components/AuthGate';
 import './styles.css';
+import { polyfillCountryFlagEmojis } from 'country-flag-emoji-polyfill';
+import flagFont from 'country-flag-emoji-polyfill/dist/TwemojiCountryFlags.woff2?url';
+
+// 윈도우는 나라 국기 이모티콘을 'KR' 글자로만 보여 줘서: 국기만 담은 글꼴을 우리 사이트에서 같이 내려줌 (국기 글자에만 쓰임)
+polyfillCountryFlagEmojis('Twemoji Country Flags', flagFont);
 import { startUpdateCheck } from './lib/updateCheck';
 
 startUpdateCheck();

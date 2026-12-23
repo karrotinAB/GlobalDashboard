@@ -58,31 +58,47 @@ export default function NewsFeed() {
   }, [t1.data, t2.data, t3.data, mon]);
 
   const ready = t1.ready && t2.ready && t3.ready;
-  const exp = outs.filter((r) => !r.domestic);
-  const dom = outs.filter((r) => r.domestic);
-  const List = ({ rows, kind }: { rows: Row[]; kind: 'new' | 'out' }) =>
-    rows.length ? (
+  // 묶음은 한 줄로 (묶음 이름 · 몇 건 · 합계), 날짜는 가장 이른 날
+  type Item = { key: string; date: string; co: string; color?: string; title: string; n: number; rows: Row[]; done: boolean };
+  const fold = (rows: Row[]): Item[] => {
+    const m = new Map<string, Item>();
+    for (const r of rows) {
+      const k = r.bundle ? `b|${r.team}|${r.bundle}` : r.key;
+      const it = m.get(k);
+      if (it) {
+        it.rows.push(r);
+        it.n++;
+        if (r.date < it.date) it.date = r.date;
+        it.done = it.done && !!r.done;
+      } else m.set(k, { key: k, date: r.date, co: r.co, color: r.color, title: r.bundle ? `📦 ${r.bundle}` : r.name, n: 1, rows: [r], done: !!r.done });
+    }
+    return [...m.values()].sort((x, y) => x.date.localeCompare(y.date));
+  };
+  const cols: { key: string; label: string; rows: Row[]; out?: boolean }[] = [
+    { key: 'new', label: '🆕 새 주문', rows: news },
+    { key: 'exp', label: '🚢 직수출 · 출항', rows: outs.filter((r) => !r.domestic), out: true },
+    { key: 'dom', label: '🚚 구매확인서 · 출고', rows: outs.filter((r) => r.domestic), out: true },
+  ];
+  const Cell = ({ rows, out }: { rows: Row[]; out?: boolean }) => {
+    const items = fold(rows);
+    if (!items.length) return <span className="nf-none">{ready ? '—' : '…'}</span>;
+    return (
       <ul className="nf-list">
-        {rows.map((r) => (
-          <li key={r.key}>
-            <span className="nf-date">{md(r.date)}</span>
-            <span className="nf-team">{teamLabel(r.team)}</span>
-            <span className="nf-co">
-              <i style={{ background: r.color ?? '#bbb' }} />
-              {r.co}
-            </span>
+        {items.map((it) => (
+          <li key={it.key} title={it.rows.map((r) => `${r.name} ${amt(r)}`).join('\n')}>
+            <span className="nf-date">{md(it.date).split(' ')[0]}</span>
             <span className="nf-name">
-              {r.name}
-              {r.bundle && <small> · 📦 {r.bundle}</small>}
+              <i style={{ background: it.color ?? '#bbb' }} />
+              <b>{it.co}</b> {it.title}
+              {it.n > 1 && <small> {it.n}건</small>}
             </span>
-            <span className="nf-amt">{amt(r)}</span>
-            {kind === 'out' && <span className={`nf-st ${r.done ? 'done' : ''}`}>{r.done ? (r.domestic ? '출고 ✓' : '출항 ✓') : '예정'}</span>}
+            <span className="nf-amt">{sumOf(it.rows)}</span>
+            {out && <span className={`nf-st ${it.done ? 'done' : ''}`}>{it.done ? '✓' : '예정'}</span>}
           </li>
         ))}
       </ul>
-    ) : (
-      <p className="muted small nf-none">{ready ? '없어요' : '불러오는 중…'}</p>
     );
+  };
 
   return (
     <section className="section nf">
@@ -105,29 +121,26 @@ export default function NewsFeed() {
           )}
         </div>
       </div>
-      <div className="nf-grid">
-        <div className="nf-card">
-          <h3>
-            🆕 새로 들어온 주문 <span className="nf-n">{news.length}건</span>
-            {news.length > 0 && <span className="nf-sum">{sumOf(news)}</span>}
-          </h3>
-          <List rows={news} kind="new" />
+      <div className="nf-table">
+        <div className="nf-row nf-head">
+          <span />
+          {cols.map((c) => (
+            <span key={c.key}>
+              {c.label} <b className="nf-n">{fold(c.rows).length}</b>
+              {c.rows.length > 0 && <em className="nf-sum">{sumOf(c.rows)}</em>}
+            </span>
+          ))}
         </div>
-        <div className="nf-card">
-          <h3>
-            🚢 출항 · 출고 <span className="nf-n">{outs.length}건</span>
-          </h3>
-          <div className="nf-sub">
-            직수출 · 출항 <span className="nf-n">{exp.length}건</span>
-            {exp.length > 0 && <span className="nf-sum">{sumOf(exp)}</span>}
+        {TEAMS.map((t) => (
+          <div key={t} className="nf-row">
+            <span className="nf-team">{teamLabel(t)}</span>
+            {cols.map((c) => (
+              <div key={c.key} className="nf-cell" data-l={c.label}>
+                <Cell rows={c.rows.filter((r) => r.team === t)} out={c.out} />
+              </div>
+            ))}
           </div>
-          <List rows={exp} kind="out" />
-          <div className="nf-sub">
-            구매확인서 · 출고 <span className="nf-n">{dom.length}건</span>
-            {dom.length > 0 && <span className="nf-sum">{sumOf(dom)}</span>}
-          </div>
-          <List rows={dom} kind="out" />
-        </div>
+        ))}
       </div>
     </section>
   );

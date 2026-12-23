@@ -1,4 +1,4 @@
-// 이사님 대시보드 › 주간 할일: 업체로 나누지 않는 '할일' 한 칸
+// 이사님 대시보드 › 주간 할일 › 보고방 칸 밑 '개인 할일' 카드 (업체로 나누지 않음, 보고방 할일은 빼고)
 //   [이모티콘 (나라 국기 · 🧠 …)] 업무 · ☐ 완료 · 종류 (urgent / short term / medium / long term / personal) · 비고
 //   이모티콘으로 할일을 나눠 봄 → 위쪽 이모티콘 칩을 누르면 그것만
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +27,7 @@ export default function DirectorTodos() {
   const [draft, setDraft] = useState<{ emoji?: string; title: string; kind?: TaskKind; note?: string }>({ title: '' });
   const titleIn = useRef<HTMLInputElement>(null);
 
-  const all = useMemo(() => [...data.tasks].sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)), [data.tasks]);
+  const all = useMemo(() => data.tasks.filter((t) => !t.reportId).sort((a, b) => a.order - b.order || a.createdAt.localeCompare(b.createdAt)), [data.tasks]);
   const open = all.filter((t) => !t.done);
   const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt ?? '').localeCompare(a.doneAt ?? ''));
   const pass = (t: Task) => (!emojiF || (emojiF === '-' ? !t.emoji : t.emoji === emojiF)) && (!kindF || t.kind === kindF);
@@ -58,15 +58,11 @@ export default function DirectorTodos() {
 
   const rows = (showDone ? done : open).filter(pass);
   return (
-    <div className="page dt">
-      <div className="page-head">
-        <div>
-          <h1>할일</h1>
-          <p className="muted">이모티콘으로 나눠 보세요 — 나라 국기 · 🧠 등. 위 칩을 누르면 그것만 보여요.</p>
-        </div>
-      </div>
-
+    <div className="dt">
       <section className="card dt-card">
+        <h2 className="dt-title">
+          🙋 개인 할일 <span className="muted small">이모티콘(나라 국기 · 🧠 …)으로 나눠 보세요 — 위 칩을 누르면 그것만 보여요</span>
+        </h2>
         <div className="dt-filters">
           <div className="dt-chips">
             <button type="button" className={`dt-chip ${!emojiF ? 'on' : ''}`} onClick={() => setEmojiF('')}>
@@ -217,7 +213,7 @@ function EmojiPick({ value, onPick }: { value?: string; onPick: (e: string) => v
   return (
     <div className="dt-ep" ref={box}>
       <button type="button" className={`dt-ep-btn ${value ? '' : 'empty'}`} onClick={() => setOpen(!open)} title="이모티콘 고르기">
-        {value || '＋'}
+        {value || '+'}
       </button>
       {open && (
         <div className="dt-ep-pop">

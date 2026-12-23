@@ -165,7 +165,8 @@ export default function Home(_props: { go: (page: string) => void }) {
   const [deptView, flipDept] = useDeptView(); // 우리 팀 오늘 ↔ 우리 부서 오늘
   // 이사님 대시보드: Today's schedule + 부서 출근 현황 (이사님 · 팀장님 포함) · 지금 할일 · 판매 데이터만
   const { roles: spacePeople } = usePeople(isPersonal(access.viewTeam) && access.role === 'admin');
-  const director = useSpaceCheckRole(access.role, access.viewTeam, spacePeople) === 'director';
+  const spaceRole = useSpaceCheckRole(access.role, access.viewTeam, spacePeople); // 이 개인 공간 주인 (관리자가 봐도)
+  const director = spaceRole === 'director';
   // 이사님 · 팀장님 대시보드는 '우리 부서 오늘' 없음 (오른쪽에 부서원 출퇴근이 이미 있어서)
   const deptOn = deptView && !isPersonal(access.viewTeam);
   const { members, companies, myCompanies, hasMirror } = useLookups();
@@ -294,7 +295,7 @@ export default function Home(_props: { go: (page: string) => void }) {
       {!director && <WorldClocks defaults={defaultClocks} picked={picked} onSave={saveClocks} where={myCard ? `${myCard.name} 계정에 저장돼요` : `이 브라우저에 ${access.viewLabel} 화면용으로 저장돼요`} />}
 
       {/* ✅ 지금 할일: 각 조 홈 = 그 조 주문 (관리자도 그 조 페이지에서만 그 조) · 📊 지금 우리 주문: 팀장님 · 이사님 홈 = 1~3조 */}
-      {!access.auditor && ((TEAMS as readonly string[]).includes(access.viewTeam) ? <NowTodo mode="pm" /> : isPersonal(access.viewTeam) && (access.role === 'lead' || access.role === 'director') ? <NowTodo mode="track" /> : null)}
+      {!access.auditor && ((TEAMS as readonly string[]).includes(access.viewTeam) ? <NowTodo mode="pm" /> : isPersonal(access.viewTeam) && (spaceRole === 'lead' || spaceRole === 'director') ? <NowTodo mode="track" /> : null)}
 
 
       {!director && (

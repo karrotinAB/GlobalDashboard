@@ -27,10 +27,10 @@ export default function Todos() {
   const access = useAccess();
   const { roles: people } = usePeople(isPersonal(access.viewTeam) && access.role === 'admin');
   const checkRole = useSpaceCheckRole(access.role, access.viewTeam, people);
-  return checkRole === 'director' ? <DirectorTodos /> : <TeamTodos />;
+  return <TeamTodos director={checkRole === 'director'} />;
 }
 
-function TeamTodos() {
+function TeamTodos({ director = false }: { director?: boolean }) {
   const { data, save, saveMany, remove } = useStore();
   const { members, myCompanies: companies, memberById, companyById } = useLookups();
   const mirrorClaims = useMirrorClaims(companies);
@@ -246,6 +246,8 @@ function TeamTodos() {
       );
       const reportGroups: Group[] = reportRows.length || reportF ? [{ key: '__report', title: '📑 보고방', color: '#8c2f3c', rows: reportRows }] : [];
       const etc = filtered.filter((r) => !r.task.reportId && (!r.task.companyId || !companyById.has(r.task.companyId)));
+      // 이사님: 보고방 칸만 (업체 칸 없이) — 그 밑에 '개인 할일' 카드
+      if (director) return reportGroups.length ? reportGroups : [{ key: '__report', title: '📑 보고방', color: '#8c2f3c', rows: [] }];
       out.unshift(...reportGroups);
       if (etc.length) out.push({ key: '__etc', title: '기타 / 업체 없음', rows: sortRows(etc) });
       // 필터가 걸려 있으면 빈 업체는 숨김
@@ -796,8 +798,11 @@ function TeamTodos() {
           );
           });
         })()}
-        {groupBy === 'company' && !readOnly && !companyFilter && <AddCompany companies={companies} onAdd={(c) => save('companies', c)} />}
+        {groupBy === 'company' && !director && !readOnly && !companyFilter && <AddCompany companies={companies} onAdd={(c) => save('companies', c)} />}
       </div>
+
+      {/* 이사님: 보고방 밑에 개인 할일 (이모티콘 · 완료 · 종류 · 비고) */}
+      {director && <DirectorTodos />}
 
       {linking && (
         <OrderLinkPicker
