@@ -101,7 +101,7 @@ export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'al
         <table className="dt-t">
           <thead>
             <tr>
-              <th className="dt-c-em" />
+              <th className="dt-c-em">분류</th>
               <th>업무</th>
               <th className="dt-c-done">완료</th>
               <th className="dt-c-kind">종류</th>
