@@ -5,6 +5,7 @@ import { useSpaceData } from '../data/store';
 import { TEAMS, teamLabel } from '../lib/team';
 import { addDays, today, weekStart } from '../lib/date';
 import { isDomesticExport, type Company, type Order } from '../types';
+import { rateOn, toUsd, useFxRates, type FxTable } from '../lib/sales';
 
 type Row = { key: string; team: string; date: string; co: string; color?: string; name: string; bundle?: string; f?: number; cur: string; k?: number; domestic: boolean; done?: boolean };
 
@@ -13,26 +14,16 @@ const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} (${DOW[new Date(`${s}T00:00:00`).getDay()]})`;
 const money = (cur: string, n: number) => `${SYM[cur] ?? cur + ' '}${n.toLocaleString('en-US', { minimumFractionDigits: cur === 'JPY' ? 0 : 2, maximumFractionDigits: cur === 'JPY' ? 0 : 2 })}`;
 const amt = (r: Row) => [r.f ? money(r.cur, r.f) : '', r.k ? `₩ ${Math.round(r.k).toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ');
-const sumOf = (rows: Row[]) => {
-  const m = new Map<string, number>();
-  let k = 0;
-  for (const r of rows) {
-    if (r.f) m.set(r.cur, (m.get(r.cur) ?? 0) + r.f);
-    else if (r.k) k += r.k;
-  }
-  return [...[...m.entries()].map(([c, n]) => money(c, n)), k ? `₩ ${Math.round(k).toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ');
-};
 
-/** 위 칸 합계: 외화(통화별) 와 원화를 둘 다 */
-const sumBoth = (rows: Row[]) => {
-  const m = new Map<string, number>();
-  let k = 0;
-  for (const r of rows) {
-    if (r.f) m.set(r.cur, (m.get(r.cur) ?? 0) + r.f);
-    if (r.k) k += r.k;
-  }
-  return { fx: [...m.entries()].map(([c, n]) => money(c, n)).join(' · '), krw: k ? `₩ ${Math.round(k).toLocaleString('en-US')}` : '' };
+const latestUsd = (fx: FxTable) => {
+  const ms = Object.keys(fx.USD ?? {}).sort();
+  const m = ms[ms.length - 1];
+  if (!m) return 0;
+  const ds = Object.keys(fx.USD[m]).sort();
+  return fx.USD[m][ds[ds.length - 1]] ?? 0;
 };
+const usdTxt = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const krwTxt = (n: number) => (n ? `₩${Math.round(n).toLocaleString('en-US')}` : '₩ —');
 
 export default function NewsFeed() {
   const t1 = useSpaceData('1', ['orders', 'companies'], { recent: true });
@@ -43,6 +34,24 @@ export default function NewsFeed() {
   const mon = addDays(weekStart(today()), wk * 7);
   const sun = addDays(mon, 6);
   const inWk = (d?: string) => !!d && d.slice(0, 10) >= mon && d.slice(0, 10) <= sun;
+
+  // 달러로 (패킹스케줄 › 주간보고와 같은 계산): USD 그대로 · 원화 업체는 ERP 외화(USD)가 있으면 그대로, 없으면 원화 ÷ 그날 환율 · 다른 외화는 그날 환율로
+  const allRows = (t: '1' | '2' | '3') => (sp[t].data.orders as Order[] | undefined) ?? [];
+  const fxCurs = [...new Set(TEAMS.flatMap((t) => ((sp[t].data.companies as Company[] | undefined) ?? []).map((c) => (c.exportCurrency || 'USD').toUpperCase())))].filter((c) => c !== 'USD' && c !== 'KRW');
+  const fxMonths = [...new Set([mon.slice(0, 7), sun.slice(0, 7), ...TEAMS.flatMap((t) => allRows(t).map((o) => (o.orderDate ?? '').slice(0, 7)).filter((m) => m >= addDays(mon, -120).slice(0, 7)))])].filter(Boolean);
+  const fx: FxTable = useFxRates([...fxCurs, 'USD'], fxMonths);
+  const usdOf = (r: Row) => {
+    const day = r.date || today();
+    if (r.cur === 'USD') return r.f ?? 0;
+    if (r.cur === 'KRW') {
+      if (r.f && r.f !== r.k) return r.f;
+      const u = rateOn(fx, 'USD', day)?.rate ?? latestUsd(fx);
+      return r.k && u ? r.k / u : 0;
+    }
+    return r.f ? (toUsd(fx, r.cur, r.f, day) ?? 0) : 0;
+  };
+  const sumUsd = (rows: Row[]) => rows.reduce((a, r) => a + usdOf(r), 0);
+  const sumKrw = (rows: Row[]) => rows.reduce((a, r) => a + (r.k ?? 0), 0);
 
   const { news, outs } = useMemo(() => {
     const news: Row[] = [];
@@ -87,8 +96,8 @@ export default function NewsFeed() {
   };
   const cols: { key: string; label: string; rows: Row[]; out?: boolean }[] = [
     { key: 'new', label: '🆕 새 주문', rows: news },
-    { key: 'exp', label: '🚢 직수출 · 출항', rows: outs.filter((r) => !r.domestic), out: true },
-    { key: 'dom', label: '🚚 구매확인서 · 출고', rows: outs.filter((r) => r.domestic), out: true },
+    // 출고: 구매확인서는 출고일 · 직수출은 출항(ON BOARD, 아직이면 ETD) 날짜 기준 — 한 칸에 같이
+    { key: 'out', label: '🚚 출고', rows: outs, out: true },
   ];
   const Cell = ({ rows, out }: { rows: Row[]; out?: boolean }) => {
     const items = fold(rows);
@@ -96,14 +105,15 @@ export default function NewsFeed() {
     return (
       <ul className="nf-list">
         {items.map((it) => (
-          <li key={it.key} title={it.rows.map((r) => `${r.name} ${amt(r)}`).join('\n')}>
+          <li key={it.key} title={it.rows.map((r) => `${r.name} ${amt(r)}`).join('\n') + `\n원화 ${krwTxt(sumKrw(it.rows))}`}>
             <span className="nf-date">{md(it.date).split(' ')[0]}</span>
             <span className="nf-name">
               <i style={{ background: it.color ?? '#bbb' }} />
               <b>{it.co}</b> {it.title}
+              {!it.rows[0].domestic && <span className="nf-kind" title="직수출 — 출항 날짜 기준"> 🚢</span>}
               {it.n > 1 && <small> {it.n}건</small>}
             </span>
-            <span className="nf-amt">{sumOf(it.rows)}</span>
+            <span className="nf-amt">{usdTxt(sumUsd(it.rows))}</span>
             {out && <span className={`nf-st ${it.done ? 'done' : ''}`}>{it.done ? '✓' : '예정'}</span>}
           </li>
         ))}
@@ -138,16 +148,12 @@ export default function NewsFeed() {
           {cols.map((c) => (
             <span key={c.key}>
               {c.label} <b className="nf-n">{fold(c.rows).length}</b>
-              {c.rows.length > 0 &&
-                (() => {
-                  const b = sumBoth(c.rows);
-                  return (
-                    <em className="nf-sum">
-                      {b.fx && <span>{b.fx}</span>}
-                      <span className="nf-sum-k">{b.krw || '₩ —'}</span>
-                    </em>
-                  );
-                })()}
+              {c.rows.length > 0 && (
+                <em className="nf-sum">
+                  <span>{usdTxt(sumUsd(c.rows))}</span>
+                  <span className="nf-sum-k">{krwTxt(sumKrw(c.rows))}</span>
+                </em>
+              )}
             </span>
           ))}
         </div>
