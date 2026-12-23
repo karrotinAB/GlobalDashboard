@@ -9,7 +9,7 @@ import { db } from '../firebase';
 import { DATA_MODE, useStore } from '../data/store';
 import { physName, DEFAULT_TEAM } from '../lib/team';
 import { exportCur, fmtCur, fullAmt, perUsdKey, rateOn, royaltyMonthEnd, shortAmt, toUsd, useFxRates, useSales, useStoreBranches, type FxTable } from '../lib/sales';
-import { isOrderDone, type Company, type Order } from '../types';
+import { isDomesticExport, isOrderDone, type Company, type Order } from '../types';
 import { CoSelect, LIST, MobileCoList } from './MobilePick';
 
 export const ROYALTY_RATE = 0.05;
@@ -32,7 +32,32 @@ const fx = (n: number, code?: string) => `${code && /^[A-Z]{3}$/.test(code) && c
  * ① 이 달 출고 금액: 주문 관리에서 '출고'(또는 완료) 처리된 주문의 ERP 출고승인 금액 (출고일 기준 달)
  * 출고 체크 전이면 ERP 승인이 났어도 아직 ② 패킹 중으로 봄 (패킹은 됐는데 아직 안 나간 것)
  */
-export function shippedIn(o: Order, month: string) {
+/** 직수출 업체: ON BOARD 체크했거나 적어 둔 ON BOARD 날짜가 이번 주(월~일) 안 · 지났으면 출항 = 출고 (그 날짜의 달) */
+const weekEnd = () => {
+  const d = new Date(Date.now() + 9 * 3600000);
+  d.setUTCDate(d.getUTCDate() + ((7 - d.getUTCDay()) % 7));
+  return d.toISOString().slice(0, 10);
+};
+const hasBoardInfo = (o: Order) => {
+  const sh = (o.bundle ? o.bundle.ship : o.ship) ?? {};
+  return !!(sh.onBoard || sh.onBoardDate || sh.etd);
+};
+export function onBoardDay(o: Order): string | null {
+  const sh = (o.bundle ? o.bundle.ship : o.ship) ?? {};
+  const d = (sh.onBoardDate || sh.etd || '').slice(0, 10);
+  if (sh.onBoard) return d || normDate(o.outDate) || (o.orderDate ?? '').slice(0, 10);
+  return sh.onBoardDate && sh.onBoardDate.slice(0, 10) <= weekEnd() ? sh.onBoardDate.slice(0, 10) : null;
+}
+export function shippedIn(o: Order, month: string, direct = false) {
+  // 직수출: 출항한 달에 승인 금액 전부 (승인 전이면 주문 금액)
+  // (ON BOARD · ETD 를 하나도 안 적은 옛 주문은 예전처럼 출고 체크 + ERP 출고일)
+  if (direct && !o.id.startsWith('erp-') && hasBoardInfo(o)) {
+    const day = onBoardDay(o);
+    if (!day || !day.startsWith(month)) return null;
+    const rows = (o.outRows ?? []).filter((r) => r.status === '출고승인');
+    if (rows.length) return { k: rows.reduce((a, r) => a + (r.k ?? 0), 0), f: rows.reduce((a, r) => a + (r.f ?? 0), 0), date: day };
+    return { k: o.amountKRW ?? 0, f: o.amountForeign ?? 0, date: day };
+  }
   if (!o.id.startsWith('erp-') && !isOrderDone(o)) return null;
   const rows = (o.outRows ?? []).filter((r) => r.status === '출고승인' && normDate(r.date).startsWith(month));
   if (rows.length) return { k: rows.reduce((a, r) => a + (r.k ?? 0), 0), f: rows.reduce((a, r) => a + (r.f ?? 0), 0), date: rows.map((r) => normDate(r.date)).sort().pop() };
@@ -43,8 +68,8 @@ export function shippedIn(o: Order, month: string) {
  * ② 패킹 중 금액: 주문은 들어갔고 아직 '출고' 체크 전인 주문 전부 (ERP 출고승인이 났어도)
  * 금액: 승인 났으면 승인 금액, 일부만 승인이면 예정 금액(전체), 아직이면 예정 금액
  */
-export function packingOf(o: Order) {
-  if (isOrderDone(o)) return null;
+export function packingOf(o: Order, direct = false) {
+  if (direct && hasBoardInfo(o) ? !!onBoardDay(o) || !!o.closed : isOrderDone(o)) return null;
   const partial = o.outStatus === 'partial';
   const k = partial ? o.planKRW ?? o.amountKRW ?? 0 : o.amountKRW ?? 0;
   const f = partial ? o.planForeign ?? o.amountForeign ?? 0 : o.amountForeign ?? 0;
@@ -157,7 +182,8 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
       companies
         .map((c) => {
           const orders = ordersOf(c);
-          const ship = orders.map((o) => ({ o, v: shippedIn(o, month) })).filter((x): x is { o: Order; v: NonNullable<ReturnType<typeof shippedIn>> } => !!x.v);
+          const direct = !isDomesticExport(c.exportForm); // 직수출 = ON BOARD 날짜 기준
+          const ship = orders.map((o) => ({ o, v: shippedIn(o, month, direct) })).filter((x): x is { o: Order; v: NonNullable<ReturnType<typeof shippedIn>> } => !!x.v);
           // 주문 관리에 없는 지난 출고 (ERP 직접) — 같은 EXP_NO 는 주문 관리 쪽만
           const known = new Set(orders.map((o) => String(o.expNo ?? '')).filter(Boolean));
           for (const code of c.storeCodes ?? []) {
@@ -181,7 +207,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
             }
           }
           // 지난 달은 이미 마감 → 패킹 중은 이번 달에만
-          const pack0 = (month < thisMonth() ? [] : orders).map((o) => ({ o, v: packingOf(o) })).filter((x): x is { o: Order; v: NonNullable<ReturnType<typeof packingOf>> } => !!x.v);
+          const pack0 = (month < thisMonth() ? [] : orders).map((o) => ({ o, v: packingOf(o, direct) })).filter((x): x is { o: Order; v: NonNullable<ReturnType<typeof packingOf>> } => !!x.v);
           // 수출 통화가 USD 가 아니면 외화를 USD 로 (출고일 · 주문일 환율), 원래 외화는 fo 에
           const cur = exportCur(c);
           const cv = (f: number, d?: string | null) => (cur === 'USD' || !f ? f : (toUsd(fx, cur, f, d) ?? f));
@@ -406,7 +432,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
           )}
           {open === 'pack' && (
             <OrderList
-              note={month < now ? '지난 달은 마감이라 패킹 중 금액은 넣지 않아요 (이번 달에만 보여요)' : '주문 들어갔고 아직 출고 체크 전인 주문 전부 (ERP 출고승인이 났어도) · 지금 기준'}
+              note={month < now ? '지난 달은 마감이라 패킹 중 금액은 넣지 않아요 (이번 달에만 보여요)' : '주문 들어갔고 아직 출고 전인 주문 전부 (직수출은 아직 출항 전 · ERP 출고승인이 났어도) · 지금 기준'}
               title="② 패킹 중 금액 — 아직 출고 체크 전인 주문"
               empty={month < now ? '지난 달은 마감 — 패킹 중 없음' : '패킹 중인 주문이 없어요.'}
               items={scope.flatMap((r) => r.pack.map((x) => ({ c: r.c, o: x.o, k: x.v.k, f: x.v.f, fo: (x.v as { fo?: number }).fo, cur: r.cur, extra: `${x.o.packing?.trim() || '—'}${x.v.approved ? ' · ERP 출고승인 (출고 체크 전)' : x.v.partial ? ' · 일부 승인' : ''}` })))}
@@ -466,7 +492,7 @@ export default function ExportPanel({ companies, view = 'table', mobile, hideTea
             </table>
           </div>
           <p className="muted small">
-            표는 원화 · 아래 작게 외화($) (주문은 ERP 원화·외화 금액, 로열티는 판매일마다 ECOS 매매기준율로 환산 · 주말·공휴일은 그 전 영업일 환율). ② 패킹 중은 이번 달에만 (아직 출고 체크 전인 주문 전부, ERP 승인 났어도) — 지난 달은 마감이라 빠져요.
+            표는 원화 · 아래 작게 외화($) · ① 출고는 직수출 = ON BOARD(출항) 날짜, 구매확인서 = 출고 체크 + ERP 출고일 (주문은 ERP 원화·외화 금액, 로열티는 판매일마다 ECOS 매매기준율로 환산 · 주말·공휴일은 그 전 영업일 환율). ② 패킹 중은 이번 달에만 (아직 출고 체크 전인 주문 전부, ERP 승인 났어도) — 지난 달은 마감이라 빠져요.
           </p>
         </>
       )}

@@ -71,18 +71,29 @@ export default function SalesPanel({ companies: myCos, allTeams }: { companies: 
     store.set(scopeKey, v);
   };
   // 조 화면에서 다른 조를 보면 그 조 업체를 불러옴 (읽기만)
-  const needOf = (t: string) => !leaderSpace && t !== viewTeam && (scope === 'all' || scope === t);
+  // 팀장님·이사님 개인 화면도 조 업체는 조 원본에서 (개인 공간에 복사된 업체는 매장코드가 빠져 있어서 판매 · 주문이 안 잡힘)
+  const personal = isPersonal(viewTeam) && !allTeams;
+  const needOf = (t: string) => (personal ? scope === 'all' || scope === t : !leaderSpace && t !== viewTeam && (scope === 'all' || scope === t));
   const s1 = useSpaceData('1', needOf('1') ? ['companies'] : []).data.companies;
   const s2 = useSpaceData('2', needOf('2') ? ['companies'] : []).data.companies;
   const s3 = useSpaceData('3', needOf('3') ? ['companies'] : []).data.companies;
   const companies0 = useMemo(() => {
-    if (leaderSpace) return scope === 'all' ? myCos : myCos.filter((c) => c.team === scope);
     const other: Record<string, Company[] | undefined> = { '1': s1, '2': s2, '3': s3 };
+    if (personal) {
+      const ts = (scope === 'all' ? [...TEAMS] : [scope]).filter((t) => (TEAMS as readonly string[]).includes(t));
+      const fromTeams = ts.flatMap((t) => (other[t] ?? []).map((c) => ({ ...c, team: t })));
+      const ids = new Set(fromTeams.map((c) => c.id));
+      const names = new Set(fromTeams.map((c) => `${c.team}|${c.name.trim()}`));
+      // 조 원본에 있는 업체(같은 id · 같은 조+이름)는 원본으로, 내 공간에만 있는 업체는 그대로
+      const mine = myCos.filter((c) => !ids.has(c.id) && !(c.team && names.has(`${c.team}|${c.name.trim()}`)) && (scope === 'all' || c.team === scope));
+      return [...fromTeams, ...mine];
+    }
+    if (leaderSpace) return scope === 'all' ? myCos : myCos.filter((c) => c.team === scope);
     const tagged = (t: string) => (t === viewTeam ? myCos.map((c) => ({ ...c, team: t })) : (other[t] ?? []).map((c) => ({ ...c, team: t })));
     if (scope === viewTeam) return myCos;
     if (scope === 'all') return TEAMS.flatMap((t) => tagged(t));
     return tagged(scope);
-  }, [leaderSpace, scope, myCos, s1, s2, s3, viewTeam]);
+  }, [leaderSpace, personal, scope, myCos, s1, s2, s3, viewTeam]);
   // 그외(구분)는 판매 · 수출에 안 나옴
   const companies = useMemo(() => companies0.filter((c) => c.kind !== 'other'), [companies0]);
   const scopeBox = (
