@@ -1044,7 +1044,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
                 return (
                   <tr key={`${o.team}|${o.id}`} style={bg ? { background: bg } : undefined} title={`${o.team}조 · ${o.name}${o.bundle ? ` · 묶음: ${o.bundle.name || '묶음'}` : ''}${o.note ? ` · ${o.note}` : ''}`}>
                     {cols.map((c, ci) => (
-                      <td key={c.key} data-r={ri} data-c={ci} style={selEdge(ri, ci, stk(c, rowBg(r)))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
+                      <td key={c.key} data-r={ri} data-c={ci} style={selEdge(ri, ci, stk(c, rowBg(r)))} className={[c.cls, admin && c.edit ? 'psh-in' : '', c.bl ? 'bl' : '', STICK[c.key] ? 'stk' : '', c.key === 'od' ? 'stk-end' : '', c.key === 'out' && r.stage < 3 ? 'psh-wait' : '', colW[c.key] && !STICK[c.key] ? 'cw' : '', inSel(ri, ci) ? 'sel' : ''].filter(Boolean).join(' ') || undefined} title={c.cell || (admin && c.edit) ? undefined : hint}>
                         {c.cell ? c.cell(r) : admin && c.edit ? c.edit(r) : c.text(r)}
                       </td>
                     ))}
