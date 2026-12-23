@@ -12279,3 +12279,29 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-title { margin: 0 0 12px; font-size: 17px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 .dt-title .muted { font-weight: 400; font-size: 12.5px; }
 .dt-chip-sep { width: 1px; align-self: stretch; background: #eadfdb; margin: 2px 4px; }
+/* 이사님 주간 할일: 보고방 칸과 개인 할일 칸 같은 모양 · 완료 열 맞춤 · 줄 높이 같게 */
+.dir-mode .task-table .c-who, .dir-mode .task-table .c-due { display: none; }
+.dir-mode .task-table .c-num { width: 62px; }
+.dir-mode .task-table .c-check { width: 56px; text-align: center !important; }
+.dir-mode .task-table .c-note { width: 450px; max-width: none; }
+.dir-mode .task-table .c-more { width: 90px; }
+.dir-mode .task-table tbody tr, .dt-t tbody tr { height: 42px; }
+.dir-mode .task-table td.c-check input, .dt-t td.dt-c-done input { width: 17px; height: 17px; margin: 0; vertical-align: middle; accent-color: #c23b4e; cursor: pointer; }
+.dt { margin-top: 18px; }
+.dt-card.group { padding: 0; }
+.dt-card .group-head .dt-hint { margin-left: auto; }
+.dt-card .dt-filters { padding: 0 18px 10px; margin: 0; }
+.dt-t { table-layout: fixed; }
+.dt-t th { font-size: 11px; color: var(--mut); font-weight: 500; padding: 5px 6px; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); background: var(--surface-2); white-space: nowrap; }
+.dt-t td { padding: 2px 6px; border-bottom: 1px solid var(--line-2); }
+.dt-t tr:last-child td { border-bottom: 0; }
+.dt-t .dt-c-em { width: 62px; text-align: center; }
+.dt-t .dt-c-done { width: 56px; text-align: center; padding-left: 6px; padding-right: 6px; }
+.dt-t .dt-c-kind { width: 130px; }
+.dt-t th:nth-child(5), .dt-t td:nth-child(5) { width: 320px; }
+.dt-t .dt-c-act { width: 90px; }
+.dt-t input:not([type=checkbox]) { padding: 4px 8px; }
+.dt-t .dt-kind { padding: 3px 6px; }
+.dt-ep-btn { width: 30px; height: 30px; }
+.dt-card .dt-empty { padding: 10px 18px; }
+@media (max-width: 700px) { .dt-t th:nth-child(5), .dt-t td:nth-child(5) { width: auto; } .dt-card .group-head .dt-hint { display: none; } }

@@ -62,17 +62,21 @@ export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'al
   const rows = (status === 'open' ? open : status === 'done' ? done : [...open, ...done]).filter(pass);
   return (
     <div className="dt">
-      <section className="card dt-card">
-        <h2 className="dt-title">
-          🙋 개인 할일 <span className="muted small">이모티콘(나라 국기 · 🧠 …)으로 나눠 보세요 — 위 칩을 누르면 그것만 보여요</span>
-        </h2>
+      <section className="group dt-card">
+        <header className="group-head">
+          <h2>🙋 개인 할일</h2>
+          <span className="muted small">
+            {open.length} 남음 / {all.length}
+          </span>
+          <span className="muted small dt-hint">이모티콘(나라 국기 · 🧠 …)이나 종류 칩을 누르면 그것만 보여요</span>
+        </header>
         <div className="dt-filters">
           <div className="dt-chips">
             <button type="button" className={`dt-chip ${!emojiF ? 'on' : ''}`} onClick={() => setEmojiF('')}>
-              전체 <b>{open.length}</b>
+              모두 보기
             </button>
             {used.map(([e, n]) => (
-              <button key={e} type="button" className={`dt-chip ${emojiF === e ? 'on' : ''}`} onClick={() => setEmojiF(emojiF === e ? '' : e)}>
+              <button key={e} type="button" title="남은 할일 수" className={`dt-chip ${emojiF === e ? 'on' : ''}`} onClick={() => setEmojiF(emojiF === e ? '' : e)}>
                 <span className="dt-em">{e}</span> <b>{n}</b>
               </button>
             ))}
@@ -83,7 +87,7 @@ export default function DirectorTodos({ status = 'all', q = '' }: { status?: 'al
             )}
             <span className="dt-chip-sep" />
             {KINDS.map((k) => (
-              <button key={k.key} type="button" className={`dt-kchip ${kindF === k.key ? 'on' : ''}`} style={{ color: k.color, background: kindF === k.key ? k.bg : undefined, borderColor: k.bg }} onClick={() => setKindF(kindF === k.key ? '' : k.key)}>
+              <button key={k.key} type="button" title="남은 할일 수" className={`dt-kchip ${kindF === k.key ? 'on' : ''}`} style={{ color: k.color, background: kindF === k.key ? k.bg : undefined, borderColor: k.bg }} onClick={() => setKindF(kindF === k.key ? '' : k.key)}>
                 {k.label} <b>{open.filter((t) => t.kind === k.key).length}</b>
               </button>
             ))}

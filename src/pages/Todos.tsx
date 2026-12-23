@@ -342,7 +342,7 @@ function TeamTodos({ director = false }: { director?: boolean }) {
   });
 
   return (
-    <div className="page">
+    <div className={`page ${director ? 'dir-mode' : ''}`}>
       <div className="page-head">
         <div>
           <h1>주간 할일</h1>
