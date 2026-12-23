@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { DATA_MODE } from '../data/store';
+import { usePeople } from './AddressBook';
+import { IT_SPACE, isPersonal } from '../lib/team';
+import { ROLE_NAME } from './AuthGate';
 
 type Stat = Record<string, number>;
 const kstDay = (back = 0) => new Date(Date.now() + 9 * 3600000 - back * 86400000).toISOString().slice(0, 10);
@@ -12,6 +15,18 @@ export default function ReadStats() {
   const [day, setDay] = useState(kstDay());
   const [st, setSt] = useState<Stat | null | 'none'>(null);
   const [busy, setBusy] = useState(false);
+  const { roles } = usePeople(true);
+  // s_ 키 = 그 화면(조 · 무역사무 · 개인 대시보드)에서 읽은 양 → 사람이 알아볼 이름으로
+  const spaceName = (k: string) => {
+    if (k === 'trade') return '무역사무';
+    if (k === IT_SPACE) return 'IT팀 (검토용)';
+    if (/^\d+$/.test(k)) return `${k}조`;
+    if (isPersonal(k)) {
+      const r = (roles ?? []).find((x) => x.space === k);
+      return r ? `${r.name || r.email.split('@')[0]} 개인 대시보드${ROLE_NAME[r.role] ? ` (${ROLE_NAME[r.role]})` : ''}` : `개인 대시보드 (${k})`;
+    }
+    return k;
+  };
   const load = async (d = day) => {
     setBusy(true);
     try {
@@ -103,14 +118,14 @@ export default function ReadStats() {
             <table className="settings-table">
               <thead>
                 <tr>
-                  <th>누가 (조 · 화면)</th>
+                  <th>어느 화면 (조 · 개인 대시보드)</th>
                   <th>읽기</th>
                 </tr>
               </thead>
               <tbody>
                 {rows('s_').map(([k, v]) => (
                   <tr key={k}>
-                    <td>{k}</td>
+                    <td title={k}>{spaceName(k)}</td>
                     <td>{v.toLocaleString()}</td>
                   </tr>
                 ))}
