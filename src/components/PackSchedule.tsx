@@ -192,6 +192,9 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       .filter((r) => {
         const s = q.trim().toLowerCase();
         if (!s) return true;
+        // 주문번호(ERP 수출번호) · 인보이스 번호로도 — 이미 받아 둔 주문 정보라 따로 불러오지 않음
+        const sn = s.replace(/[\s-]/g, '');
+        if (sn.length >= 3 && [r.o.expNo, r.o.invoiceNo, r.o.bundle?.invoiceNo].some((x) => (x ?? '').toLowerCase().replace(/[\s-]/g, '').includes(sn))) return true;
         return [r.o.name, r.o.note, r.o.storeCode, names[r.o.storeCode ?? ''], r.co?.name, r.o.bundle?.name].some((x) => (x ?? '').toLowerCase().includes(s));
       });
     // 주문 넣은 순서 (주문일 → 등록일 → 수출번호) · 최신이 맨 아래
@@ -814,7 +817,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
             </option>
           ))}
         </select>
-        <input className="search" placeholder="🔍 매장 · 업체 · 주문 · 매장코드" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="search" placeholder="🔍 매장 · 업체 · 주문 · 매장코드 · 주문번호" value={q} onChange={(e) => setQ(e.target.value)} />
         <button
           type="button"
           className={`psh-bbtn psh-fbtn-b ${hide.__bundle?.length ? 'on' : ''}`}
