@@ -134,9 +134,10 @@ export default function TradeShipping({ readOnly = false }: { readOnly?: boolean
 }
 
 function TradeShipBoard({ readOnly, viewExtra, viewPre }: { readOnly: boolean; viewExtra?: ReactNode; viewPre?: ReactNode }) {
-  const t1 = useSpaceData('1', ['orders', 'companies', 'claims']);
-  const t2 = useSpaceData('2', ['orders', 'companies', 'claims']);
-  const t3 = useSpaceData('3', ['orders', 'companies', 'claims']);
+  const [full, setFull] = useState(false); // '완료' · '전체' 탭을 누르면 옛날 주문까지 불러옴 (평소엔 최근 6개월)
+  const t1 = useSpaceData('1', ['orders', 'companies', 'claims'], { recent: !full });
+  const t2 = useSpaceData('2', ['orders', 'companies', 'claims'], { recent: !full });
+  const t3 = useSpaceData('3', ['orders', 'companies', 'claims'], { recent: !full });
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
   // 저장하자마자 바로 보이게 (서버에서 다시 오면 그걸로)
   const [patched, setPatched] = useState<Record<string, Tagged>>({});
@@ -198,7 +199,7 @@ function TradeShipBoard({ readOnly, viewExtra, viewPre }: { readOnly: boolean; v
   return (
     <>
       {err && <p className="warn small page">주문을 못 불러왔어요 (서버 규칙을 새로 올렸는지 확인 — deploy.bat): {err}</p>}
-      {loading && !orders.length ? <p className="muted small page">불러오는 중…</p> : <ShipBoard mode="trade" readOnly={readOnly} viewPre={viewPre} viewExtra={viewExtra} orders={orders} claims={claims} companies={companies} saveOrders={saveOrders} />}
+      {loading && !orders.length ? <p className="muted small page">불러오는 중…</p> : <ShipBoard mode="trade" readOnly={readOnly} viewPre={viewPre} viewExtra={viewExtra} orders={orders} claims={claims} companies={companies} saveOrders={saveOrders} onTab={(t) => setFull(t !== 'open')} />}
     </>
   );
 }

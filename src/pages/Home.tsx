@@ -240,10 +240,7 @@ export default function Home(_props: { go: (page: string) => void }) {
             <TodaySchedule />
           </div>
           <div className="dir-att">
-            <h2 className="dir-att-h">🏢 부서 출근 현황</h2>
-            <div className="team team-leader dir-roster">
-              <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders />
-            </div>
+            <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders title="🏢 부서 출근 현황" />
           </div>
         </section>
       )}

@@ -23,10 +23,21 @@ const sumOf = (rows: Row[]) => {
   return [...[...m.entries()].map(([c, n]) => money(c, n)), k ? `₩ ${Math.round(k).toLocaleString('en-US')}` : ''].filter(Boolean).join(' · ');
 };
 
+/** 위 칸 합계: 외화(통화별) 와 원화를 둘 다 */
+const sumBoth = (rows: Row[]) => {
+  const m = new Map<string, number>();
+  let k = 0;
+  for (const r of rows) {
+    if (r.f) m.set(r.cur, (m.get(r.cur) ?? 0) + r.f);
+    if (r.k) k += r.k;
+  }
+  return { fx: [...m.entries()].map(([c, n]) => money(c, n)).join(' · '), krw: k ? `₩ ${Math.round(k).toLocaleString('en-US')}` : '' };
+};
+
 export default function NewsFeed() {
-  const t1 = useSpaceData('1', ['orders', 'companies']);
-  const t2 = useSpaceData('2', ['orders', 'companies']);
-  const t3 = useSpaceData('3', ['orders', 'companies']);
+  const t1 = useSpaceData('1', ['orders', 'companies'], { recent: true });
+  const t2 = useSpaceData('2', ['orders', 'companies'], { recent: true });
+  const t3 = useSpaceData('3', ['orders', 'companies'], { recent: true });
   const sp = { '1': t1, '2': t2, '3': t3 } as const;
   const [wk, setWk] = useState(0); // 0 이번 주 · -1 지난주 · +1 다음 주
   const mon = addDays(weekStart(today()), wk * 7);
@@ -127,7 +138,16 @@ export default function NewsFeed() {
           {cols.map((c) => (
             <span key={c.key}>
               {c.label} <b className="nf-n">{fold(c.rows).length}</b>
-              {c.rows.length > 0 && <em className="nf-sum">{sumOf(c.rows)}</em>}
+              {c.rows.length > 0 &&
+                (() => {
+                  const b = sumBoth(c.rows);
+                  return (
+                    <em className="nf-sum">
+                      {b.fx && <span>{b.fx}</span>}
+                      <span className="nf-sum-k">{b.krw || '₩ —'}</span>
+                    </em>
+                  );
+                })()}
             </span>
           ))}
         </div>

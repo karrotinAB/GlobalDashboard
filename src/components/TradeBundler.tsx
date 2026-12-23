@@ -32,7 +32,8 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
       /* 무시 */
     }
   };
-  const sp = useSpaceData(team, ['orders', 'companies']);
+  const [showDone, setShowDone] = useState(false);
+  const sp = useSpaceData(team, ['orders', 'companies'], { recent: !showDone }); // '완료 · 출고된 주문도' 를 켜면 옛날 주문까지
   const [patched, setPatched] = useState<Record<string, Order>>({});
   const orders = useMemo(() => ((sp.data.orders as Order[] | undefined) ?? []).map((o) => patched[`${team}|${o.id}`] ?? o), [sp.data.orders, patched, team]);
   const companies = (sp.data.companies as Company[] | undefined) ?? [];
@@ -57,7 +58,6 @@ export default function TradeBundler({ tabs }: { tabs?: ReactNode }) {
     }
   });
   const [q, setQ] = useState('');
-  const [showDone, setShowDone] = useState(false);
   // ↗ 로 온 주문이 이미 출고 · 완료면 '완료 · 출고된 주문도' 를 켜 둠
   const focusOrder = orders.find((o) => o.id === focusId);
   const focusHidden = !!focusOrder && (focusOrder.closed || focusOrder.shipped);

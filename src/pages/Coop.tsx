@@ -114,9 +114,9 @@ export default function Coop() {
   const { myCompanies: ownCos, companyById: ownById } = useLookups();
   // 무역사무: 자기 공간엔 주문이 없어서 1~3조 주문 · 업체를 불러옴 (읽기만)
   const tradeView = access.role === 'trade';
-  const sp1 = useSpaceData('1', tradeView ? ['orders', 'companies'] : []);
-  const sp2 = useSpaceData('2', tradeView ? ['orders', 'companies'] : []);
-  const sp3 = useSpaceData('3', tradeView ? ['orders', 'companies'] : []);
+  const sp1 = useSpaceData('1', tradeView ? ['orders', 'companies'] : [], { recent: true });
+  const sp2 = useSpaceData('2', tradeView ? ['orders', 'companies'] : [], { recent: true });
+  const sp3 = useSpaceData('3', tradeView ? ['orders', 'companies'] : [], { recent: true });
   const data = useMemo(
     () => (tradeView ? { orders: [sp1, sp2, sp3].flatMap((x) => (x.data.orders as Order[] | undefined) ?? []) } : { orders: own.orders }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
