@@ -1090,8 +1090,9 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
             popCol.key === '__bundle'
               ? rows.reduce<Record<string, string>>((m, r) => {
                   // 묶음 찾기: 묶음 이름 + 그 묶음 주문의 업체명 · 매장코드로도
-                  const v = popCol.text(r) || BLANK;
-                  m[v] = `${m[v] ?? ''} ${r.co?.name ?? ''} ${r.o.storeCode ?? ''}`;
+                  // (묶음 없음)은 업체명으로 안 걸리게 — 안 그러면 묶음 아닌 주문까지 다 남음
+                  const v = popCol.text(r);
+                  if (v) m[v] = `${m[v] ?? ''} ${r.co?.name ?? ''} ${r.o.storeCode ?? ''}`;
                   return m;
                 }, {})
               : undefined
