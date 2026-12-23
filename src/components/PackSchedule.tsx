@@ -1086,6 +1086,16 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
           values={[...new Set(rows.map((r) => popCol.text(r) || BLANK))]}
           hidden={hide[popCol.key] ?? []}
           colors={popCol.key === '__bundle' ? bundleColor : undefined}
+          also={
+            popCol.key === '__bundle'
+              ? rows.reduce<Record<string, string>>((m, r) => {
+                  // 묶음 찾기: 묶음 이름 + 그 묶음 주문의 업체명 · 매장코드로도
+                  const v = popCol.text(r) || BLANK;
+                  m[v] = `${m[v] ?? ''} ${r.co?.name ?? ''} ${r.o.storeCode ?? ''}`;
+                  return m;
+                }, {})
+              : undefined
+          }
           onChange={(h) => setHide((m) => ({ ...m, [popCol.key]: h }))}
           onClose={() => setPop(null)}
         />
@@ -1097,7 +1107,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
 }
 
 /** 열 거르기 창: 값마다 체크 (엑셀 필터처럼) */
-function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: { x: number; y: number; label: string; values: string[]; hidden: string[]; colors?: Record<string, string>; onChange: (h: string[]) => void; onClose: () => void }) {
+/** also: 값마다 같이 찾을 글자 (묶음 → 업체명 · 매장코드) */
+function FilterPop({ x, y, label, values, hidden, colors, also, onChange, onClose }: { x: number; y: number; label: string; values: string[]; hidden: string[]; colors?: Record<string, string>; also?: Record<string, string>; onChange: (h: string[]) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState('');
   const before = useRef<string[]>(hidden);
@@ -1116,14 +1127,15 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
   const num = (v: string) => Number(v.replace(/[^\d.\-/]/g, '').replace('/', '.'));
   const teamOf = (v: string) => (colors ? /· (\d)조$/.exec(v)?.[1] ?? '9' : '');
   const sorted = [...values].sort((a, b) => teamOf(a).localeCompare(teamOf(b)) || (a === BLANK ? 1 : b === BLANK ? -1 : Number.isFinite(num(a)) && Number.isFinite(num(b)) && /\d/.test(a) && /\d/.test(b) ? num(a) - num(b) : a.localeCompare(b, 'ko')));
-  const list = sorted.filter((v) => !q.trim() || v.toLowerCase().includes(q.trim().toLowerCase()));
+  const hit = (v: string, s: string) => `${v} ${also?.[v] ?? ''}`.toLowerCase().includes(s);
+  const list = sorted.filter((v) => !q.trim() || hit(v, q.trim().toLowerCase()));
   const hid = new Set(hidden);
   return (
     <div className="psh-pop" ref={ref} style={{ left: x, top: Math.min(y, window.innerHeight - 340) }}>
       <b className="small">{label}</b>
       <input
         autoFocus
-        placeholder="🔍 값 찾기 (찾은 것만 남아요)"
+        placeholder={also ? '🔍 묶음 이름 · 업체명 찾기' : '🔍 값 찾기 (찾은 것만 남아요)'}
         value={q}
         onChange={(e) => {
           // 찾으면 바로 찾은 것만 남김 · 지우면 찾기 전으로
@@ -1131,7 +1143,7 @@ function FilterPop({ x, y, label, values, hidden, colors, onChange, onClose }: {
           if (!q.trim() && nq.trim()) before.current = hidden;
           setQ(nq);
           const s = nq.trim().toLowerCase();
-          onChange(s ? sorted.filter((v) => !v.toLowerCase().includes(s)) : before.current);
+          onChange(s ? sorted.filter((v) => !hit(v, s)) : before.current);
         }}
       />
       <div className="psh-pop-acts">
