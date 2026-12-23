@@ -50,7 +50,7 @@ const ACTS: { key: ActKey; label: string; icon: string; who: Who[]; hint: string
   { key: 'coop', label: '패킹 업무협조전 쓰기', icon: '🤝', who: ['pm'], hint: '업무협조전을 쓰고 여기서 ✓ 완료를 눌러 주세요' },
   { key: 'packing', label: '패킹 중', icon: '📦', who: ['pm', 'trade'], hint: '관리부 패킹 기다리는 중 (할 일 아님)', wait: true },
   { key: 'invoice', label: '인보이스 제작', icon: '📄', who: ['pm', 'trade'], hint: '패킹 끝남 — 인보이스 체크하면 빠져요' },
-  { key: 'received', label: '입금 받기', icon: '💰', who: ['pm'], hint: '출고 관리 실제 입금 칸에 금액을 쓰면 빠져요' },
+  { key: 'received', label: '입금 받기', icon: '💰', who: ['pm'], hint: '출고 관리 실제 입금 칸에 금액을 쓰거나 송금일자를 적으면 빠져요' },
   { key: 'fx', label: '외화정리', icon: '💱', who: ['pm', 'trade'], hint: '입금 받음 — 출고 관리 외화정리 ●' },
   { key: 'license', label: '수출면장', icon: '📑', who: ['pm', 'trade'], hint: '출고 관리 수출면장 ●' },
   { key: 'truck', label: '배차', icon: '🚚', who: ['pm', 'trade'], hint: '출고 관리 배차 ●' },
@@ -102,7 +102,9 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     if (!inShip) continue;
     // ── 출고 단계 (출고 승인된 묶음 · 주문)
     const purchase = isDomesticExport(co?.exportForm); // 외화정리 · 수출면장 · ON BOARD 없음
-    if (u.ship.received === undefined) {
+    // 입금: 출고 관리 '실제 입금' 금액, 또는 송금일자(= 실제 입금일, 패킹스케줄 · 출고 관리 외화정리 날짜)가 있으면 받은 것
+    const gotPaid = u.ship.received !== undefined || !!u.ship.fxDate;
+    if (!gotPaid) {
       if (approved.every((o) => stepOk(o, 'invoice'))) push('received', u, approved, shipHref(u));
     } else {
       for (const k of ['fx', 'license', 'truck'] as const) if (!u.ship[k] && !(purchase && k !== 'truck')) push(k, u, approved, shipHref(u));
@@ -111,7 +113,7 @@ function actionsOf(units: Unit[], coOf: (id: string | null) => Company | undefin
     //   관리부출고 ● 전 → 배차 칸 '출고 대기' (날짜만 쓴 건 예정일 수 있어서 ● 눌러야 넘어감)
     //   직수출: 출고 후 ON BOARD 전 → 배차 칸 '출항 대기' → ON BOARD 되면 C/O → 출고마감 → 결재서류
     //   구매확인서 · 특판: 출고되면 바로 결재서류
-    const truckDone = u.ship.received !== undefined && !!u.ship.truck && (purchase || (!!u.ship.fx && !!u.ship.license));
+    const truckDone = gotPaid && !!u.ship.truck && (purchase || (!!u.ship.fx && !!u.ship.license));
     if (!truckDone) continue;
     if (!approved.every((o) => o.shipped)) {
       push('truck', u, approved, shipHref(u), '출고 대기');
