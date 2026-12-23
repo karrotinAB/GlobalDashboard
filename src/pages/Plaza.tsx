@@ -265,9 +265,9 @@ export default function Plaza() {
   const me = (me0 ?? '').toLowerCase();
   const { data } = useStore();
   const { roles, contacts } = usePeople();
-  const t1 = useSpaceData('1', ['members', 'orders', 'companies']);
-  const t2 = useSpaceData('2', ['members', 'orders', 'companies']);
-  const t3 = useSpaceData('3', ['members', 'orders', 'companies']);
+  const t1 = useSpaceData('1', ['members', 'orders', 'companies'], { recent: true });
+  const t2 = useSpaceData('2', ['members', 'orders', 'companies'], { recent: true });
+  const t3 = useSpaceData('3', ['members', 'orders', 'companies'], { recent: true });
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
 
   // 1분마다 다시 (불 켜고 끄기 · 하늘 색)

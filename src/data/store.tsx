@@ -3,7 +3,7 @@ import { isAuditorSession } from '../lib/fsGuard';
 import type { CollectionName, Collections, Item } from '../types';
 import { createFirestoreBackend, createLocalBackend, emptyCollections, type Backend } from './backend';
 import { DEFAULT_TEAM, physName } from '../lib/team';
-import { collection, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { useAccess } from '../components/AuthGate';
 import { seedData } from './seed';
 import { db } from '../firebase';
@@ -156,16 +156,26 @@ export function useLookups() {
  * 다른 조 데이터 읽기 전용 구독 (팀장님·이사님 '조 현황'). 내 저장소와는 따로.
  * 로컬 모드는 그 조의 브라우저 저장 데이터를 읽음
  */
-export function useSpaceData(team: string, cols: CollectionName[]) {
+/** 여러 조를 같이 보는 화면: 주문은 최근 것만 (주문일이 이 날 이후) — 30분 넘게 닫았다 열 때마다 옛날 주문까지 전부 다시 읽지 않게
+ *  '완료' · '전체' 같은 걸 켜면 recent: false 로 전부 */
+export const RECENT_ORDER_DAYS = 183;
+const recentSince = () => new Date(Date.now() + 9 * 3600000 - RECENT_ORDER_DAYS * 86400000).toISOString().slice(0, 10);
+export function useSpaceData(team: string, cols: CollectionName[], opts: { recent?: boolean } = {}) {
+  const recent = !!opts.recent;
   const [data, setData] = useState<Partial<Collections>>({});
   const [error, setError] = useState<string | null>(null);
   // 서버와 아직 못 맞춘 컬렉션 (이 기기에 저장된 것만 보여주는 중 — 다른 사람과 숫자가 다를 수 있음)
   const [cached, setCached] = useState<Record<string, boolean>>({});
   const sig = cols.join(',');
+  const lastKey = useRef('');
   useEffect(() => {
-    setData({});
+    // 최근만 ↔ 전부 바꿀 때는 보던 걸 그대로 두고 (화면 깜빡임 · 탭 초기화 없이) 새 결과로 바꿔치기
+    if (lastKey.current !== `${team}|${sig}`) {
+      setData({});
+      setCached({});
+    }
+    lastKey.current = `${team}|${sig}`;
     setError(null);
-    setCached({});
     if (!sig) return; // 불러올 게 없음
     const list = sig.split(',') as CollectionName[];
     if (DATA_MODE === 'local') {
@@ -180,7 +190,7 @@ export function useSpaceData(team: string, cols: CollectionName[]) {
     }
     const unsubs = list.map((col) =>
       onSnapshot(
-        collection(db, physName(col, team)),
+        recent && col === 'orders' ? query(collection(db, physName(col, team)), where('orderDate', '>=', recentSince())) : collection(db, physName(col, team)),
         { includeMetadataChanges: true }, // 읽기는 안 늘어남 — '서버와 맞췄는지' 표시만 같이 받음
         (snap) => {
           setCached((prev) => (prev[col] === snap.metadata.fromCache ? prev : { ...prev, [col]: snap.metadata.fromCache }));
@@ -193,7 +203,7 @@ export function useSpaceData(team: string, cols: CollectionName[]) {
       ),
     );
     return () => unsubs.forEach((u) => u());
-  }, [team, sig]);
+  }, [team, sig, recent]);
   const ready = (sig.split(',') as CollectionName[]).every((c) => data[c] !== undefined);
   const { profiles } = useProfiles();
   const merged = useMemo(() => (data.members ? { ...data, members: (data.members as Member[]).map((m) => withProfile(m, profiles)) } : data), [data, profiles]);

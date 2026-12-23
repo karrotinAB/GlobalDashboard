@@ -38,9 +38,9 @@ const won = (n: number) => (n >= 100_000_000 ? `${(n / 100_000_000).toFixed(n >=
 
 export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs: ReactNode; title?: string }) {
   const access = useAccess();
-  const t1 = useSpaceData('1', ['orders', 'companies']);
-  const t2 = useSpaceData('2', ['orders', 'companies']);
-  const t3 = useSpaceData('3', ['orders', 'companies']);
+  const t1 = useSpaceData('1', ['orders', 'companies'], { recent: true });
+  const t2 = useSpaceData('2', ['orders', 'companies'], { recent: true });
+  const t3 = useSpaceData('3', ['orders', 'companies'], { recent: true });
   const spaces = { '1': t1, '2': t2, '3': t3 } as const;
   const [patched, setPatched] = useState<Record<string, T>>({});
   // 서버에서 그 조 주문 목록이 새로 오면 '내가 방금 고친 것' 은 버림 (안 그러면 다른 사람이 나중에 고친 게 내 화면에만 안 보임)

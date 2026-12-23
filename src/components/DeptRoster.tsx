@@ -26,7 +26,8 @@ const dur = (min: number) => {
 type Tab = 'lead' | '1' | '2' | '3' | 'trade';
 
 // leaders: 이사님 · 팀장님 탭도 (이사님 대시보드)
-export default function DeptRoster({ todayIso, nowMin, leaders = false }: { todayIso: string; nowMin: number; leaders?: boolean }) {
+export default function DeptRoster({ todayIso, nowMin, leaders = false, title }: { todayIso: string; nowMin: number; leaders?: boolean; title?: string }) {
+  const tile = !!title; // 이사님 홈: 제목 · 탭이 한 줄 + 깔끔한 타일 카드
   const [tab, setTab] = useState<Tab>(() => {
     try {
       const t = (localStorage.getItem('gd:rosterTab') as Tab) || (leaders ? 'lead' : '2');
@@ -56,7 +57,8 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false }: { toda
       : [...((team.data.members as Member[]) ?? [])].sort((a, b) => a.order - b.order);
 
   return (
-    <div className="roster">
+    <div className={`roster ${tile ? 'roster-tile' : ''}`}>
+      {tile && <h2 className="roster-title">{title}</h2>}
       <div className="roster-tabs">
         {leaders && (
           <button className={`cchip ${tab === 'lead' ? 'on' : ''}`} onClick={() => pick('lead')}>
@@ -76,7 +78,7 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false }: { toda
         leaderRoles.length ? (
           <div className="roster-grid">
             {leaderRoles.map((r) => (
-              <LeaderCard key={r.email} email={r.email} name={r.name} space={r.space!} todayIso={todayIso} nowMin={nowMin} />
+              <LeaderCard key={r.email} email={r.email} name={r.name} space={r.space!} todayIso={todayIso} nowMin={nowMin} tile={tile} />
             ))}
           </div>
         ) : (
@@ -89,7 +91,7 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false }: { toda
       ) : (
         <div className="roster-grid">
           {people.map((m) => (
-            <MiniCard key={m.id} m={m} r={attendanceOf(m, todayIso, [], data.memAttendance)} nowMin={nowMin} />
+            <MiniCard key={m.id} m={m} r={attendanceOf(m, todayIso, [], data.memAttendance)} nowMin={nowMin} tile={tile} />
           ))}
         </div>
       )}
@@ -98,16 +100,16 @@ export default function DeptRoster({ todayIso, nowMin, leaders = false }: { toda
 }
 
 /** 이사님 · 팀장님 카드: 그 사람 개인 공간의 담당자 카드 (없으면 이름만으로) */
-function LeaderCard({ email, name, space, todayIso, nowMin }: { email: string; name?: string; space: string; todayIso: string; nowMin: number }) {
+function LeaderCard({ email, name, space, todayIso, nowMin, tile }: { email: string; name?: string; space: string; todayIso: string; nowMin: number; tile?: boolean }) {
   const { data } = useStore();
   const sp = useSpaceData(space, ['members']);
   const list = (sp.data.members as Member[]) ?? [];
   const m: Member | undefined = list.find((x) => x.email?.toLowerCase() === email.toLowerCase()) ?? list[0];
   const card: Member = m ?? ({ id: email, name: name || email.split('@')[0], email, order: 0 } as Member);
-  return <MiniCard m={card} r={attendanceOf(card, todayIso, [], data.memAttendance)} nowMin={nowMin} />;
+  return <MiniCard m={card} r={attendanceOf(card, todayIso, [], data.memAttendance)} nowMin={nowMin} tile={tile} />;
 }
 
-function MiniCard({ m, r, nowMin }: { m: Member; r?: Attendance; nowMin: number }) {
+function MiniCard({ m, r, nowMin, tile }: { m: Member; r?: Attendance; nowMin: number; tile?: boolean }) {
   const out = !!r && r.status.includes('퇴근');
   const working = !!r && (r.status === '근무' || out);
   // 대체시차 · 반차 · 외출: 하루 종일 쉬는 게 아니라 일부 시간만 (예: '대체시차 10:00~11:00')
@@ -147,6 +149,32 @@ function MiniCard({ m, r, nowMin }: { m: Member; r?: Attendance; nowMin: number 
     tone = r.status === '근무전' ? 'none' : 'away';
   }
   const [t, p] = big.split(' ');
+  if (tile) {
+    // 상태 칩 + 출근 → 퇴근 + 하루 진행 막대
+    const chip = !r ? '정보 없음' : out ? '퇴근' : tone === 'on' ? (working ? '근무 중' : label) : r.status;
+    const s0 = r?.start ? toMin(r.start) : null;
+    const e0 = r?.end ? toMin(r.end) : null;
+    const pct = out ? 100 : working && s0 != null && e0 != null && e0 > s0 ? Math.max(0, Math.min(100, ((nowMin - s0) / (e0 - s0)) * 100)) : 0;
+    const times = r?.start && r?.end && (working || shift) ? `${ampm(r.start)} → ${ampm(r.end)}` : r?.period || (r?.status === '근무전' ? '아직 출근 전' : side);
+    return (
+      <div className={`rt-card ${tone}`} style={{ '--c': m.color || '#b38a7d' } as CSSProperties}>
+        <span className="rt-av">
+          <img src={characterSrc(charOf(m))} alt="" />
+        </span>
+        <div className="rt-main">
+          <div className="rt-top">
+            <b>{m.name}</b>
+            <span className={`rt-chip ${tone}`}>{chip}</span>
+          </div>
+          <span className="rt-times">{times || '\u00a0'}</span>
+          <span className="rt-bar">
+            <i style={{ width: `${pct}%` }} />
+          </span>
+          <span className="rt-left">{tone === 'on' && working ? side : out ? side : '\u00a0'}</span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`mini-card ${tone}`} style={{ '--c': m.color } as CSSProperties}>
       <div className="mini-band">

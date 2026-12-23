@@ -174,9 +174,9 @@ function PmTodo() {
 
 /** 무역사무 · 팀장님: 1~3조 주문 (이 칸을 열었을 때만 읽음) */
 function AllTeamsTodo({ track }: { track: boolean }) {
-  const t1 = useSpaceData('1', ['orders', 'companies']);
-  const t2 = useSpaceData('2', ['orders', 'companies']);
-  const t3 = useSpaceData('3', ['orders', 'companies']);
+  const t1 = useSpaceData('1', ['orders', 'companies'], { recent: true });
+  const t2 = useSpaceData('2', ['orders', 'companies'], { recent: true });
+  const t3 = useSpaceData('3', ['orders', 'companies'], { recent: true });
   const sp: Record<string, typeof t1> = { '1': t1, '2': t2, '3': t3 };
   const orders = useMemo(
     () => TEAMS.flatMap((t) => ((sp[t].data.orders as Order[] | undefined) ?? []).map((o) => ({ ...o, team: t }) as O)),

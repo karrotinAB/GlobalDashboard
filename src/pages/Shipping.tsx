@@ -99,7 +99,7 @@ export default function Shipping() {
 }
 
 /** 출고 관리 화면 (조 · 무역사무 같이 씀) */
-export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, readOnly = false, tabs, viewExtra, viewPre }: { mode: Mode; viewPre?: ReactNode; orders: Order[]; claims?: Claim[]; companies: Company[]; saveOrders: (os: Order[]) => Promise<void> | void; readOnly?: boolean; tabs?: ReactNode; viewExtra?: ReactNode }) {
+export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, readOnly = false, tabs, viewExtra, viewPre, onTab }: { mode: Mode; viewPre?: ReactNode; onTab?: (t: 'open' | 'done' | 'all') => void; orders: Order[]; claims?: Claim[]; companies: Company[]; saveOrders: (os: Order[]) => Promise<void> | void; readOnly?: boolean; tabs?: ReactNode; viewExtra?: ReactNode }) {
   const trade = mode === 'trade';
   const acc = useAccess();
   const me = acc.accountName || acc.email.split('@')[0] || '알 수 없음';
@@ -139,6 +139,12 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
     }
   });
   useLsTab(viewKey, (v) => setView(v === 'cal' ? 'cal' : 'list')); // 위쪽 탭 세부 메뉴에서 고를 때
+  // 달력에서 5달보다 더 예전 달을 보면 옛날 주문도 필요 → 전부 불러오게
+  const [calOld, setCalOld] = useState(false);
+  useEffect(() => {
+    onTab?.(calOld && view === 'cal' ? 'all' : tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, calOld, view]);
   const pickView = (v: 'list' | 'cal') => {
     setView(v);
     try {
@@ -570,6 +576,7 @@ export function ShipBoard({ mode, orders, claims = [], companies, saveOrders, re
           onLabel={(g, label) => saveShip(g, { calLabel: label || undefined })}
           onOpen={(g) => setCalPick(g.key)}
           kinds={kinds}
+          onMonth={(d) => setCalOld(d.getTime() < Date.now() - 150 * 86400000)}
         />
       ) : (
       <div className="card sh-card">
@@ -1009,11 +1016,15 @@ type CalEv = { date: string; kind: CalKind; text: string; g: Group };
 const KIND_LABEL: Record<CalEv['kind'], string> = { doc: 'DOC CLS', cargo: 'CARGO CLS', etd: 'ETD', eta: 'ETA', out: '출고' };
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function ShipCalendar({ groups, coName, onLabel, onOpen, kinds }: { groups: Group[]; coName: (id: string | null) => string; onLabel: (g: Group, label: string) => void; onOpen: (g: Group) => void; kinds: CalKind[] }) {
+function ShipCalendar({ groups, coName, onLabel, onOpen, kinds, onMonth }: { groups: Group[]; coName: (id: string | null) => string; onLabel: (g: Group, label: string) => void; onOpen: (g: Group) => void; kinds: CalKind[]; onMonth?: (d: Date) => void }) {
   const [month, setMonth] = useState(() => {
     const d = new Date();
     return new Date(d.getFullYear(), d.getMonth(), 1);
   });
+  useEffect(() => {
+    onMonth?.(month);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month]);
   const [edit, setEdit] = useState<{ key: string; v: string } | null>(null);
   // 휴대폰: 칸에는 색 점만 · 날짜를 누르면 아래에 그날 일정 목록
   const mobile = useIsMobile();

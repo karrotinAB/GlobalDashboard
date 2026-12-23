@@ -12279,3 +12279,46 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-title { margin: 0 0 12px; font-size: 17px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
 .dt-title .muted { font-weight: 400; font-size: 12.5px; }
 .dt-chip-sep { width: 1px; align-self: stretch; background: #eadfdb; margin: 2px 4px; }
+
+/* ── 이사님 홈 · 부서 출근 현황 (타일) ── */
+.dir-row .dir-sch { margin-top: 0; }
+.dir-row > * { min-width: 0; }
+.roster.roster-tile { height: 100%; padding: 18px 20px 20px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; align-items: center; gap: 14px 12px; border-radius: 22px; }
+.roster-tile .roster-title { margin: 0; font-size: 16px; font-weight: 800; color: var(--ink); }
+.roster-tile .roster-tabs { margin: 0; gap: 2px; padding: 3px; background: #f4ecea; border-radius: 999px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.roster-tile .roster-tabs .cchip { border: 0; background: transparent; padding: 5px 12px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; font-weight: 600; }
+.roster-tile .roster-tabs .cchip.on, .roster-tile .roster-tabs .cchip:first-child.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(90, 50, 40, 0.14); }
+.roster-tile > .roster-grid, .roster-tile > p { grid-column: 1 / -1; align-self: start; }
+.roster-tile .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.rt-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: #fff; border: 1px solid var(--line); min-width: 0; }
+.rt-av { flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 18%, #fff); }
+.rt-av img { width: 42px; height: 42px; object-fit: contain; }
+.rt-card.off .rt-av, .rt-card.none .rt-av { background: #f3eeec; }
+.rt-card.off .rt-av img, .rt-card.none .rt-av img { filter: grayscale(0.7); opacity: 0.75; }
+.rt-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rt-top { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.rt-top b { font-size: 14.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-chip { flex: none; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #f1ebe9; color: var(--mut); }
+.rt-chip.on { background: var(--olive-soft); color: var(--olive); }
+.rt-chip.on::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; vertical-align: 1px; }
+.rt-chip.away { background: #fbecd9; color: #b5651d; }
+.rt-times { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rt-bar { height: 4px; border-radius: 999px; background: #f1e9e6; overflow: hidden; }
+.rt-bar i { display: block; height: 100%; border-radius: inherit; background: var(--c); }
+.rt-card.off .rt-bar i { background: #cdbfbb; }
+.rt-left { font-size: 11px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) { .roster.roster-tile { grid-template-columns: 1fr; } .roster-tile .roster-grid { grid-template-columns: 1fr; } }
+/* 수출 매출 카드: 화면이 좁거나 글씨가 큰 PC에서도 금액이 카드 밖으로 안 나가게 — 카드 폭에 맞춰 글씨 크기 줄임 */
+.export-card { min-width: 0; overflow: hidden; container-type: inline-size; }
+.export-card .ec-amts { min-width: 0; max-width: 100%; }
+.export-card .ec-cell { min-width: 0; max-width: 100%; }
+.export-card .ec-amt { font-size: clamp(13px, 9.5cqi, 20px); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.export-card .ec-amt.fx { font-size: clamp(12px, 8cqi, 17px); }
+.export-card .ec-label, .export-card .ec-sub { overflow-wrap: anywhere; }
+
+/* NEWS FEED: 새 주문 | 출항 · 출고 사이 구분선 · 위 합계는 외화 + 원화 두 줄 */
+@media (min-width: 761px) {
+  .nf-row > :nth-child(3) { border-left: 1.5px solid #ead7d1; padding-left: 14px; margin-left: -2px; align-self: stretch; }
+}
+.nf-sum { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.nf-sum-k { font-size: 11.5px; color: #8a7470; }
