@@ -12236,3 +12236,6 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
   .dt-t td.dt-c-kind { grid-area: kind; width: auto; } .dt-t td:nth-child(5) { grid-area: note; } .dt-t td.dt-c-act { grid-area: act; width: auto; }
   .dt-ep-pop { width: 290px; }
 }
+/* 이사님 홈: Today's schedule 한 칸 · 부서 출근 현황 가로 전체 */
+.zones.zones-one { grid-template-columns: minmax(0, 1fr); }
+.team.team-leader.dir-roster { grid-template-columns: minmax(0, 1fr); }

@@ -74,7 +74,8 @@ service cloud.firestore {
     }
     function coKey(col) { return baseOf(col) == 'companies' ? 'id' : 'companyId'; }
     // 팀장님·이사님은 1~3조 데이터를 읽을 수 있음 ('조 현황')
-    function leaderCanRead(col) { return isLeader() && teamTag(col).matches('t[0-9]+'); }
+    //   + 이사님 홈 '부서 출근': 다른 팀장님 · 이사님 개인 공간의 담당자 카드 (members) 만
+    function leaderCanRead(col) { return isLeader() && (teamTag(col).matches('t[0-9]+') || (baseOf(col) == 'members' && teamTag(col).matches('p[a-z0-9]+'))); }
     // 이 공간의 관리자: 관리자, 또는 자기 개인 공간의 팀장님·이사님
     function ownsSpace(col) { return isAdmin() || (isLeader() && mySpace() != '' && teamTag(col) == mySpace()); }
 

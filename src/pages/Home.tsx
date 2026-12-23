@@ -20,6 +20,8 @@ import { CHARACTERS, characterSrc, Modal, Ring, charOf } from '../components/ui'
 const HOME_TZ = 'Asia/Seoul';
 // 휴대폰에서만 쓰는 시계 지도 (지도 데이터는 그때만 불러옴)
 import NowTodo from '../components/NowTodo';
+import { usePeople } from '../components/AddressBook';
+import { useSpaceCheckRole } from '../lib/reports';
 const ClockMap = lazyPage(() => import('../components/ClockMap'));
 
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
@@ -160,6 +162,9 @@ export default function Home(_props: { go: (page: string) => void }) {
   const { data, save } = useStore();
   const access = useAccess();
   const [deptView, flipDept] = useDeptView(); // 우리 팀 오늘 ↔ 우리 부서 오늘
+  // 이사님 대시보드: Today's schedule + 부서 출근 현황 (이사님 · 팀장님 포함) · 지금 할일 · 판매 데이터만
+  const { roles: spacePeople } = usePeople(isPersonal(access.viewTeam) && access.role === 'admin');
+  const director = useSpaceCheckRole(access.role, access.viewTeam, spacePeople) === 'director';
   // 이사님 · 팀장님 대시보드는 '우리 부서 오늘' 없음 (오른쪽에 부서원 출퇴근이 이미 있어서)
   const deptOn = deptView && !isPersonal(access.viewTeam);
   const { members, companies, myCompanies, hasMirror } = useLookups();
@@ -224,9 +229,21 @@ export default function Home(_props: { go: (page: string) => void }) {
 
   return (
     <div className="page">
-      <Hero title={`${access.viewLabel} Dashboard`} />
+      <Hero title={`${access.viewLabel} Dashboard`} scheduleOnly={director} />
+
+      {director && (
+        <section className="section">
+          <div className="section-head">
+            <h2>🏢 부서 출근 현황</h2>
+          </div>
+          <div className="team team-leader dir-roster">
+            <DeptRoster todayIso={todayIso} nowMin={seoul.h * 60 + seoul.mi} leaders />
+          </div>
+        </section>
+      )}
 
       {/* 우리 팀 오늘 */}
+      {!director && (
       <section className="section">
         <div className="section-head">
           <h2>👋 {deptOn ? '우리 부서 오늘' : isPersonal(access.viewTeam) ? '오늘의 나' : '우리 팀 오늘'}</h2>
@@ -267,14 +284,15 @@ export default function Home(_props: { go: (page: string) => void }) {
         </div>
         )}
       </section>
+      )}
 
-
-      <WorldClocks defaults={defaultClocks} picked={picked} onSave={saveClocks} where={myCard ? `${myCard.name} 계정에 저장돼요` : `이 브라우저에 ${access.viewLabel} 화면용으로 저장돼요`} />
+      {!director && <WorldClocks defaults={defaultClocks} picked={picked} onSave={saveClocks} where={myCard ? `${myCard.name} 계정에 저장돼요` : `이 브라우저에 ${access.viewLabel} 화면용으로 저장돼요`} />}
 
       {/* ✅ 지금 할일: 각 조 홈 = 그 조 주문 (관리자도 그 조 페이지에서만 그 조) · 📊 지금 우리 주문: 팀장님 · 이사님 홈 = 1~3조 */}
       {!access.auditor && ((TEAMS as readonly string[]).includes(access.viewTeam) ? <NowTodo mode="pm" /> : isPersonal(access.viewTeam) && (access.role === 'lead' || access.role === 'director') ? <NowTodo mode="track" /> : null)}
 
 
+      {!director && (
       <section className="section">
         <div className="section-head">
           <h2>🗂️ 업체 tracking</h2>
@@ -320,6 +338,7 @@ export default function Home(_props: { go: (page: string) => void }) {
           </div>
         ))}
       </section>
+      )}
 
       <SalesPanel companies={companies} />
 
@@ -719,7 +738,7 @@ function TodaySchedule() {
 }
 
 /** 제목 + 인사 + TODAY / THIS WEEK 구역 (2조 홈, 무역사무 홈 같이 씀) */
-export function Hero({ title }: { title: string }) {
+export function Hero({ title, scheduleOnly = false }: { title: string; scheduleOnly?: boolean }) {
   const now = useNow();
   const seoul = tzParts(now, HOME_TZ);
   const todayIso = today();
@@ -751,6 +770,13 @@ export function Hero({ title }: { title: string }) {
           📅 달력
         </a>
       </div>
+      {scheduleOnly ? (
+        <div className="zones zones-one">
+          <div className="zone zone-week">
+            <TodaySchedule />
+          </div>
+        </div>
+      ) : (
       <div className="zones">
         <div className="zone zone-today">
           <span className="zone-tag">TODAY</span>
@@ -800,6 +826,7 @@ export function Hero({ title }: { title: string }) {
           }
         />
       </div>
+      )}
     </header>
     </>
   );

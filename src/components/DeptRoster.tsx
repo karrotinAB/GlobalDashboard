@@ -23,12 +23,14 @@ const dur = (min: number) => {
   return h && m ? `${h}시간 ${m}분` : h ? `${h}시간` : `${m}분`;
 };
 
-type Tab = '1' | '2' | '3' | 'trade';
+type Tab = 'lead' | '1' | '2' | '3' | 'trade';
 
-export default function DeptRoster({ todayIso, nowMin }: { todayIso: string; nowMin: number }) {
+// leaders: 이사님 · 팀장님 탭도 (이사님 대시보드)
+export default function DeptRoster({ todayIso, nowMin, leaders = false }: { todayIso: string; nowMin: number; leaders?: boolean }) {
   const [tab, setTab] = useState<Tab>(() => {
     try {
-      return (localStorage.getItem('gd:rosterTab') as Tab) || '2';
+      const t = (localStorage.getItem('gd:rosterTab') as Tab) || (leaders ? 'lead' : '2');
+      return t === 'lead' && !leaders ? '2' : t;
     } catch {
       return '2';
     }
@@ -43,15 +45,24 @@ export default function DeptRoster({ todayIso, nowMin }: { todayIso: string; now
   };
   const { data } = useStore();
   // 조 담당자는 그 조 저장소에서 (팀장님·이사님은 읽기 가능), 무역사무는 공용
-  const team = useSpaceData(tab === 'trade' ? '2' : tab, ['members']);
+  const team = useSpaceData(tab === 'trade' || tab === 'lead' ? '2' : tab, tab === 'lead' ? [] : ['members']);
+  const { roles } = usePeople(leaders);
+  const leaderRoles = (roles ?? []).filter((r) => (r.role === 'director' || r.role === 'lead') && r.space).sort((a, b) => (a.role === 'director' ? 0 : 1) - (b.role === 'director' ? 0 : 1));
   const people: Member[] =
-    tab === 'trade'
+    tab === 'lead'
+      ? []
+      : tab === 'trade'
       ? [...data.tradeMembers].sort((a, b) => a.order - b.order)
       : [...((team.data.members as Member[]) ?? [])].sort((a, b) => a.order - b.order);
 
   return (
     <div className="roster">
       <div className="roster-tabs">
+        {leaders && (
+          <button className={`cchip ${tab === 'lead' ? 'on' : ''}`} onClick={() => pick('lead')}>
+            이사님 · 팀장님
+          </button>
+        )}
         {TEAMS.map((t) => (
           <button key={t} className={`cchip ${tab === t ? 'on' : ''}`} onClick={() => pick(t)}>
             {teamLabel(t)}
@@ -61,7 +72,17 @@ export default function DeptRoster({ todayIso, nowMin }: { todayIso: string; now
           무역사무
         </button>
       </div>
-      {tab !== 'trade' && !team.ready ? (
+      {tab === 'lead' ? (
+        leaderRoles.length ? (
+          <div className="roster-grid">
+            {leaderRoles.map((r) => (
+              <LeaderCard key={r.email} email={r.email} name={r.name} space={r.space!} todayIso={todayIso} nowMin={nowMin} />
+            ))}
+          </div>
+        ) : (
+          <p className="muted small">이사님 · 팀장님 계정을 못 찾았어요.</p>
+        )
+      ) : tab !== 'trade' && !team.ready ? (
         <p className="muted small">불러오는 중…</p>
       ) : people.length === 0 ? (
         <p className="muted small">아직 담당자가 없어요.</p>
@@ -74,6 +95,16 @@ export default function DeptRoster({ todayIso, nowMin }: { todayIso: string; now
       )}
     </div>
   );
+}
+
+/** 이사님 · 팀장님 카드: 그 사람 개인 공간의 담당자 카드 (없으면 이름만으로) */
+function LeaderCard({ email, name, space, todayIso, nowMin }: { email: string; name?: string; space: string; todayIso: string; nowMin: number }) {
+  const { data } = useStore();
+  const sp = useSpaceData(space, ['members']);
+  const list = (sp.data.members as Member[]) ?? [];
+  const m: Member | undefined = list.find((x) => x.email?.toLowerCase() === email.toLowerCase()) ?? list[0];
+  const card: Member = m ?? ({ id: email, name: name || email.split('@')[0], email, order: 0 } as Member);
+  return <MiniCard m={card} r={attendanceOf(card, todayIso, [], data.memAttendance)} nowMin={nowMin} />;
 }
 
 function MiniCard({ m, r, nowMin }: { m: Member; r?: Attendance; nowMin: number }) {
