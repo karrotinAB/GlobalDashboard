@@ -164,6 +164,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
   const [teamF, setTeamF] = useState('');
   const [q, setQ] = useState('');
   const today = iso(new Date());
+  const weekEnd = addDays(today, (7 - new Date(`${today}T00:00:00`).getDay()) % 7); // 이번 주 일요일
 
   const base = useMemo(() => {
     return orders
@@ -175,8 +176,8 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const shipDate = (o.bundle?.shipDate || o.shipDate || '').slice(0, 10);
         const domestic = isDomesticExport(co?.exportForm);
         const plannedOut = domestic ? shipDate || undefined : ship.etd;
-        // 직수출 출항: ON BOARD 체크했거나, 적어 둔 ON BOARD 날짜가 오늘까지일 때만 (앞날짜는 예정일 뿐)
-        const onBoarded = !!ship.onBoard || (!!ship.onBoardDate && ship.onBoardDate.slice(0, 10) <= today);
+        // 직수출 출항: ON BOARD 체크했거나, 적어 둔 ON BOARD 날짜가 이번 주(월~일) 안이거나 지났으면 (다음 주부터는 예정)
+        const onBoarded = !!ship.onBoard || (!!ship.onBoardDate && ship.onBoardDate.slice(0, 10) <= weekEnd);
         const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : onBoarded ? ship.onBoardDate || ship.etd : undefined;
         const outDone = o.arch || (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : onBoarded;
         const stage = outDone ? 3 : o.outStatus === 'approved' || stepSkipped(o, 'erp') ? 2 : 1; // ERP 등록 불필요(✕) 주문은 출고 승인 없이 바로 패킹 단계로
@@ -185,7 +186,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const plan = packDone ?? toIso(o.packing) ?? addDays(start, 14);
         return { o, co, cur, domestic, plannedOut, stage, start, plan, packDone, outDay, fxDate: ship.fxDate, region: o.arch?.reg || regions[o.storeCode ?? ''] || '' };
       });
-  }, [orders, coById, regions, today]);
+  }, [orders, coById, regions, today, weekEnd]);
   const rows = useMemo(() => {
     const out = base
       .filter((r) => (range === 'all' ? true : r.stage === Number(range)))
