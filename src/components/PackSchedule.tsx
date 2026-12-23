@@ -286,6 +286,12 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       })),
     );
   const saveAmt = (o: T, k: 'amountForeign' | 'amountKRW', v?: number) => save(o, { [k]: v, amountSource: 'manual' });
+  /** 아직 출고 칸 전: 직수출인데 관리부 출고는 됐으면 '12/21 출고 · 출항 대기' · 아니면 '12/27 예정' (ETD · 관리부 출고 예정일) */
+  const outWait = (r: { o: T; domestic: boolean; plannedOut?: string }) => {
+    const sd = (r.o.bundle?.shipDate || r.o.shipDate || '').slice(0, 10);
+    if (!r.domestic && sd && r.o.shipped) return `${md(sd)} 출고 · 출항 대기`;
+    return r.plannedOut ? `${md(r.plannedOut)} 예정` : '';
+  };
   // ↗ 그 주문으로: 무역사무 = 주문 묶기 · 관리자 = 어느 조든 (그 조로 바꿔서) · 조원 = 내 조 주문만
   const admin = access.role === 'admin' || DATA_MODE === 'local'; // '일반 유저로 보기' 중이면 조원 화면 그대로 (못 고침)
   const canGo = (o: T) => !o.arch && (!!onBundle || admin || o.team === access.viewTeam);
@@ -367,12 +373,12 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
       label: '출고일자',
       g: 3,
       cls: 'c',
-      text: (r) => (r.stage === 3 ? md(r.outDay) : ''),
+      text: (r) => (r.stage === 3 ? md(r.outDay) : outWait(r)),
       // 관리자: 출고일자를 넣으면 출고 칸으로 넘어감 — 직수출 = ON BOARD 날짜 · 구매확인서/특판 = 관리부 출고일 (출고 관리 · 주문 관리와 같이 바뀜)
       edit: (r) => (
         <DateIn
           v={r.stage === 3 ? r.outDay : undefined}
-          ph={r.stage < 3 && r.plannedOut ? `${md(r.plannedOut)} 예정` : undefined}
+          ph={r.stage < 3 ? outWait(r) || undefined : undefined}
           onSave={(v) => void (r.domestic ? saveShipDate(r.o, v) : saveShip(r.o, (s) => ({ ...s, onBoard: !!v, onBoardDate: v || undefined })))}
         />
       ),

@@ -12384,3 +12384,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-card .dt-t { border-radius: 0 0 var(--r) var(--r); }
 .dt-chip-hint { font-size: 12px; color: #a8958f; align-self: center; padding: 0 4px; }
 .dir-left { gap: 16px; }
+.psh-t td.psh-wait { color: #a8958f; font-size: 11.5px; white-space: nowrap; } /* 출고일자: 아직 출고 칸 전 (예정 · 출항 대기) */
