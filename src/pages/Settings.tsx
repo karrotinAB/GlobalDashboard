@@ -1,8 +1,6 @@
 import CompanyShareSection from '../components/CompanyShareSection';
 import MarketingMembers from '../components/MarketingMembers';
 import GuidePicker from '../components/GuidePicker';
-import { lazy, Suspense } from 'react';
-const DirectorReview = lazy(() => import('../components/DirectorReview'));
 import { useLsTab } from '../lib/lsTab';
 import { startPresent } from '../components/PresentMode';
 import { SALES_CURRENCIES } from '../lib/sales';
@@ -203,8 +201,6 @@ export default function Settings({ side = 'team' }: { side?: 'team' | 'trade' })
           </button>
         </section>
       )}
-      {/* 🎛 이사님 발표용 페이지: 이사님 전용 화면 정하기 (표시 + 메모) */}
-      {admIn('show') && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && <DirectorReviewCard />}
       {/* 📘 글사부 설명 모드: 모든 페이지 · 기능 설명 — 목차에서 고른 장만 */}
       {admIn('show') && (((access.realRole ?? access.role) === 'admin' && !access.auditor) || access.role === null) && (
         <section className="card">
@@ -362,7 +358,7 @@ const ADM_GROUPS: { key: AdmGroup; label: string; hint: string }[] = [
   { key: 'users', label: '👥 사용자 · 권한', hint: '대시보드 사용자 · 권한' },
   { key: 'erp', label: '🔌 ERP · 판매 데이터', hint: '판매 데이터 API · 환율 · 지난 수출 데이터 · 주문 이름 자동' },
   { key: 'link', label: '📅 mem · 캘린더', hint: 'mem 근태 자동 가져오기 · 구글 캘린더' },
-  { key: 'show', label: '🎤 발표 · 설명', hint: 'IT 발표 모드 · 이사님 발표용 페이지 · 글사부 설명 모드' },
+  { key: 'show', label: '🎤 발표 · 설명', hint: 'IT 발표 모드 · 글사부 설명 모드' },
   { key: 'stat', label: '📊 사용량', hint: '사이트 읽기 측정' },
 ];
 
@@ -1454,19 +1450,6 @@ function OrderNameAdmin() {
           </tbody>
         </table>
       )}
-    </section>
-  );
-}
-
-/** 🎛 이사님 발표용 페이지 열기 카드 */
-function DirectorReviewCard() {
-  const [open, setOpen] = useState(false);
-  return (
-    <section className="card">
-      <h2>🎛 이사님 발표용 페이지</h2>
-      <p className="muted small">이사님께 보이는 페이지 · 안 보이는 페이지를 한 장씩 보여 주며 유지 / 빼기 / 옮기기 / 보이게 추가를 표시하고 메모해요. 끝나면 메모를 한눈에 보고 복사할 수 있어요.</p>
-      <button className="primary" onClick={() => setOpen(true)}>🎛 발표 시작</button>
-      {open && <Suspense fallback={null}><DirectorReview onClose={() => setOpen(false)} /></Suspense>}
     </section>
   );
 }

@@ -316,9 +316,6 @@ service cloud.firestore {
     // 도구함 › 코드따기: 공식은 모두 쓰기 · 형식 엑셀 / 08 코드 목록은 관리자만 올림
     match /codeFormulas/{id} { allow read, write: if isAny(); }
     match /codeTool/{id} { allow read: if isAny(); allow write: if isAdmin(); }
-    match /adminNotes/{id} {
-      allow read, write: if isAdmin();
-    }
     // 패킹스케줄: 엑셀로 올린 옛날 줄 (연도별 문서) — 보기는 모두, 고치기는 관리자
     match /packArchive/{y} {
       allow read: if isAny();
