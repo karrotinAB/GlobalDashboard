@@ -68,7 +68,7 @@ export default function NewsFeed() {
         const ship = (o.bundle ? o.bundle.ship : o.ship) ?? {};
         const shipDate = (o.bundle?.shipDate || o.shipDate || '').slice(0, 10);
         const day = domestic ? shipDate : (ship.onBoardDate || ship.etd || '').slice(0, 10);
-        const done = domestic ? !!o.shipped : !!(ship.onBoard || ship.onBoardDate);
+        const done = domestic ? !!o.shipped : !!ship.onBoard || (!!ship.onBoardDate && ship.onBoardDate.slice(0, 10) <= today()); // 앞날짜 ON BOARD 는 예정
         if (inWk(day)) outs.push({ ...base, key: `o${t}${o.id}`, date: day, done });
       }
     }

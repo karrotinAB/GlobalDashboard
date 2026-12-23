@@ -175,8 +175,10 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const shipDate = (o.bundle?.shipDate || o.shipDate || '').slice(0, 10);
         const domestic = isDomesticExport(co?.exportForm);
         const plannedOut = domestic ? shipDate || undefined : ship.etd;
-        const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : ship.onBoard || ship.onBoardDate ? ship.onBoardDate || ship.etd : undefined;
-        const outDone = o.arch || (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : !!(ship.onBoard || ship.onBoardDate);
+        // 직수출 출항: ON BOARD 체크했거나, 적어 둔 ON BOARD 날짜가 오늘까지일 때만 (앞날짜는 예정일 뿐)
+        const onBoarded = !!ship.onBoard || (!!ship.onBoardDate && ship.onBoardDate.slice(0, 10) <= today);
+        const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : onBoarded ? ship.onBoardDate || ship.etd : undefined;
+        const outDone = o.arch || (o.orderDate ?? '').slice(0, 10) < OLD_BEFORE ? true : domestic ? !!o.shipped : onBoarded;
         const stage = outDone ? 3 : o.outStatus === 'approved' || stepSkipped(o, 'erp') ? 2 : 1; // ERP 등록 불필요(✕) 주문은 출고 승인 없이 바로 패킹 단계로
         const start = (o.acceptDate || o.orderDate || '').slice(0, 10);
         const packDone = packShownOf(o);
