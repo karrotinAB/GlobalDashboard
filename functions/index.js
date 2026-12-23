@@ -1300,3 +1300,20 @@ export const officeBoard = onCall({ region: REGION }, async (req) => {
   const att = attSnap.docs.map((d) => d.data());
   return { today, people, attendance: att.map((a) => ({ name: a.name, date: a.date, status: a.status, start: a.start ?? null, end: a.end ?? null, period: a.period ?? null })) };
 });
+
+// 📣 마케팅 달력 → '마케팅' 업체 주간 할일 (일정을 올리거나 고치면 바로)
+import { syncMktTask, syncAllMktTasks } from './mktTasks.js';
+export const mktTaskSync = onDocumentWritten({ document: 'mkt/{id}', region: REGION }, async (ev) => {
+  const after = ev.data?.after?.exists ? ev.data.after.data() : null;
+  const before = ev.data?.before?.exists ? ev.data.before.data() : null;
+  if ((after ?? before)?.kind !== 'post') return;
+  try {
+    await syncMktTask(db, ev.params.id, after);
+  } catch (e) {
+    logger.error('mktTaskSync', e);
+  }
+});
+export const mktTasksSyncAll = onCall({ region: REGION, timeoutSeconds: 300 }, async (req) => {
+  if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만');
+  return syncAllMktTasks(db);
+});

@@ -11533,7 +11533,7 @@ mark.mk-hl { background: #fff1a8; color: inherit; padding: 0 2px; border-radius:
 .mkt-msg { color: #23703a; white-space: nowrap; }
 @media (max-width: 760px) { .mkt-bar { flex-wrap: wrap; } }
 /* 마케팅 달력: 예전 기록 CSV 넣기 (관리자) */
-.mkci-open { display: flex; justify-content: flex-end; margin: -8px 0 4px; }
+.mkci-open { display: flex; justify-content: flex-end; margin: -8px 0 4px; gap: 14px; }
 .mkci { width: min(640px, 94vw); }
 .mkci-h { margin: 14px 0 6px; font-weight: 700; }
 .mkci-map { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
@@ -12352,7 +12352,7 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .nf-sum-k { font-size: 11.5px; color: #8a7470; }
 /* 이사님 홈: 원래 부서 출근 카드로 · 왼쪽에 빨간 TODAY + 일정 · 인사말과 카드 사이 좁게 */
 .hero.hero-tight { margin-bottom: 0; }
-.hero.hero-tight .hero-greet-row { margin-bottom: 4px; }
+.hero.hero-tight .hero-greet-row { margin: 6px 0 14px; min-height: 40px; } /* 다른 홈과 같은 간격 (달력 버튼이 없어도 같은 높이) */
 .dir-row { align-items: start; }
 .dir-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; margin-top: 33px; }
 .dir-left .dir-sch { margin-top: 0; flex: 1; }
@@ -12383,3 +12383,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .dt-card.group { overflow: visible; }
 .dt-card .dt-t { border-radius: 0 0 var(--r) var(--r); }
 .dt-chip-hint { font-size: 12px; color: #a8958f; align-self: center; padding: 0 4px; }
+.dir-left { gap: 16px; }

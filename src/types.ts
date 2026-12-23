@@ -74,6 +74,7 @@ export interface Task {
   reportTeam?: string;
   linkedReportId?: string; // 직접 연결한 보고방 보고 (📑↗ 로 그 보고로)
   emoji?: string; // 이사님 할일: 맨 앞 이모티콘 (나라 국기 · 🧠 …)
+  mktId?: string; // 📣 마케팅 달력 일정에서 자동으로 만든 할일 (서버가 제목 · 날짜 · 업로드 완료를 맞춤)
   kind?: TaskKind; // 이사님 할일: 종류
   order: number;
   createdAt: string; // YYYY-MM-DD

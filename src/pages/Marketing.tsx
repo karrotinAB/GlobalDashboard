@@ -2,6 +2,9 @@
 //   달력 칸을 누르면 일정 추가: 업로드 · 미팅 · 촬영 · 이벤트 — 종류마다 쓰는 칸이 다름
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useAccess } from '../components/AuthGate';
+import { httpsCallable } from 'firebase/functions';
+import { functions } from '../firebase';
+import { DATA_MODE } from '../data/store';
 import { isToolAdmin } from '../components/ToolsMenu';
 import { deleteMkt, ETYPES, etypeOf, FORMATS, MKT_OPEN, PLATFORMS, saveMkt, tagOf, useMkt, useMktConfig, type MktItem, type MktKind } from '../lib/marketing';
 import { useNameOf } from '../components/AddressBook';
@@ -160,6 +163,18 @@ function Pipeline({ posts, projects, month, setMonth, canEdit, onEdit, canImport
         <div className="mkci-open">
           <button className="link small" onClick={() => setImporting(true)} title="관리자에게만 보여요">
             📥 예전 기록 CSV로 넣기
+          </button>
+          <button
+            className="link small"
+            title="관리자에게만 보여요 — 일정은 올리거나 고칠 때마다 자동으로 맞춰져요. 이건 처음 한 번 (최근 60일 ~ 앞으로)"
+            onClick={() => {
+              if (DATA_MODE === 'local') return alert('로컬 모드에서는 안 돼요');
+              void httpsCallable<unknown, { error?: string; team?: string; created?: number; updated?: number; deleted?: number }>(functions, 'mktTasksSyncAll', { timeout: 300000 })({})
+                .then(({ data: r }) => alert(r.error ?? `${r.team}조 '마케팅' 할일: 새로 ${r.created}개 · 고침 ${r.updated}개 · 지움 ${r.deleted}개`))
+                .catch((e) => alert(`못 맞췄어요 — deploy.bat 을 돌렸는지 확인해 주세요 (${e.message})`));
+            }}
+          >
+            🔄 '마케팅' 할일 맞추기
           </button>
         </div>
       )}
