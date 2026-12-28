@@ -54,8 +54,9 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
 
   const now = new Date();
   const today = iso(now);
-  const dow = (now.getDay() + 6) % 7; // 월=0
-  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+  // 주간보고 한 주 = 토 ~ 금 (전주 업무: 지난 토 ~ 이번 금 · 금주 업무: 이번 토 ~ 다음 금)
+  const back = (now.getDay() + 1) % 7; // 토=0
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
   const wkFrom = iso(mon);
   const wkTo = iso(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6));
   const nxFrom = iso(new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 7));
@@ -90,7 +91,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       const u = rateOn(fx, 'USD', day)?.rate ?? latestUsd(fx);
       return r.k && u ? r.k / u : 0;
     }
-    return r.f ? toUsd(fx, r.cur, r.f, day) ?? 0 : 0;
+    return r.f ? toUsd(fx, r.cur, r.f, day) ?? null : 0;
   };
   // 업체 풀네임: ERP 매장 이름(STORE_NAME) — 업체 매장이 여러 개면 매장 이름들의 공통 앞부분 · 없으면 업체 설정 이름
   const fullName = useMemo(() => {
@@ -117,6 +118,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     const c = r.domestic ? nationOf(r) : '';
     return c && multi.has(r.coName) ? `${base} (${c})` : base;
   };
+  const outOf = (r: RepRow) => r.outDay || r.plannedOut;
   const group = (list: RepRow[], dateOf: (r: RepRow) => string | undefined, withObd = false) => {
     const m = new Map<string, Group>();
     for (const r of list) {
@@ -127,9 +129,10 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
       g.krw += r.k ?? 0;
       const u = usdOf(r, d);
       if (u) g.fx.set('USD', (g.fx.get('USD') ?? 0) + u);
+      else if (u === null && r.f) g.fx.set(r.cur, (g.fx.get(r.cur) ?? 0) + r.f); // 환율이 아직 없으면 원래 외화 그대로 (예: €)
       if (r.bundle) g.bundles.add(r.bundle);
       // 직수출: ON BOARD 날짜 (출항했으면 그날 · 아직이면 잡힌 ETD)
-      const ob = r.stage === 3 ? r.outDay : r.plannedOut;
+      const ob = outOf(r);
       if (withObd && !r.domestic && ob) {
         // 묶음이면 그 묶음 옆에 · 묶음 아니면 맨 앞에
         if (r.bundle) g.bObd.set(r.bundle, [...(g.bObd.get(r.bundle) ?? []), ob.slice(0, 10)]);
@@ -141,20 +144,26 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
   };
 
   const sec = useMemo(() => {
-    const ordered = rows.filter((r) => r.stage === 1 && r.orderDate <= wkTo);
-    const packed = rows.filter((r) => r.stage === 2 && r.orderDate <= wkTo);
-    const out = rows.filter((r) => r.stage === 3 && (r.outDay ?? '').slice(0, 7) === month);
+    // 출고: 출고(출항)한 날, 아직이면 출고 예정일(직수출 ON BOARD · ETD / 구매확인서 관리부 출고일) — 그 날짜가 이번 주(금)까지면 출고로 봄
+    const isOut = (r: RepRow) => {
+      const d = outOf(r);
+      return d ? d.slice(0, 10) <= wkTo : r.stage === 3;
+    };
+    const notOut = rows.filter((r) => !isOut(r) && r.orderDate <= wkTo);
+    const ordered = notOut.filter((r) => !r.packDone); // 아직 패킹 안 된 주문 전부 (지난 달 주문도)
+    const packed = notOut.filter((r) => !!r.packDone);
+    const out = rows.filter((r) => isOut(r) && (outOf(r) ?? '').slice(0, 7) === month);
     const inWk = (d?: string) => !!d && d.slice(0, 10) >= wkFrom && d.slice(0, 10) <= wkTo;
     return {
       ordered: group(ordered, (r) => r.orderDate),
       packed: group(packed, (r) => r.orderDate, true),
-      out: group(out, (r) => r.outDay),
+      out: group(out, outOf),
       wkOrder: group(rows.filter((r) => inWk(r.orderDate)), (r) => r.orderDate, true),
       wkPack: group(rows.filter((r) => inWk(r.packDone)), (r) => r.packDone, true),
-      wkOut: group(rows.filter((r) => r.stage === 3 && inWk(r.outDay)), (r) => r.outDay, true),
+      wkOut: group(rows.filter((r) => isOut(r) && inWk(outOf(r))), outOf, true),
       next: group(
-        rows.filter((r) => r.stage !== 3 && !!r.plannedOut && r.plannedOut.slice(0, 10) >= nxFrom && r.plannedOut.slice(0, 10) <= nxTo),
-        (r) => r.plannedOut,
+        rows.filter((r) => !isOut(r) && !!outOf(r) && outOf(r)!.slice(0, 10) >= nxFrom && outOf(r)!.slice(0, 10) <= nxTo),
+        outOf,
         true,
       ),
     };
@@ -293,7 +302,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
         <h3 className="wr-sec">1) {mNo}월 매출 정리</h3>
         <Table id="wr-ord" title={`1. 총 주문 금액 (${md(wkTo)}까지 주문 · 아직 패킹 전)`} gs={sec.ordered} dateLabel="주문일" />
         <Table id="wr-pack" title="2. 총 패킹 금액 (패킹 완료 · 아직 출고 전)" gs={sec.packed} dateLabel="주문일" />
-        <Table id="wr-out" title={`3. 총 출고 금액 (${mNo}월 출고 · 직수출=출항 / 구매확인서=출고)`} gs={sec.out} dateLabel="출고일" />
+        <Table id="wr-out" title={`3. 총 출고 금액 (${mNo}월 출고 · 직수출=출항 / 구매확인서=출고 · ${md(wkTo)}까지 예정일 포함)`} gs={sec.out} dateLabel="출고일" />
       </section>
 
       <section className="wr-card">

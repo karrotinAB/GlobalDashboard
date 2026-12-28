@@ -175,7 +175,7 @@ export default function PackSchedule({ tabs, canEditInfo, onBundle }: { tabs?: R
         const ship = (o.bundle ? o.bundle.ship : o.ship) ?? {};
         const shipDate = (o.bundle?.shipDate || o.shipDate || '').slice(0, 10);
         const domestic = isDomesticExport(co?.exportForm);
-        const plannedOut = domestic ? shipDate || undefined : ship.etd;
+        const plannedOut = domestic ? shipDate || undefined : (ship.onBoardDate || ship.etd || '').slice(0, 10) || undefined; // 직수출: 적어 둔 ON BOARD 날짜 · 없으면 ETD
         // 직수출 출항: ON BOARD 체크했거나, 적어 둔 ON BOARD 날짜가 이번 주(월~일) 안이거나 지났으면 (다음 주부터는 예정)
         const onBoarded = !!ship.onBoard || (!!ship.onBoardDate && ship.onBoardDate.slice(0, 10) <= weekEnd);
         const outDay = domestic ? (o.shipped ? shipDate || undefined : undefined) : onBoarded ? ship.onBoardDate || ship.etd : undefined;

@@ -423,7 +423,8 @@ async function ecosKey() {
   return k ? String(k).trim() : '';
 }
 async function fxCurrencies() {
-  const set = new Set(['USD']);
+  // 주문 외화(ERP 통화)가 업체 설정과 달라도 바꿀 수 있게 자주 쓰는 통화는 늘
+  const set = new Set(['USD', 'EUR', 'JPY', 'GBP', 'CNY']);
   {
     for (const d of await allCompanyDocs()) {
       if ((d.get('royalty') || d.get('salesOn')) && d.get('salesCurrency')) set.add(String(d.get('salesCurrency')));
