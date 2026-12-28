@@ -285,10 +285,10 @@ function Fields({
           ))}
         </select>
       </label>
-      <label className="rq-f full">
+      <div className="rq-f full">
         <span>자세한 내용</span>
         <MarkArea rows={4} value={d.body ?? ''} placeholder="필요한 내용을 자유롭게 적어 주세요" onChange={(v) => set({ body: v })} />
-      </label>
+      </div>
       <div className="rq-f full">
         <span>사진 · 파일</span>
         <FileBox reqId={reqId} files={d.files ?? []} onChange={(files) => set({ files })} />

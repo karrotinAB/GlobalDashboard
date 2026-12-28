@@ -151,7 +151,8 @@ export function MarkArea({ value, onChange, rows = 4, placeholder }: { value: st
     emit();
   };
   return (
-    <div className="mk-area">
+    // <label> 안에 있어도 글 칸을 누를 때 label 이 첫 버튼(B)을 대신 눌러 굵게가 켜지지 않게
+    <div className="mk-area" onClick={(e) => e.preventDefault()}>
       <div className="mk-tools">
         <button type="button" title="굵게 (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => cmd('b')}>
           <b>B</b>
