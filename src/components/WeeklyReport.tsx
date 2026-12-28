@@ -170,12 +170,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, fx, fullName, wkFrom, wkTo, nxFrom, nxTo, month]);
 
-  const range = (ds: string[]) => {
-    if (!ds.length) return '';
-    const s = [...ds].sort();
-    return s[0] === s[s.length - 1] ? md(s[0]) : `${md(s[0])}~${md(s[s.length - 1])}`;
-  };
-  /** 출고 · 출항: 날짜마다 따로, 이어진 날만 '~' 로 (예: 12/2, 12/8~12/10, 12/27) */
+  /** 주문일 · 출고 · 출항: 날짜마다 따로, 이어진 날만 '~' 로 (예: 12/2, 12/8~12/10, 12/27) */
   const runs = (ds: string[]) => {
     const s = [...new Set(ds.map((d) => d.slice(0, 10)))].sort();
     const out: string[] = [];
@@ -263,7 +258,7 @@ export default function WeeklyReport({ rows, team, setTeam }: { rows: RepRow[]; 
                     </td>
                   )}
                   <td style={B}>{g.label}</td>
-                  <td style={B}>{/출고/.test(dateLabel) ? runs(g.dates) : range(g.dates)}</td>
+                  <td style={B}>{runs(g.dates)}</td>
                   <td className="r" style={{ ...B, textAlign: 'right' }}>
                     {fxStr(g.fx)}
                   </td>
