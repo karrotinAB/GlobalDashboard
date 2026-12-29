@@ -460,8 +460,8 @@ async function runFx(months) {
   return syncFx(db, key, await fxCurrencies(), months, fetch, await royaltyCurrencies());
 }
 // 환율은 따로 매일 (예전엔 판매 데이터 채울 때 월 · 수 · 금 아침 7시에만 → 그날 환율이 아직 없어서 며칠씩 늦음)
-//  하루 한 번 저녁 6시 (그날 매매기준율이 나온 뒤) · 이번 달 + 지난 달
-export const fxDaily = onScheduleM('fxDaily', { schedule: '5 18 * * *', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+//  하루 한 번 아침 9시 · 이번 달 + 지난 달
+export const fxDaily = onScheduleM('fxDaily', { schedule: '0 9 * * *', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
   const month = lastDays(1)[0].slice(0, 7);
   const r = await runFx([prevMonth(month), month]).catch((e) => ({ errors: [e.message] }));
   logger.info('fx daily', r);
