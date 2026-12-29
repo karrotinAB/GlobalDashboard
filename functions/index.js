@@ -459,6 +459,13 @@ async function runFx(months) {
   if (!key) return { saved: 0, errors: ['ECOS 인증키가 아직 없어요 (설정 > 판매 데이터 API)'] };
   return syncFx(db, key, await fxCurrencies(), months, fetch, await royaltyCurrencies());
 }
+// 환율은 따로 매일 (예전엔 판매 데이터 채울 때 월 · 수 · 금 아침 7시에만 → 그날 환율이 아직 없어서 며칠씩 늦음)
+//  한국은행 매매기준율은 낮에 나오므로 10시 · 16시 · 21시에 이번 달 + 지난 달
+export const fxDaily = onScheduleM('fxDaily', { schedule: '5 10,16,21 * * *', region: REGION, timeZone: 'Asia/Seoul', timeoutSeconds: 300 }, async () => {
+  const month = lastDays(1)[0].slice(0, 7);
+  const r = await runFx([prevMonth(month), month]).catch((e) => ({ errors: [e.message] }));
+  logger.info('fx daily', r);
+});
 export const syncFxNow = onCall({ region: REGION, timeoutSeconds: 300 }, async (req) => {
   if ((await roleOf(req)) !== 'admin') throw new HttpsError('permission-denied', '관리자만 할 수 있어요');
   const month = typeof req.data?.month === 'string' && /^\d{4}-\d{2}$/.test(req.data.month) ? req.data.month : lastDays(1)[0].slice(0, 7);
