@@ -1322,8 +1322,18 @@ export const mktTasksSyncAll = onCall({ region: REGION, timeoutSeconds: 300 }, a
 // ---------- 주문 변경 기록 (관리자만 봄 · 설정 › 관리자) ----------
 import { onDocumentWrittenWithAuthContext } from 'firebase-functions/v2/firestore';
 import { logOrderWrite } from './orderLog.js';
+// + ERP 새 주문이 자동으로 들어오면 그 조 + 무역사무에 알림 (같은 트리거에서)
+import { onNewOrder } from './push.js';
 const orderLogTrigger = (team) =>
-  onDocumentWrittenWithAuthContext({ document: `${colOf(team, 'orders')}/{id}`, region: REGION }, (e) => logOrderWrite(db, getAuth, FieldValue, team, e).catch((err) => logger.warn('orderLog', err.message)));
+  onDocumentWrittenWithAuthContext({ document: `${colOf(team, 'orders')}/{id}`, region: REGION }, async (e) => {
+    await logOrderWrite(db, getAuth, FieldValue, team, e).catch((err) => logger.warn('orderLog', err.message));
+    const o = !e.data?.before?.exists && e.data?.after?.exists ? e.data.after.data() : null;
+    if (o?.autoImported) {
+      const co = o.companyId ? (await db.doc(`${colOf(team, 'companies')}/${o.companyId}`).get()).data() : null;
+      const cur = /^[A-Z]{3}$/i.test(o.fxCode ?? '') ? o.fxCode : co?.exportCurrency || 'USD';
+      await onNewOrder(db, team, e.params.id, o, co?.name, cur).catch((err) => logger.warn('push new order', err.message));
+    }
+  });
 export const orderLog1 = orderLogTrigger('1');
 export const orderLog2 = orderLogTrigger('2');
 export const orderLog3 = orderLogTrigger('3');

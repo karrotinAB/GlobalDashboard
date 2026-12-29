@@ -179,3 +179,24 @@ export async function onShareRequested(db, id, s) {
   const to = roles.filter((r) => r.level === 'member' && r.team === String(s.toTeam)).map((r) => r.email);
   return sendPush(db, to, { title: `🔗 ${s.fromTeam}조가 ${s.companyName ?? '업체'} 공유를 요청했어요`, body: '승인하면 우리 조 화면에도 같이 보여요', link: './#/settings', tag: `cs-${id}` });
 }
+
+/** ERP 에서 새 주문이 자동으로 들어오면 → 그 조 사람들 + 무역사무 (업체 · 매장코드 · 주문일 · 금액) */
+export async function onNewOrder(db, team, id, o, coName, cur) {
+  const roles = (await db.collection('roles').get()).docs.map((d) => ({ email: low(d.id), level: d.get('level'), team: String(d.get('team') ?? '2') }));
+  const to = roles.filter((x) => x.level === 'trade' || ((x.level === 'member' || x.level === 'admin') && x.team === String(team))).map((x) => x.email);
+  const c = String(cur || 'USD').toUpperCase();
+  const sym = { USD: '$', EUR: '€', JPY: '¥', GBP: '£', CNY: 'CN¥' }[c] ?? `${c} `;
+  const amt = [
+    o.amountForeign && c !== 'KRW' ? `${sym}${Number(o.amountForeign).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : '',
+    o.amountKRW ? `₩${Math.round(o.amountKRW).toLocaleString('en-US')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const md = (s) => (s ? `${Number(String(s).slice(5, 7))}/${Number(String(s).slice(8, 10))}` : '');
+  return sendPush(db, to, {
+    title: `📦 ${team}조 새 주문: ${coName || '업체'}`,
+    body: [o.storeCode ? `매장 ${o.storeCode}` : '', o.orderDate ? `${md(o.orderDate)} 주문` : '', amt || '금액 아직 없음'].filter(Boolean).join(' · '),
+    link: './#/orders',
+    tag: `ord-${team}-${id}`,
+  });
+}
