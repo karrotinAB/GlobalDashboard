@@ -11016,10 +11016,10 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .ps-card { padding: 12px 14px; }
 .ps-tabs { flex-wrap: wrap; }
 .ps-tabs small { opacity: .7; }
-.ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ps-table th { text-align: left; color: #8a7a76; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
-.ps-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
-.ps-table th:not(:first-child), .ps-table td:not(:first-child) { width: 170px; white-space: nowrap; }
+.ps-card .ps-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ps-card .ps-table th { text-align: left; color: #8a7a76; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.ps-card .ps-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.ps-card .ps-table th:not(:first-child), .ps-card .ps-table td:not(:first-child) { width: 170px; white-space: nowrap; }
 .ps-row { cursor: pointer; }
 .ps-row:hover td { background: #fff6ef; }
 .ps-row.fin td { opacity: .6; }
@@ -11036,14 +11036,14 @@ html.pz-open .nbell-btn, html.pz-open .nbell-pop { display: none; }
 .ps.wait.guess { font-weight: 400; }
 .ps.now { background: #fff1d6; color: #9a6400; }
 .ps.na { color: #b0a5a2; font-weight: 400; padding-left: 0; }
-@media (max-width: 720px) { .ps-table th:not(:first-child), .ps-table td:not(:first-child) { width: auto; white-space: normal; } }
-.ps-table { border: 0; }
-.ps-table th, .ps-table td { border-top: 0; border-left: 0; border-right: 0; }
+@media (max-width: 720px) { .ps-card .ps-table th:not(:first-child), .ps-card .ps-table td:not(:first-child) { width: auto; white-space: normal; } }
+.ps-card .ps-table { border: 0; }
+.ps-card .ps-table th, .ps-card .ps-table td { border-top: 0; border-left: 0; border-right: 0; }
 .ps-row.in-b td:first-child, .ps-bhead td { border-left: 4px solid var(--c); }
 /* 주문 관리: 이 주문은 필요 없는 단계 (오른쪽 클릭) */
 .step-skip { width: 18px; height: 18px; padding: 0; border: 1px solid #d8cbc7; border-radius: 4px; background: #f4efed; color: #a0928e; font-size: 12px; line-height: 16px; cursor: pointer; }
 .step-skip:hover { background: #ece4e1; }
-.ps-table td.ps-act { width: 48px; text-align: right; }
+.ps-card .ps-table td.ps-act { width: 48px; text-align: right; }
 .ps-old { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff4e0; }
 /* 클레임 연결하기: 업체별로 */
 .link-cos { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
@@ -12395,3 +12395,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .olog-t td.nw { white-space: nowrap; }
 .olog-t td.c { text-align: center; }
 .pk-find-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; background: #fff7f5; border: 1px solid #f0d9d4; border-radius: 10px; font-size: 13px; }
+.ts-table { border: 1.5px solid #000; }

@@ -568,7 +568,7 @@ function TripPrint({ trip, rows, cats, fx, curs }: { trip: TripDoc; rows: PettyE
                 <tr>
                   <th>출장기간</th>
                   <td colSpan={4} className="c">
-                    {dots(trip.from)}~{dots(trip.to)}
+                    {dots(trip.from)} - {dots(trip.to)}
                   </td>
                 </tr>
                 <tr className="ts-sub">
