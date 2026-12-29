@@ -57,7 +57,9 @@ function toUnits(rows: Order[]): Unit[] {
   for (const u of units) u.orders.sort((a, b) => keyOf(a) - keyOf(b));
   // 완료된 주문(묶음은 다 완료)은 맨 위로 — 그 안에서는 최신(묶음 안 가장 나중 주문 기준)이 위 · 진행 중은 원래 순서
   const done = (u: Unit) => (u.orders.every(isOrderDone) ? 0 : 1);
-  const last = (u: Unit) => Math.max(...u.orders.map(keyOf));
+  // 최신 = 관리부 출고일(묶음 출고일) · 없으면 가장 늦은 주문일 (끌어서 바꾼 순서는 안 봄)
+  const last = (u: Unit) =>
+    Math.max(...u.orders.map((o) => Date.parse((o.bundle?.shipDate || o.shipDate || o.orderDate || o.createdAt || '').slice(0, 10)) || 0));
   return units.sort((a, b) => done(a) - done(b) || (done(a) === 0 ? last(b) - last(a) : top(a) - top(b)));
 }
 
