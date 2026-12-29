@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { useAccess } from './AuthGate';
 import { isPlazaPerson, usePeople } from './AddressBook';
 import { myTurn, useMyTeleTurns } from '../lib/tele';
-import { isPersonal } from '../lib/team';
+import { isPersonal, TEAMS } from '../lib/team';
+import { orderAlertAmt, readOrderSeen, useOrderAlerts, writeOrderSeen } from '../lib/orderAlerts';
 import { markSeen as markReportSeen, useReportAlertList, type CheckRole } from '../lib/reports';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
 
@@ -48,7 +49,17 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
     hideTele([teleKey(g)]);
     window.location.hash = `/plaza?tele=${encodeURIComponent(g.id)}`;
   };
-  const on = invOn || !!s0?.on || !!s1?.on || teleOn;
+  // 📦 ERP 새 주문: 조원 · 관리자 = 보고 있는 조 · 무역사무 = 모든 조
+  const ordTeams = access.auditor ? [] : access.role === 'trade' ? [...TEAMS] : (TEAMS as readonly string[]).includes(access.viewTeam) && (access.role === 'member' || access.role === 'admin' || access.role === null) ? [access.viewTeam] : [];
+  const ordAll = useOrderAlerts(ordTeams, ordTeams.length > 0);
+  const [ordSeen, setOrdSeen] = useState<string[]>(readOrderSeen);
+  const ords = ordAll.filter((a) => !ordSeen.includes(a.id));
+  const seeOrd = (ids: string[]) => {
+    const next = [...ordSeen, ...ids];
+    setOrdSeen(next);
+    writeOrderSeen(next);
+  };
+  const on = invOn || !!s0?.on || !!s1?.on || teleOn || ordTeams.length > 0;
   const { roles, contacts } = usePeople(on);
   // 누른 사람: 이메일이면 이름으로 (예전 알림은 이메일 앞부분)
   const who = (by: string) => {
@@ -71,7 +82,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
   const gameN = teles.length + invites.length;
   const gameKeys = [...teles.map(teleKey), ...invites.map((g) => `inv:${g.id}`)];
   const gameAt = [...teles, ...invites].map((g) => g.updatedAt || g.createdAt || '').sort().pop();
-  const total = unread.length + reps.length + (gameN ? 1 : 0);
+  const total = unread.length + reps.length + (gameN ? 1 : 0) + ords.length;
   const openReport = (x: (typeof reps)[number]) => {
     setOpen(false);
     markReportSeen(x.r); // 열어 보면 확인한 걸로 (보고방 빨간 점도 꺼짐)
@@ -96,7 +107,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
             <div className="nbell-head">
               <b>🔔 알림</b>
               {total > 1 && (
-                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(gameKeys))}>
+                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(gameKeys), seeOrd(ords.map((a) => a.id)))}>
                   모두 확인
                 </button>
               )}
@@ -133,6 +144,30 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
                     </span>
                   </li>
                 )}
+                {ords.map((a) => (
+                  <li key={`o-${a.id}`}>
+                    <span className="nbell-ic">📦</span>
+                    <button
+                      className="nbell-t nbell-open"
+                      title="주문 관리에서 보기"
+                      onClick={() => {
+                        setOpen(false);
+                        seeOrd([a.id]);
+                        window.location.hash = '/orders';
+                      }}
+                    >
+                      <span className="nbell-kind">{a.team}조 새 주문</span>
+                      <b className="nbell-name">{a.co || '업체'}</b>
+                      <span className="nbell-no">{[a.store && `매장 ${a.store}`, a.orderDate && `${Number(a.orderDate.slice(5, 7))}/${Number(a.orderDate.slice(8, 10))} 주문`, orderAlertAmt(a)].filter(Boolean).join(' · ')}</span>
+                    </button>
+                    <span className="nbell-side">
+                      <button className="small" onClick={() => seeOrd([a.id])}>
+                        확인
+                      </button>
+                      <span className="muted small nbell-sub">{alertTime(a.at)}</span>
+                    </span>
+                  </li>
+                ))}
                 {reps.map((x) => (
                   <li key={`r-${x.r.id}`}>
                     <span className="nbell-ic">📑</span>

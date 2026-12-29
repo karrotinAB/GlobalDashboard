@@ -1339,6 +1339,11 @@ const orderLogTrigger = (team) =>
       const co = o.companyId ? (await db.doc(`${colOf(team, 'companies')}/${o.companyId}`).get()).data() : null;
       const cur = /^[A-Z]{3}$/i.test(o.fxCode ?? '') ? o.fxCode : co?.exportCurrency || 'USD';
       await onNewOrder(db, team, e.params.id, o, co?.name, cur).catch((err) => logger.warn('push new order', err.message));
+      // 사이트 왼쪽 아래 🔔 에도 (7일 · 그 조 + 무역사무가 봄)
+      await db
+        .doc(`orderAlerts/${team}_${e.params.id}`)
+        .set(JSON.parse(JSON.stringify({ team, orderId: e.params.id, co: co?.name || '', store: o.storeCode || '', orderDate: o.orderDate || '', k: o.amountKRW ?? null, f: o.amountForeign ?? null, cur, at: Date.now(), exp: new Date(Date.now() + 30 * 86400000).toISOString() })))
+        .catch((err) => logger.warn('orderAlert', err.message));
     }
   });
 export const orderLog1 = orderLogTrigger('1');
@@ -1346,8 +1351,10 @@ export const orderLog2 = orderLogTrigger('2');
 export const orderLog3 = orderLogTrigger('3');
 // 180일 지난 기록 지우기 (매일 새벽)
 export const orderLogCleanup = onSchedule({ schedule: '20 3 * * *', timeZone: 'Asia/Seoul', region: REGION }, async () => {
-  const old = await db.collection('orderLog').where('exp', '<', new Date().toISOString()).limit(400).get();
-  const b = db.batch();
-  old.docs.forEach((d) => b.delete(d.ref));
-  if (!old.empty) await b.commit();
+  for (const col of ['orderLog', 'orderAlerts']) {
+    const old = await db.collection(col).where('exp', '<', new Date().toISOString()).limit(400).get();
+    const b = db.batch();
+    old.docs.forEach((d) => b.delete(d.ref));
+    if (!old.empty) await b.commit();
+  }
 });
