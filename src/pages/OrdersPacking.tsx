@@ -2,7 +2,7 @@
 //   위: 2주 보드 — 날짜마다 '패킹 중 N건 · 금액'(바쁠수록 진하게) · 그날 패킹 완료 · ★ 관리부 출고 · 토요일 ○ 팔렛트
 //   아래: 업체별 일정 (4주) — 업체 이름 고정 · 한 줄에 하나
 //   누르면 주문일자 / 주문접수일 / 패킹완료일 (접수일 · 패킹완료일 고침 → 주문 리스트에도)
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { doc, updateDoc, deleteField } from 'firebase/firestore';
 import { db, functions } from '../firebase';
@@ -302,7 +302,10 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
     }
   };
 
-  const sel = pick ? bars.find((b) => b.key === pick) : null;
+  // 접수일을 바꾸면 줄 이름(key)이 바뀜 → 같은 주문이 들어간 줄로 따라가서 창이 사라지지 않게
+  const selIds = useRef<string[]>([]);
+  const sel = pick ? bars.find((b) => b.key === pick) ?? bars.find((b) => b.os.some((o) => selIds.current.includes(`${o.team}|${o.id}`))) ?? null : null;
+  if (sel) selIds.current = sel.os.map((o) => `${o.team}|${o.id}`);
   const loading = [t1, t2, t3].some((s) => !s.ready) && !orders.length;
   // 사람마다 숫자가 달라지는 경우를 화면에 알림: 어떤 조를 못 읽음 / 아직 불러오는 중 / 서버와 못 맞춤 (이 기기 저장본)
   const failed = TEAMS.filter((t) => spaces[t].error);

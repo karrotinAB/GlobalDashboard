@@ -43,6 +43,47 @@ new MutationObserver((ms) => {
 }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['type'] });
 capYear(document);
 
+// 달력(크롬)에서 ↑↓ 로 달만 넘겨도 날짜가 바뀐 것으로 와서 바로 저장 → 창이 닫히거나 사라지던 것
+//  같은 '일' 에 달(연도)만 바뀐 건 넘기는 중으로 보고 사이트에는 안 보냄 · 달력을 닫고 다른 곳을 누르거나 키를 누르면 그때 확정
+//  (React 가 마지막으로 알고 있는 값은 _valueTracker 에 있음 — 없으면 예전처럼 바로 보냄)
+{
+  const pending = new Map<HTMLInputElement, string>();
+  let replaying = false;
+  const tracked = (el: HTMLInputElement) => (el as unknown as { _valueTracker?: { getValue: () => string } })._valueTracker?.getValue();
+  const filter = (e: Event) => {
+    const el = e.target as HTMLInputElement;
+    if (replaying || !(el instanceof HTMLInputElement) || el.type !== 'date') return;
+    const prev = tracked(el);
+    const cur = el.value;
+    if (prev && cur && prev.slice(8) === cur.slice(8) && prev.slice(0, 7) !== cur.slice(0, 7)) {
+      e.stopImmediatePropagation();
+      pending.set(el, cur);
+    } else pending.delete(el);
+  };
+  const setVal = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  const flush = () => {
+    if (!pending.size) return;
+    const list = [...pending];
+    pending.clear();
+    replaying = true;
+    try {
+      for (const [el, v] of list) {
+        if (!el.isConnected) continue;
+        setVal?.call(el, v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    } finally {
+      replaying = false;
+    }
+  };
+  window.addEventListener('input', filter, true);
+  window.addEventListener('change', filter, true);
+  window.addEventListener('pointerdown', flush, true);
+  window.addEventListener('keydown', flush, true);
+  window.addEventListener('focusout', (e) => pending.has(e.target as HTMLInputElement) && flush(), true);
+}
+
 // 글사부 출근 (#/office): 메뉴에 없음 · 링크로만. 대시보드 데이터를 안 불러오고 서버가 모아 준 것만 보여줌
 const Office = lazy(() => import('./pages/Office'));
 const isOffice = () => /^#\/?office\b/.test(window.location.hash);
