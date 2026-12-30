@@ -25,7 +25,7 @@ import {
 } from '../lib/compliance';
 
 const dot = (iso?: string) => (iso ? iso.slice(0, 10).replace(/-/g, '.') : '');
-type Tab = 'todo' | 'handed' | 'shelf' | 'set';
+type Tab = 'todo' | 'done' | 'handed' | 'shelf' | 'set';
 type Person = { email: string; name: string };
 type Memo = { verdict: Verdict; tags?: string[]; note?: string };
 
@@ -73,16 +73,16 @@ export default function Compliance() {
   const ql = q.trim().toLowerCase();
   const hit = (it: CmpItem) => !ql || [it.code, it.name, it.reqNo, it.shelfNo, it.shelfName, it.dept].some((x) => String(x ?? '').toLowerCase().includes(ql));
   const list = (items ?? []).filter(hit);
-  // 확인할 것 = 내 담당 기획실 + 나에게 넘어온 제품 전부 (판단한 것도 같이 · 안 한 게 위로)
-  const [onlyOpen, setOnlyOpen] = useState(false);
+  // 확인할 것 = 내 담당 기획실 + 나에게 넘어온 제품 중 우리가 아직 판단 안 한 것
+  //  (회사 SCM 에서 승인돼서 목록에서 빠져도 여기서는 안 지움 → 판단할 때까지 계속 남음)
   const myAll = list.filter(mine);
-  const left = myAll.filter((it) => !rev.get(it.id)?.verdict);
-  const todo = onlyOpen ? left : myAll;
+  const todo = myAll.filter((it) => !rev.get(it.id)?.verdict);
+  const done = myAll.filter((it) => !!rev.get(it.id)?.verdict);
   const handed = list.filter((it) => {
     const r = rev.get(it.id);
     return r?.handedBy === me && !!r.owner && r.owner !== me;
   });
-  const shown = tab === 'todo' ? todo : tab === 'handed' ? handed : [];
+  const shown = tab === 'todo' ? todo : tab === 'done' ? done : tab === 'handed' ? handed : [];
 
   // 작업지시서(요청NO) 하나 = 카드 하나 (안에 [n] 제품코드들) · 아직 판단 안 한 게 남은 카드가 위 · 그다음 의뢰일 오래된 것부터
   const groups = useMemo(() => {
@@ -127,7 +127,10 @@ export default function Compliance() {
       <main className="cmp-main">
         <nav className="cmp-tabs">
           <button className={tab === 'todo' ? 'on' : ''} onClick={() => setTab('todo')}>
-            확인할 것 <i title="아직 판단 안 한 것 / 전체">{left.length} / {myAll.length}</i>
+            확인할 것 <i>{todo.length}</i>
+          </button>
+          <button className={tab === 'done' ? 'on' : ''} onClick={() => setTab('done')}>
+            끝낸 것 <i>{done.length}</i>
           </button>
           <button className={tab === 'handed' ? 'on' : ''} onClick={() => setTab('handed')}>
             내가 넘긴 것 <i>{handed.length}</i>
@@ -147,7 +150,7 @@ export default function Compliance() {
         {DATA_MODE === 'local' && <p className="cmp-note">로컬 모드 · 예시 데이터예요. 회사 API 가 연결되면 실제 작업지시서(최근 1달 · 미승인)가 들어와요.</p>}
         {DATA_MODE === 'firestore' && !loading && !(items ?? []).length && <p className="cmp-note">아직 작업지시서가 없어요. 회사 API 를 연결하면 최근 1달 미승인 작업지시서가 여기에 들어와요.</p>}
 
-        {(tab === 'todo' || tab === 'handed') && (
+        {(tab === 'todo' || tab === 'done' || tab === 'handed') && (
           <>
             <div className="cmp-scope">
               {myDepts.length ? (
@@ -158,11 +161,6 @@ export default function Compliance() {
                 <span className="cmp-warn">아직 담당 기획실이 없어요{canSet ? ' · ⚙ 설정에서 정해 주세요' : ' · 관리자에게 정해 달라고 해 주세요'}. 넘겨받은 것만 보여요.</span>
               )}
               <span className="cmp-grow" />
-              {tab === 'todo' && (
-                <label className="cmp-all">
-                  <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> 판단 안 한 것만
-                </label>
-              )}
               {isAdmin && (
                 <label className="cmp-all">
                   <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> 모든 기획실 보기
@@ -172,7 +170,7 @@ export default function Compliance() {
             {loading ? (
               <p className="cmp-empty">불러오는 중…</p>
             ) : !groups.length ? (
-              <p className="cmp-empty">{tab === 'todo' ? (onlyOpen && myAll.length ? '남은 제품이 없어요 👍' : '확인할 제품이 없어요.') : '넘긴 게 없어요.'}</p>
+              <p className="cmp-empty">{tab === 'todo' ? (myAll.length ? '확인할 제품이 없어요 👍' : '확인할 제품이 없어요.') : tab === 'done' ? '아직 끝낸 게 없어요.' : '넘긴 게 없어요.'}</p>
             ) : (
               groups.map((g) => (
                 <ReqCard
