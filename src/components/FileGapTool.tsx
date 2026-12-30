@@ -1,4 +1,4 @@
-// 📎 매뉴얼 쓰기: 파일 칸에 마우스를 올리면 오른쪽에 '위 · 아래 빈 줄' 조절 버튼
+// 📎 매뉴얼 쓰기: 파일 칸에 마우스를 올리면 오른쪽에 '위 · 아래 빈 줄' · '들여쓰기' 조절 버튼
 //   빈 줄 = 내용 없는 <p> — 몇 줄인지 숫자로 보여주고 − / ＋ 로 바로 넣고 빼기 (편집기에 input 이벤트를 보내서 저장 표시)
 import { useEffect, useRef, useState } from 'react';
 
@@ -65,6 +65,36 @@ export default function FileGapTool({ ed, off }: { ed: React.RefObject<HTMLDivEl
     root.dispatchEvent(new Event('input', { bubbles: true }));
     tick((n) => n + 1);
   };
+  // 들여쓰기 (Tab · Shift+Tab 과 같은 방식: div.mn-indent 묶음) — 몇 칸 들어갔는지
+  let depth = 0;
+  for (let x = line.parentElement; x && x !== root; x = x.parentElement) if (x.classList.contains('mn-indent')) depth++;
+  const indent = (more: boolean) => {
+    const b = line as HTMLElement;
+    const par = b.parentElement!;
+    if (more) {
+      const prev = b.previousElementSibling;
+      if (prev?.classList.contains('mn-indent')) prev.appendChild(b);
+      else {
+        const d = document.createElement('div');
+        d.className = 'mn-indent';
+        par.insertBefore(d, b);
+        d.appendChild(b);
+      }
+    } else if (par.classList.contains('mn-indent')) {
+      // 묶음에서 빼기: 뒤에 남은 줄들은 새 묶음으로 따라감
+      const after = [...par.children].slice([...par.children].indexOf(b) + 1);
+      par.parentElement!.insertBefore(b, par.nextSibling);
+      if (after.length) {
+        const d = document.createElement('div');
+        d.className = 'mn-indent';
+        after.forEach((x) => d.appendChild(x));
+        b.after(d);
+      }
+      if (!par.children.length) par.remove();
+    } else return;
+    root.dispatchEvent(new Event('input', { bubbles: true }));
+    tick((n) => n + 1);
+  };
   const Row = ({ dir, n, label }: { dir: 1 | -1; n: number; label: string }) => (
     <span className="fgt-row">
       <span className="fgt-l">{label}</span>
@@ -86,6 +116,16 @@ export default function FileGapTool({ ed, off }: { ed: React.RefObject<HTMLDivEl
     >
       <Row dir={-1} n={up} label="↑ 위 빈 줄" />
       <Row dir={1} n={down} label="↓ 아래 빈 줄" />
+      <span className="fgt-row">
+        <span className="fgt-l">↔ 들여쓰기</span>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => indent(false)} disabled={!depth} title="내어쓰기 (앞으로 · Shift+Tab)">
+          ⇤
+        </button>
+        <b>{depth}</b>
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => indent(true)} title="들여쓰기 (뒤로 · Tab)">
+          ⇥
+        </button>
+      </span>
     </div>
   );
 }
