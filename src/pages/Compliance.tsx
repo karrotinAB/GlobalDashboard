@@ -13,6 +13,7 @@ import {
   saveShelf,
   shelfKey,
   useCmpConfig,
+  useCmpReadError,
   useCmpItems,
   useCmpReviews,
   useCmpShelves,
@@ -41,6 +42,7 @@ export default function Compliance() {
   const reviews = useCmpReviews();
   const shelves = useCmpShelves();
   const cfg = useCmpConfig();
+  const readErr = useCmpReadError();
   const assign = cfg?.map;
   const ppl = usePeople();
   const people: Person[] = useMemo(() => {
@@ -147,6 +149,11 @@ export default function Compliance() {
           {tab !== 'set' && <input className="cmp-search" placeholder="🔍 제품코드 · 제품명 · 요청NO · 매대" value={q} onChange={(e) => setQ(e.target.value)} />}
         </nav>
 
+        {readErr && (
+          <p className="cmp-note cmp-err">
+            ⚠ Compliance 데이터를 읽지 못했어요 ({readErr}). 서버 규칙이 아직 안 올라갔으면 <b>deploy.bat</b> 을 한 번 돌려 주세요. 그 전에는 설정을 저장해도 남지 않아요.
+          </p>
+        )}
         {DATA_MODE === 'local' && <p className="cmp-note">로컬 모드 · 예시 데이터예요. 회사 API 가 연결되면 실제 작업지시서(최근 1달 · 미승인)가 들어와요.</p>}
         {DATA_MODE === 'firestore' && !loading && !(items ?? []).length && <p className="cmp-note">아직 작업지시서가 없어요. 회사 API 를 연결하면 최근 1달 미승인 작업지시서가 여기에 들어와요.</p>}
 

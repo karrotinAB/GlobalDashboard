@@ -12500,3 +12500,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cmp-inline select, .cmp-inline input { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); }
 .cmp-savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.cmp-note.cmp-err { background: var(--red-soft); border-color: #f0c4bd; color: var(--red); }

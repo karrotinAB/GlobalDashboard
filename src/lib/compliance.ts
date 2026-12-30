@@ -103,7 +103,23 @@ function sampleItems(): CmpItem[] {
   ];
 }
 
-// ── 읽기 ──
+// ── 읽기 ── (못 읽으면 화면에 알림: 보통 서버 규칙(deploy.bat)이 아직 안 올라간 것)
+let readErr = '';
+const errSubs = new Set<() => void>();
+const setReadErr = (e: unknown) => {
+  readErr = (e as { code?: string; message?: string })?.code || (e as Error)?.message || '알 수 없는 오류';
+  errSubs.forEach((f) => f());
+};
+export function useCmpReadError(): string {
+  const [v, setV] = useState(readErr);
+  useEffect(() => {
+    const f = () => setV(readErr);
+    errSubs.add(f);
+    return () => void errSubs.delete(f);
+  }, []);
+  return v;
+}
+
 function useCol<T extends { id: string }>(name: string, local: () => T[]): T[] | null {
   const [v, setV] = useState<T[] | null>(null);
   useEffect(() => {
@@ -116,7 +132,7 @@ function useCol<T extends { id: string }>(name: string, local: () => T[]): T[] |
     return onSnapshot(
       collection(db, name),
       (s) => setV(s.docs.map((x) => ({ ...(x.data() as T), id: x.id }))),
-      () => setV([]),
+      (e) => (setReadErr(e), setV([])),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [name]);
@@ -140,7 +156,7 @@ export function useCmpConfig(): CmpConfig | null {
         const x = d.data() ?? {};
         setV({ members: (x.members ?? []) as string[], depts: (x.depts ?? DEFAULT_DEPTS) as string[], map: (x.map ?? {}) as Assign });
       },
-      () => setV({ members: [], depts: DEFAULT_DEPTS, map: {} }),
+      (e) => (setReadErr(e), setV({ members: [], depts: DEFAULT_DEPTS, map: {} })),
     );
   }, []);
   return v;
