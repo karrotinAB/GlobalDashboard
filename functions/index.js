@@ -1358,3 +1358,13 @@ export const orderLogCleanup = onSchedule({ schedule: '20 3 * * *', timeZone: 'A
     if (!old.empty) await b.commit();
   }
 });
+
+// Compliance: 제품을 다른 사람에게 넘기면 → 받는 사람에게 휴대폰 알림
+export const pushCmpHanded = onDocumentWritten({ document: 'cmpReviews/{id}', region: REGION }, async (e) => {
+  const b = e.data?.before?.data() ?? {};
+  const a = e.data?.after?.data();
+  if (!a?.owner || a.owner === b.owner || a.handAt === b.handAt) return;
+  const it = (await db.doc(`cmpItems/${e.params.id}`).get()).data() ?? {};
+  const name = it.name ? `${it.name} (${it.code ?? ''})` : e.params.id;
+  await sendPush(db, [a.owner], { title: '🔎 Compliance: 확인할 제품을 넘겨받았어요', body: `${name}${a.handNote ? ` · ${a.handNote}` : ''}`, link: './#/compliance', tag: `cmp-${e.params.id}` }).catch((err) => logger.warn('push cmp', err.message));
+});

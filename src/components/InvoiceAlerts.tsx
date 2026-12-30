@@ -5,6 +5,7 @@ import { isPlazaPerson, usePeople } from './AddressBook';
 import { myTurn, useMyTeleTurns } from '../lib/tele';
 import { isPersonal, TEAMS } from '../lib/team';
 import { orderAlertAmt, readOrderSeen, useOrderAlerts, writeOrderSeen } from '../lib/orderAlerts';
+import { cmpSeenKey, readCmpSeen, useCmpHandedToMe, writeCmpSeen } from '../lib/compliance';
 import { markSeen as markReportSeen, useReportAlertList, type CheckRole } from '../lib/reports';
 import { alertTime, canSeeInvoiceAlerts, INVOICE_ALERT_ALL, isSeen, markSeen, sendInvoiceAlert, useInvoiceAlerts } from '../lib/invoiceAlerts';
 
@@ -59,7 +60,17 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
     setOrdSeen(next);
     writeOrderSeen(next);
   };
-  const on = invOn || !!s0?.on || !!s1?.on || teleOn || ordTeams.length > 0;
+  // 🔎 Compliance: 나에게 넘어온 제품
+  const cmpOn = !access.auditor && !!access.email && access.role !== 'office';
+  const cmpAll = useCmpHandedToMe(access.email, cmpOn);
+  const [cmpSeen, setCmpSeen] = useState<string[]>(readCmpSeen);
+  const cmps = cmpAll.filter((r) => !cmpSeen.includes(cmpSeenKey(r)));
+  const seeCmp = (keys: string[]) => {
+    const next = [...cmpSeen, ...keys];
+    setCmpSeen(next);
+    writeCmpSeen(next);
+  };
+  const on = cmpOn || invOn || !!s0?.on || !!s1?.on || teleOn || ordTeams.length > 0;
   const { roles, contacts } = usePeople(on);
   // 누른 사람: 이메일이면 이름으로 (예전 알림은 이메일 앞부분)
   const who = (by: string) => {
@@ -82,7 +93,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
   const gameN = teles.length + invites.length;
   const gameKeys = [...teles.map(teleKey), ...invites.map((g) => `inv:${g.id}`)];
   const gameAt = [...teles, ...invites].map((g) => g.updatedAt || g.createdAt || '').sort().pop();
-  const total = unread.length + reps.length + (gameN ? 1 : 0) + ords.length;
+  const total = unread.length + reps.length + (gameN ? 1 : 0) + ords.length + cmps.length;
   const openReport = (x: (typeof reps)[number]) => {
     setOpen(false);
     markReportSeen(x.r); // 열어 보면 확인한 걸로 (보고방 빨간 점도 꺼짐)
@@ -107,7 +118,7 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
             <div className="nbell-head">
               <b>🔔 알림</b>
               {total > 1 && (
-                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(gameKeys), seeOrd(ords.map((a) => a.id)))}>
+                <button className="link small" onClick={() => (markSeen(unread.map((a) => a.id)), reps.forEach((x) => markReportSeen(x.r)), hideTele(gameKeys), seeOrd(ords.map((a) => a.id)), seeCmp(cmps.map(cmpSeenKey)))}>
                   모두 확인
                 </button>
               )}
@@ -144,6 +155,30 @@ export default function InvoiceAlertBell({ reportSrc = [] }: { reportSrc?: Repor
                     </span>
                   </li>
                 )}
+                {cmps.map((r) => (
+                  <li key={`c-${r.id}`}>
+                    <span className="nbell-ic">🔎</span>
+                    <button
+                      className="nbell-t nbell-open"
+                      title="Compliance 에서 보기 (새 탭)"
+                      onClick={() => {
+                        setOpen(false);
+                        seeCmp([cmpSeenKey(r)]);
+                        window.open('#/compliance', '_blank');
+                      }}
+                    >
+                      <span className="nbell-kind">Compliance 넘겨받음</span>
+                      <b className="nbell-name">제품 {r.id.split('_').slice(1).join('_') || r.id}</b>
+                      <span className="nbell-no">{[r.handedBy && `${r.handedBy.split('@')[0]} 님이 넘김`, r.handNote].filter(Boolean).join(' · ')}</span>
+                    </button>
+                    <span className="nbell-side">
+                      <button className="small" onClick={() => seeCmp([cmpSeenKey(r)])}>
+                        확인
+                      </button>
+                      {r.handAt && <span className="muted small nbell-sub">{alertTime(Date.parse(r.handAt))}</span>}
+                    </span>
+                  </li>
+                ))}
                 {ords.map((a) => (
                   <li key={`o-${a.id}`}>
                     <span className="nbell-ic">📦</span>

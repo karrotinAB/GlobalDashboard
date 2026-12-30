@@ -288,6 +288,23 @@ service cloud.firestore {
       allow read: if isAny();
       allow write: if false;
     }
+    // Compliance: 작업지시서 제품(서버가 채움) · 판단/넘기기 · 매대 예시 · 담당 기획실(관리자)
+    match /cmpItems/{id} {
+      allow read: if isAny();
+      allow write: if false;
+    }
+    match /cmpReviews/{id} {
+      allow read: if isAny();
+      allow write: if isAny() && !isAuditor();
+    }
+    match /cmpShelves/{id} {
+      allow read: if isAny();
+      allow write: if isAny() && !isAuditor();
+    }
+    match /cmpConfig/{id} {
+      allow read: if isAny();
+      allow write: if signedIn() && role() == 'admin';
+    }
     // 🧾 인보이스 완료 알림: 무역사무(·관리자)가 남기고 각 조가 읽음 · 7일치만 화면에
     match /invoiceAlerts/{id} {
       allow read: if isAny();

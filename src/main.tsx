@@ -87,11 +87,15 @@ capYear(document);
 // 글사부 출근 (#/office): 메뉴에 없음 · 링크로만. 대시보드 데이터를 안 불러오고 서버가 모아 준 것만 보여줌
 const Office = lazy(() => import('./pages/Office'));
 const isOffice = () => /^#\/?office\b/.test(window.location.hash);
+// Compliance (#/compliance): 같은 사이트 · 같은 로그인이지만 대시보드 화면(메뉴 · 커버) 없이 따로 된 사이트처럼
+const Compliance = lazy(() => import('./pages/Compliance'));
+const isCompliance = () => /^#\/?compliance\b/.test(window.location.hash);
 
 function Root() {
   const [office, setOffice] = useState(isOffice);
+  const [cmp, setCmp] = useState(isCompliance);
   useEffect(() => {
-    const h = () => setOffice(isOffice());
+    const h = () => (setOffice(isOffice()), setCmp(isCompliance()));
     window.addEventListener('hashchange', h);
     return () => window.removeEventListener('hashchange', h);
   }, []);
@@ -102,6 +106,14 @@ function Root() {
       </Suspense>
     );
     return DATA_MODE === 'local' ? page : <AuthGate officePage>{page}</AuthGate>;
+  }
+  if (cmp) {
+    const page = (
+      <Suspense fallback={null}>
+        <Compliance />
+      </Suspense>
+    );
+    return DATA_MODE === 'local' ? page : <AuthGate>{page}</AuthGate>;
   }
   const app = (
     <StoreProvider>

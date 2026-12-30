@@ -311,6 +311,11 @@ export default function App() {
             Global Opening Prep ↗
           </a>
         )}
+        {(mode === 'local' || (role !== null && role !== 'office')) && (
+          <a href="#/compliance" target="_blank" rel="noreferrer" className="top-btn cmp-btn" title="Compliance 열기 (새 탭)">
+            Compliance ↗
+          </a>
+        )}
         {mode === 'firestore' && <AddressBook className="top-btn" />}
         {/* 도구함 (번역 · 출장신청서 · 계약서 …) · 설정·로그아웃은 프로필 동그라미 안으로 */}
         <ToolsMenu page={page} />
