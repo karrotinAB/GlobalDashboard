@@ -312,7 +312,7 @@ export default function App() {
           </a>
         )}
         {(mode === 'local' || (role !== null && role !== 'office')) && (
-          <a href="#/compliance" target="_blank" rel="noreferrer" className="top-btn cmp-btn" title="Compliance 열기 (새 탭)">
+          <a href="#/compliance" target="_blank" rel="noreferrer" className="top-btn cmp-top-btn" title="Compliance 열기 (새 탭)">
             Compliance ↗
           </a>
         )}
