@@ -12422,7 +12422,7 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-note { background: var(--amber-soft); border: 1px solid #f0d9bd; color: #8a5420; padding: 9px 14px; border-radius: 12px; font-size: 13px; }
 .cmp-scope { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--ink-2); font-size: 13px; margin: 4px 0 12px; }
 .cmp-warn { color: var(--amber); }
-.cmp-all { margin-left: auto; display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.cmp-all { margin-left: 10px; display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .cmp-chip { display: inline-block; padding: 1px 9px; border-radius: 10px; background: var(--primary-soft); color: var(--primary); font-size: 12px; margin: 0 2px; }
 .cmp-muted { color: var(--mut); }
 .cmp .small { font-size: 12px; }
