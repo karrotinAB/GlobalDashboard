@@ -117,7 +117,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       if (teamF && o.team !== teamF) continue;
       if (!hit(o)) continue;
       // 업체 + 실주문 일자(주문접수일 · 없으면 주문일자)별로 한 줄 (묶음은 안 봄)
-      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}|${o.bundle?.id ?? ''}${o.packInbound ? '|in' : ''}`; // 묶음 · 패킹 후 입고는 따로
+      const k = `${o.team}|${o.companyId ?? ''}|${(o.acceptDate || o.orderDate || '').slice(0, 10)}|${o.bundle?.id ?? ''}${o.packInbound ? '|in' : ''}${view === 'list' ? `|${o.id}` : ''}`; // 묶음 · 패킹 후 입고는 따로 · 📋 주문별 상태는 주문마다 한 줄 (같은 날 주문이라도 패킹 · 팔렛트 상태가 다를 수 있어서)
       groups.set(k, [...(groups.get(k) ?? []), o]);
     }
     return [...groups.entries()].map(([key, os]) => {
@@ -156,7 +156,7 @@ export default function OrdersPacking({ tabs, title = '주문 관리' }: { tabs:
       return { o, os, key, krw, done, doneAt, inbound, lateBy, gEnd, delay, approved, approvedKnown, box, name: os.length > 1 ? `${dot(start)} 주문 ${os.length}건` : o.name, start, end, guess: rs.every((r) => r.guess), color: c?.color ?? '#8c2f3c', coName: (c?.name ?? '').replace(/\s*\(.*\)\s*$/, '') };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, teamF, companies, nq]);
+  }, [orders, teamF, companies, nq, view]);
   // ○ 팔렛트 작업: 매주 토요일 — 패킹이 끝나는 주의 토요일에 (업체마다 원 하나)
   //   팔렛트 작업을 아직 안 했는데 그 토요일이 지났으면 → 이번 주 토요일로 계속 넘김 (끝낼 때까지 매주 밀림 · carried 에 원래 토요일)
   const { palletByDay, carried } = useMemo(() => {
