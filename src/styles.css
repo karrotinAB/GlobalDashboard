@@ -12489,3 +12489,14 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-set th:first-child, .cmp-set td:first-child { text-align: left; }
 .cmp-appr { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; background: var(--amber-soft); color: #a35a1c; font-size: 12px; }
 @media (max-width: 700px) { .cmp-top { padding: 10px 14px; } .cmp-sub, .cmp-me { display: none; } .cmp-main { padding: 14px; } .cmp-search { width: 100%; } }
+.cmp-set-body { padding: 12px 18px 14px; display: flex; flex-direction: column; gap: 10px; }
+.cmp-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.cmp-pill { display: inline-flex; align-items: center; gap: 2px; padding: 3px 4px 3px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); font-size: 13px; }
+.cmp-pill.dept { background: var(--primary-soft); border-color: #ecc7c7; color: var(--primary); }
+.cmp-pill-t { cursor: text; }
+.cmp-pill button { border: 0; background: transparent; color: var(--mut); width: 20px; height: 20px; min-width: 0; padding: 0; margin: 0; display: inline-grid; place-items: center; border-radius: 50%; cursor: pointer; font-size: 14px; line-height: 1; box-shadow: none; }
+.cmp-pill button:hover { background: rgba(0, 0, 0, 0.06); color: var(--red); }
+.cmp-pill-in { font: inherit; font-size: 13px; padding: 3px 10px; border: 1px solid var(--primary); border-radius: 999px; width: 130px; background: #fff; }
+.cmp-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cmp-inline select, .cmp-inline input { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); }
+.cmp-savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }

@@ -303,7 +303,7 @@ service cloud.firestore {
     }
     match /cmpConfig/{id} {
       allow read: if isAny();
-      allow write: if signedIn() && role() == 'admin';
+      allow write: if signedIn() && (role() == 'admin' || role() == 'lead');
     }
     // 🧾 인보이스 완료 알림: 무역사무(·관리자)가 남기고 각 조가 읽음 · 7일치만 화면에
     match /invoiceAlerts/{id} {

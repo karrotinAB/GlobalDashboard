@@ -8,15 +8,15 @@ import { today } from '../lib/date';
 import {
   FIX_TAGS,
   memoKey,
-  saveAssign,
+  saveCmpConfig,
   saveReview,
   saveShelf,
   shelfKey,
-  useCmpAssign,
+  useCmpConfig,
   useCmpItems,
   useCmpReviews,
   useCmpShelves,
-  type Assign,
+  type CmpConfig,
   type CmpItem,
   type CmpReview,
   type CmpShelf,
@@ -24,7 +24,6 @@ import {
   type Verdict,
 } from '../lib/compliance';
 
-const DEFAULT_DEPTS = ['생활잡화', '홈&라이프', '문구', '디자인지제'];
 const dot = (iso?: string) => (iso ? iso.slice(0, 10).replace(/-/g, '.') : '');
 type Tab = 'todo' | 'done' | 'handed' | 'shelf' | 'set';
 type Person = { email: string; name: string };
@@ -37,10 +36,12 @@ export default function Compliance() {
   const access = useAccess();
   const me = (access.email || (DATA_MODE === 'local' ? 'local@test' : '')).toLowerCase();
   const isAdmin = DATA_MODE === 'local' || access.role === 'admin' || access.realRole === 'admin';
+  const canSet = isAdmin || access.role === 'lead'; // 설정: 관리자 · 팀장님
   const items = useCmpItems();
   const reviews = useCmpReviews();
   const shelves = useCmpShelves();
-  const assign = useCmpAssign();
+  const cfg = useCmpConfig();
+  const assign = cfg?.map;
   const ppl = usePeople();
   const people: Person[] = useMemo(() => {
     if (DATA_MODE === 'local')
@@ -54,6 +55,8 @@ export default function Compliance() {
       .map((r) => ({ email: r.email.toLowerCase(), name: r.name || r.email.split('@')[0] }))
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   }, [ppl.roles]);
+  // 넘길 수 있는 사람 = 설정의 Compliance 사용자 (아직 안 정했으면 모두)
+  const handPeople = cfg?.members.length ? people.filter((p) => cfg.members.includes(p.email)) : people;
   const nameOf = (e?: string) => (e ? (people.find((p) => p.email === e)?.name ?? e.split('@')[0]) : '');
 
   const [tab, setTab] = useState<Tab>('todo');
@@ -93,13 +96,8 @@ export default function Compliance() {
   };
   const hand = (it: CmpItem, to: string, note: string) => saveReview(it.id, { owner: to, handedBy: me, handNote: note.trim(), handAt: new Date().toISOString() });
 
-  const loading = !items || !reviews || !shelves || !assign;
-  const depts = useMemo(() => {
-    const s = new Set<string>(DEFAULT_DEPTS);
-    (items ?? []).forEach((it) => it.dept && s.add(it.dept));
-    Object.values(assign ?? {}).forEach((d) => d.forEach((x) => s.add(x)));
-    return [...s];
-  }, [items, assign]);
+  const loading = !items || !reviews || !shelves || !cfg;
+  const apiDepts = useMemo(() => [...new Set((items ?? []).map((it) => it.dept).filter(Boolean))], [items]);
 
   return (
     <div className="cmp">
@@ -136,9 +134,9 @@ export default function Compliance() {
           <button className={tab === 'shelf' ? 'on' : ''} onClick={() => setTab('shelf')}>
             매대 기록
           </button>
-          {isAdmin && (
+          {canSet && (
             <button className={tab === 'set' ? 'on' : ''} onClick={() => setTab('set')}>
-              ⚙ 담당 설정
+              ⚙ 설정
             </button>
           )}
           <span className="cmp-grow" />
@@ -156,7 +154,7 @@ export default function Compliance() {
                   내 담당 기획실: {myDepts.map((d) => <span key={d} className="cmp-chip">{d}</span>)} + 넘겨받은 것
                 </>
               ) : (
-                <span className="cmp-warn">아직 담당 기획실이 없어요{isAdmin ? ' · ⚙ 담당 설정에서 정해 주세요' : ' · 관리자에게 정해 달라고 해 주세요'}. 넘겨받은 것만 보여요.</span>
+                <span className="cmp-warn">아직 담당 기획실이 없어요{canSet ? ' · ⚙ 설정에서 정해 주세요' : ' · 관리자에게 정해 달라고 해 주세요'}. 넘겨받은 것만 보여요.</span>
               )}
               {isAdmin && (
                 <label className="cmp-all">
@@ -175,7 +173,7 @@ export default function Compliance() {
                   rows={g}
                   rev={rev}
                   shelfOf={shelfOf}
-                  people={people.filter((p) => p.email !== me)}
+                  people={handPeople.filter((p) => p.email !== me)}
                   nameOf={nameOf}
                   readOnly={tab === 'handed'}
                   onDecide={decide}
@@ -187,7 +185,7 @@ export default function Compliance() {
         )}
 
         {tab === 'shelf' && <ShelfList shelves={shelves ?? []} items={items ?? []} nameOf={nameOf} q={ql} />}
-        {tab === 'set' && isAdmin && assign && <AssignTable people={people} depts={depts} assign={assign} />}
+        {tab === 'set' && canSet && cfg && <CmpSettings key={JSON.stringify(cfg)} people={people} cfg={cfg} apiDepts={apiDepts} />}
       </main>
     </div>
   );
@@ -523,61 +521,199 @@ function ShelfList({ shelves, items, nameOf, q }: { shelves: CmpShelf[]; items: 
   );
 }
 
-/** 관리자: 사람마다 담당 기획실구분 */
-function AssignTable({ people, depts, assign }: { people: Person[]; depts: string[]; assign: Assign }) {
-  const [draft, setDraft] = useState<Assign>(assign);
-  const [extra, setExtra] = useState('');
-  const [allDepts, setAllDepts] = useState(depts);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(assign);
-  const toggle = (e: string, d: string) => {
-    const cur = draft[e] ?? [];
-    setDraft({ ...draft, [e]: cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d] });
+/** 설정 (관리자 · 팀장님): ① Compliance 사용자 ② 기획실 팀 ③ 사람별 담당 기획실 — 한 번에 저장 */
+function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConfig; apiDepts: string[] }) {
+  const [d, setD] = useState<CmpConfig>(cfg);
+  const [pick, setPick] = useState('');
+  const [newDept, setNewDept] = useState('');
+  const [ren, setRen] = useState<{ from: string; to: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const dirty = JSON.stringify(d) !== JSON.stringify(cfg);
+  const nameOf = (e: string) => people.find((p) => p.email === e)?.name ?? e.split('@')[0];
+  const members = d.members.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko'));
+  const others = people.filter((p) => !d.members.includes(p.email));
+  const missing = apiDepts.filter((x) => !d.depts.includes(x)); // 작업지시서에는 있는데 목록에 없는 기획실
+  const toggle = (e: string, dept: string) => {
+    const cur = d.map[e] ?? [];
+    setD({ ...d, map: { ...d.map, [e]: cur.includes(dept) ? cur.filter((x) => x !== dept) : [...cur, dept] } });
   };
+  const addDept = (name: string) => {
+    const n = name.trim();
+    if (!n || d.depts.includes(n)) return;
+    setD({ ...d, depts: [...d.depts, n] });
+    setNewDept('');
+  };
+  const renameDept = (from: string, to: string) => {
+    const n = to.trim();
+    setRen(null);
+    if (!n || n === from) return;
+    if (d.depts.includes(n)) return alert('이미 있는 이름이에요.');
+    setD({ ...d, depts: d.depts.map((x) => (x === from ? n : x)), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.map((x) => (x === from ? n : x))])) });
+  };
+  const delDept = (x: string) => {
+    if (!confirm(`'${x}' 기획실을 목록에서 뺄까요? 맡은 사람 설정에서도 빠져요.`)) return;
+    setD({ ...d, depts: d.depts.filter((y) => y !== x), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.filter((y) => y !== x)])) });
+  };
+  const removeMember = (e: string) => {
+    const { [e]: _drop, ...rest } = d.map;
+    void _drop;
+    setD({ ...d, members: d.members.filter((x) => x !== e), map: rest });
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const map = Object.fromEntries(Object.entries(d.map).filter(([k, v]) => d.members.includes(k) && v.length).map(([k, v]) => [k, v.filter((x) => d.depts.includes(x))]));
+      await saveCmpConfig({ ...d, map });
+      alert('저장했어요.');
+    } catch (e) {
+      alert(`저장하지 못했어요: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <section className="cmp-card">
-      <p className="cmp-muted">사람마다 볼 기획실구분을 골라 주세요. 그 기획실이 올린 작업지시서만 그 사람 &lsquo;확인할 것&rsquo;에 떠요. 같은 기획실을 여러 명이 맡으면 한 명이 판단하면 모두에게 끝난 걸로 보여요.</p>
-      <div className="cmp-set-wrap">
-        <table className="cmp-set">
-          <thead>
-            <tr>
-              <th>사람</th>
-              {allDepts.map((d) => (
-                <th key={d}>{d}</th>
+    <>
+      <section className="cmp-card">
+        <div className="cmp-card-h">
+          <div>
+            <span className="cmp-req">① Compliance 사용자</span>
+            <span className="cmp-muted small">넘기기에서 고를 수 있고, 아래 담당 기획실을 정할 수 있는 사람</span>
+          </div>
+        </div>
+        <div className="cmp-set-body">
+          <div className="cmp-pills">
+            {members.length ? (
+              members.map((e) => (
+                <span key={e} className="cmp-pill">
+                  {nameOf(e)}
+                  <button title="빼기" onClick={() => removeMember(e)}>
+                    ×
+                  </button>
+                </span>
+              ))
+            ) : (
+              <span className="cmp-muted small">아직 없어요 · 정하기 전에는 대시보드 사용자 모두에게 넘길 수 있어요</span>
+            )}
+          </div>
+          <div className="cmp-inline">
+            <select value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">+ 사람 추가</option>
+              {others.map((p) => (
+                <option key={p.email} value={p.email}>
+                  {p.name}
+                </option>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {people.map((p) => (
-              <tr key={p.email}>
-                <td>{p.name}</td>
-                {allDepts.map((d) => (
-                  <td key={d}>
-                    <input type="checkbox" checked={(draft[p.email] ?? []).includes(d)} onChange={() => toggle(p.email, d)} />
-                  </td>
+            </select>
+            <button className="cmp-btn" disabled={!pick} onClick={() => (setD({ ...d, members: [...d.members, pick] }), setPick(''))}>
+              추가
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="cmp-card">
+        <div className="cmp-card-h">
+          <div>
+            <span className="cmp-req">② 기획실 팀</span>
+            <span className="cmp-muted small">작업지시서의 &lsquo;기획실구분&rsquo; 이름과 같게 · 눌러서 이름 고치기</span>
+          </div>
+        </div>
+        <div className="cmp-set-body">
+          <div className="cmp-pills">
+            {d.depts.map((x) =>
+              ren?.from === x ? (
+                <input
+                  key={x}
+                  className="cmp-pill-in"
+                  autoFocus
+                  value={ren.to}
+                  onChange={(e) => setRen({ from: x, to: e.target.value })}
+                  onBlur={() => renameDept(x, ren.to)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) renameDept(x, ren.to);
+                    if (e.key === 'Escape') setRen(null);
+                  }}
+                />
+              ) : (
+                <span key={x} className="cmp-pill dept">
+                  <span className="cmp-pill-t" title="눌러서 이름 고치기" onClick={() => setRen({ from: x, to: x })}>
+                    {x}
+                  </span>
+                  <button title="빼기" onClick={() => delDept(x)}>
+                    ×
+                  </button>
+                </span>
+              ),
+            )}
+          </div>
+          <div className="cmp-inline">
+            <input placeholder="새 기획실 팀 이름" value={newDept} onChange={(e) => setNewDept(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addDept(newDept)} />
+            <button className="cmp-btn" disabled={!newDept.trim() || d.depts.includes(newDept.trim())} onClick={() => addDept(newDept)}>
+              추가
+            </button>
+            {!!missing.length && (
+              <span className="cmp-muted small">
+                작업지시서에 있는데 목록에 없는 팀:{' '}
+                {missing.map((x) => (
+                  <button key={x} className="cmp-ex-chip" onClick={() => addDept(x)}>
+                    + {x}
+                  </button>
                 ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="cmp-edit-f">
-        <input placeholder="기획실구분 추가" value={extra} onChange={(e) => setExtra(e.target.value)} />
-        <button className="cmp-btn ghost" disabled={!extra.trim() || allDepts.includes(extra.trim())} onClick={() => (setAllDepts([...allDepts, extra.trim()]), setExtra(''))}>
-          + 추가
-        </button>
-        <span className="cmp-grow" />
-        <button
-          className="cmp-btn primary"
-          disabled={!dirty}
-          onClick={() =>
-            void saveAssign(Object.fromEntries(Object.entries(draft).filter(([, v]) => v.length)))
-              .then(() => alert('저장했어요.'))
-              .catch((e) => alert(`저장하지 못했어요: ${(e as Error).message}`))
-          }
-        >
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="cmp-card">
+        <div className="cmp-card-h">
+          <div>
+            <span className="cmp-req">③ 담당 기획실</span>
+            <span className="cmp-muted small">그 기획실이 올린 작업지시서만 그 사람 &lsquo;확인할 것&rsquo;에 떠요 · 여러 명이 같은 팀을 맡으면 한 명이 판단하면 모두 끝난 걸로</span>
+          </div>
+        </div>
+        {!members.length ? (
+          <p className="cmp-empty">① 에서 사용자를 먼저 추가해 주세요.</p>
+        ) : (
+          <div className="cmp-set-wrap">
+            <table className="cmp-set">
+              <thead>
+                <tr>
+                  <th>사람</th>
+                  {d.depts.map((x) => (
+                    <th key={x}>{x}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((e) => (
+                  <tr key={e}>
+                    <td>{nameOf(e)}</td>
+                    {d.depts.map((x) => (
+                      <td key={x}>
+                        <input type="checkbox" checked={(d.map[e] ?? []).includes(x)} onChange={() => toggle(e, x)} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="cmp-savebar">
+        {dirty && <span className="cmp-warn small">저장 안 한 변경이 있어요</span>}
+        {dirty && (
+          <button className="cmp-btn ghost" onClick={() => setD(cfg)}>
+            되돌리기
+          </button>
+        )}
+        <button className="cmp-btn primary" disabled={!dirty || busy} onClick={() => void save()}>
           저장
         </button>
       </div>
-    </section>
+    </>
   );
 }

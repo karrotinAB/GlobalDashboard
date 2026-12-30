@@ -60,6 +60,13 @@ export interface CmpShelf {
   rule?: ShelfMemo | null; // 이후에도 그대로 적용
 }
 export type Assign = Record<string, string[]>; // email → 기획실구분들
+/** 설정 (관리자 · 팀장님): Compliance 쓰는 사람(넘길 수 있는 사람) · 기획실 팀 목록 · 사람별 담당 */
+export interface CmpConfig {
+  members: string[]; // email
+  depts: string[];
+  map: Assign;
+}
+export const DEFAULT_DEPTS = ['생활잡화', '홈&라이프', '문구', '디자인지제'];
 
 /** 자주 쓰는 수정 항목 (체크로 고름 · 나머지는 글로) */
 export const FIX_TAGS = ['영문 표기', '바코드', '원산지', '주의문구', '사용연령', '재질 표기', '제조원/수입원', 'KC 인증', '사이즈 표기', '포장 문구'];
@@ -69,12 +76,12 @@ export const shelfKey = (no?: string) => String(no ?? '').trim().replace(/[/.#$[
 
 // ── 로컬 모드: 예시 데이터 (실제 API 연결 전 화면 확인용) ──
 const LS = 'gd:cmp';
-type LocalAll = { reviews: Record<string, CmpReview>; shelves: Record<string, CmpShelf>; assign: Assign };
+type LocalAll = { reviews: Record<string, CmpReview>; shelves: Record<string, CmpShelf>; cfg: CmpConfig };
 const readAll = (): LocalAll => {
   try {
-    return { reviews: {}, shelves: {}, assign: { 'local@test': ['생활잡화', '문구'] }, ...JSON.parse(localStorage.getItem(LS) || '{}') };
+    return { reviews: {}, shelves: {}, cfg: { members: ['local@test', 'b@test'], depts: DEFAULT_DEPTS, map: { 'local@test': ['생활잡화', '문구'] } }, ...JSON.parse(localStorage.getItem(LS) || '{}') };
   } catch {
-    return { reviews: {}, shelves: {}, assign: {} };
+    return { reviews: {}, shelves: {}, cfg: { members: [], depts: DEFAULT_DEPTS, map: {} } };
   }
 };
 const writeAll = (a: LocalAll) => {
@@ -118,19 +125,22 @@ function useCol<T extends { id: string }>(name: string, local: () => T[]): T[] |
 export const useCmpItems = () => useCol<CmpItem>('cmpItems', sampleItems);
 export const useCmpReviews = () => useCol<CmpReview>('cmpReviews', () => Object.values(readAll().reviews));
 export const useCmpShelves = () => useCol<CmpShelf>('cmpShelves', () => Object.values(readAll().shelves));
-export function useCmpAssign(): Assign | null {
-  const [v, setV] = useState<Assign | null>(null);
+export function useCmpConfig(): CmpConfig | null {
+  const [v, setV] = useState<CmpConfig | null>(null);
   useEffect(() => {
     if (DATA_MODE === 'local') {
-      const load = () => setV(readAll().assign);
+      const load = () => setV(readAll().cfg);
       load();
       window.addEventListener('gd-cmp', load);
       return () => window.removeEventListener('gd-cmp', load);
     }
     return onSnapshot(
       doc(db, 'cmpConfig', 'assign'),
-      (d) => setV(((d.data() ?? {}).map ?? {}) as Assign),
-      () => setV({}),
+      (d) => {
+        const x = d.data() ?? {};
+        setV({ members: (x.members ?? []) as string[], depts: (x.depts ?? DEFAULT_DEPTS) as string[], map: (x.map ?? {}) as Assign });
+      },
+      () => setV({ members: [], depts: DEFAULT_DEPTS, map: {} }),
     );
   }, []);
   return v;
@@ -162,13 +172,13 @@ export async function saveShelf(no: string, name: string | undefined, memo: Shel
   await setDoc(doc(db, 'cmpShelves', id), { ...next, name: next.name ?? null });
 }
 
-export async function saveAssign(map: Assign) {
+export async function saveCmpConfig(cfg: CmpConfig) {
   if (DATA_MODE === 'local') {
     const a = readAll();
-    a.assign = map;
+    a.cfg = cfg;
     return writeAll(a);
   }
-  await setDoc(doc(db, 'cmpConfig', 'assign'), { map, updatedAt: new Date().toISOString() });
+  await setDoc(doc(db, 'cmpConfig', 'assign'), { ...cfg, updatedAt: new Date().toISOString() });
 }
 
 // ── 🔔: 나에게 넘어온 제품 (아직 판단 전 · 7일) ──
