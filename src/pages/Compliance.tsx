@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DATA_MODE } from '../data/store';
 import { logout, useAccess } from '../components/AuthGate';
 import { usePeople } from '../components/AddressBook';
+import { useProfiles } from '../lib/profiles';
 import { today } from '../lib/date';
 import {
   FIX_TAGS,
@@ -45,6 +46,7 @@ export default function Compliance() {
   const readErr = useCmpReadError();
   const assign = cfg?.map;
   const ppl = usePeople();
+  const { profiles } = useProfiles(DATA_MODE !== 'local');
   const people: Person[] = useMemo(() => {
     if (DATA_MODE === 'local')
       return [
@@ -54,9 +56,13 @@ export default function Compliance() {
       ];
     return (ppl.roles ?? [])
       .filter((r) => r.role && r.role !== 'office' && r.role !== 'auditor')
-      .map((r) => ({ email: r.email.toLowerCase(), name: r.name || r.email.split('@')[0] }))
+      .map((r) => {
+        const e = r.email.toLowerCase();
+        // 이름: 대시보드 사용자 이름 → 주소록 → 프로필(캐릭터 설정의 이름) → 이메일 앞부분
+        return { email: e, name: r.name || ppl.contacts[e]?.name || profiles[e]?.name || e.split('@')[0] };
+      })
       .sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  }, [ppl.roles]);
+  }, [ppl.roles, ppl.contacts, profiles]);
   // 넘길 수 있는 사람 = 설정의 Compliance 사용자 (아직 안 정했으면 모두)
   const handPeople = cfg?.members.length ? people.filter((p) => cfg.members.includes(p.email)) : people;
   const nameOf = (e?: string) => (e ? (people.find((p) => p.email === e)?.name ?? e.split('@')[0]) : '');
