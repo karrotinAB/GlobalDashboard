@@ -28,6 +28,9 @@ export interface CmpItem {
   shelfName?: string; // 매대명
   files?: CmpFile[];
   by?: string; // 작업지시서 등록자
+  // 회사에서 승인됨 (push '승인' 또는 목록에서 빠짐) — 서버는 cmpItems 를 지우지 않고 이것만 표시
+  //  → 우리가 아직 확인 안 한 건 '확인할 것'에 그대로 남음 (⚠ 이미 승인됨)
+  approvedAt?: string;
 }
 export interface CmpReview {
   id: string;

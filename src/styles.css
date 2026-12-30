@@ -12482,3 +12482,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-set th, .cmp-set td { border-bottom: 1px solid #eef1f5; padding: 6px 12px; text-align: center; white-space: nowrap; }
 .cmp-set th:first-child, .cmp-set td:first-child { text-align: left; }
 @media (max-width: 700px) { .cmp-top { padding: 10px 14px; } .cmp-sub, .cmp-me { display: none; } .cmp-main { padding: 14px; } .cmp-search { width: 100%; } }
+.cmp-appr { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px; background: #fef3c7; color: #92400e; font-size: 12px; }

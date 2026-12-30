@@ -321,6 +321,7 @@ function ItemRow({
         <div className="cmp-prod">
           <b className="cmp-code">{it.code}</b> {it.name}
           {it.mid && <span className="cmp-muted"> · {it.mid}</span>}
+          {it.approvedAt && <span className="cmp-appr" title="회사에서는 승인됐지만 우리가 아직 확인 안 했으면 계속 남아 있어요">{r?.verdict ? '승인됨' : '⚠ 이미 승인됨'} {dot(it.approvedAt)}</span>}
           <div className="cmp-shelf">
             {it.shelfNo ? (
               <>
