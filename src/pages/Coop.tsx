@@ -18,6 +18,7 @@ const KINDS = [
   { key: 'arrival', no: 2, label: '관리부에 입고 안내', icon: '🚛', color: '#b5652b' },
   { key: 'inbound', no: 3, label: '전산 입고 및 패킹리스트 등록 요청', icon: '📥', color: '#2f6fb3' },
   { key: 'out', no: 4, label: '출고 요청', icon: '🚚', color: '#8c2f3c' },
+  { key: 'cancel', no: 5, label: '패킹 취소', icon: '🚫', color: '#6b4fa0' },
 ] as const;
 const QTY = '주문서상의 주문수량으로 등록';
 type Kind = (typeof KINDS)[number]['key'];
@@ -65,7 +66,17 @@ interface Draft {
   bookingNo?: string; // 5. 참고사항: 부킹넘버
   refLines?: string[]; // (예전) 줄마다 — 지금은 refText
   refText?: string; // 5. 참고사항: 부킹넘버 밑에 쓰는 글 (여러 줄)
+  // 5. 패킹 취소
+  cancelName?: string; // 제목 · 내용의 매장명 (비우면 불러온 매장 이름 · 없으면 업체명)
+  cancelContent?: string; // 1. 내 용 (비우면 자동: 매장명 점 2026년 12월 29일 1건에 대한 패킹 취소 요청)
+  exclude?: string; // 4. 제외 제품 정보 (비우면 '전코드, 전량')
 }
+const EXCLUDE = '전코드, 전량';
+/** 2026.12.29 → 2026년 12월 29일 */
+const korDate = (s: string) => {
+  const iso = parseDate(s);
+  return iso ? `${iso.slice(0, 4)}년 ${Number(iso.slice(5, 7))}월 ${Number(iso.slice(8, 10))}일` : s;
+};
 const DISPATCH = ['', '포워딩업체에서 컨테이너 배송 예정.', '배차 완료', '광혜원 배차 필요'];
 const FOLLOW1 = '배차정보 및 컨테이너 정보는 확인되는대로 전달드리겠습니다.';
 /** 입고지 세 줄 통째로 붙여넣기 → 장치장코드 · 담당자 · 주소 (이름표가 없으면 순서대로) */
@@ -235,6 +246,15 @@ export default function Coop() {
   const isIn = d.kind === 'inbound';
   const isArr = d.kind === 'arrival';
   const isOut = d.kind === 'out';
+  const isCancel = d.kind === 'cancel';
+  // 5. 패킹 취소
+  const autoCancelName = (stores.length === 1 && storeNames[stores[0]]) || coName;
+  const cancelName = d.cancelName || autoCancelName;
+  const cancelDates = [...new Set(d.lines.map((l) => l.date.trim()).filter(Boolean))];
+  const cancelN = d.lines.filter((l) => l.store.trim() || l.date.trim()).length;
+  const autoCancelContent = cancelName || cancelDates.length ? `${[cancelName ? `${cancelName} 점` : '', cancelDates.map(korDate).join(', ')].filter(Boolean).join(' ')}${cancelN ? ` ${cancelN}건에 대한` : ''} 패킹 취소 요청` : '';
+  const cancelContent = d.cancelContent || autoCancelContent;
+  const exclude = d.exclude || EXCLUDE;
   // 4. 출고 요청
   const autoOutContent = stores.length === 1 ? `${[storeNames[stores[0]] || coName, stores[0]].filter(Boolean).join(' ')} 출고 요청.` : stores.length ? `${[coName, stores.join(', ')].filter(Boolean).join(' ')} 출고 요청.` : '';
   const outContent = d.outContent || autoOutContent;
@@ -244,7 +264,9 @@ export default function Coop() {
   const refText = d.refText ?? [...(d.refNote?.trim() ? [d.refNote] : []), ...(d.refLines ?? [])].filter((x) => x.trim()).join('\n');
   const dispatchText = d.dispatch ? DISPATCH[d.dispatch] : '';
   const followText = d.dispatch && d.dispatch <= 2 ? (d.follow === 1 ? FOLLOW1 : d.follow === 2 ? (d.followText ?? '').trim() : '') : '';
-  const autoTitle = d.kind === 'out'
+  const autoTitle = isCancel
+    ? `(업무협조전-글로벌사업부) ${cancelName ? `${cancelName} 점` : ''} 패킹 취소 요청`
+    : d.kind === 'out'
     ? `(업무협조전-글로벌사업부) ${[country, coName, d.fcl ? 'FCL' : ''].filter(Boolean).join(' ')} 출고 요청`
     : isIn
     ? `(업무협조전-글로벌사업부) ${[country, coName, orderName].filter(Boolean).join(' ')} 전산 입고 및 패킹리스트 등록 요청`
@@ -324,7 +346,19 @@ export default function Coop() {
     `기타 문의사항은 글로벌 사업부 ${personName}${personPhone ? `(${personPhone})` : ''}에게 문의바랍니다.`,
     '끝.',
   ].join('\n');
-  const body = isOut ? bodyOut : isIn ? bodyIn : isArr ? bodyArr : bodyPack;
+  const bodyCancel = [
+    '상기의 건에 대하여 아래와 같이 요청하오니 업무 협조 바랍니다.',
+    '',
+    '-------------- 아      래 ---------------',
+    '',
+    `1. 내 용 : ${cancelContent}`,
+    `2. 매장코드 : ${storeText}`,
+    `3. 주문일자 : ${dateText}`,
+    `4. 제외 제품 정보: ${exclude}`,
+    '',
+    `5. 위와 관련한 사항은 글로벌사업부 ${personName}${personPhone ? `(${personPhone})` : ''}에게 연락바랍니다. 끝.`,
+  ].join('\n');
+  const body = isCancel ? bodyCancel : isOut ? bodyOut : isIn ? bodyIn : isArr ? bodyArr : bodyPack;
 
   const [copied, setCopied] = useState('');
   const copy = async (what: 'title' | 'body') => {
@@ -343,7 +377,9 @@ export default function Coop() {
     setTimeout(() => setCopied(''), 1500);
   };
   const missing = (
-    isOut
+    isCancel
+      ? [!cancelName && '매장명', !cancelContent && '내용', !storeText && '매장코드', !dateText && '주문일자', !personName && '연락처']
+      : isOut
       ? [!country && '나라', !coName && '업체명', !outContent && '내용', !outDate && '출고일자', !works.some((x) => x.trim()) && '작업 내용', !personName && '연락처']
       : isArr
       ? [!country && '나라', !coName && '업체명', !orderName && '주문명', !inDates.some((x) => x.trim()) && '입고날짜', !d.boxes?.trim() && '수량', !personName && '연락처']
@@ -496,9 +532,18 @@ export default function Coop() {
           ) : (
             <>
               <span>
-                (업무협조전-글로벌사업부) <Blank value={d.country} auto={autoCountry} ph="나라" onChange={(v) => set({ country: v })} />{' '}
-                <Blank value={d.coName} auto={autoCo} ph="업체명" onChange={(v) => set({ coName: v })} />{' '}
-                {isOut ? (
+                (업무협조전-글로벌사업부){' '}
+                {!isCancel && (
+                  <>
+                    <Blank value={d.country} auto={autoCountry} ph="나라" onChange={(v) => set({ country: v })} />{' '}
+                    <Blank value={d.coName} auto={autoCo} ph="업체명" onChange={(v) => set({ coName: v })} />{' '}
+                  </>
+                )}
+                {isCancel ? (
+                  <>
+                    <Blank value={d.cancelName ?? ''} auto={autoCancelName} ph="매장명 (예: 그랜드에스코리아(TMP))" onChange={(v) => set({ cancelName: v })} /> 점 패킹 취소 요청
+                  </>
+                ) : isOut ? (
                   <>
                     <label className="coop-fcl" title="제목에 FCL 넣기">
                       <input type="checkbox" checked={!!d.fcl} onChange={(e) => set({ fcl: e.target.checked })} /> FCL
@@ -527,7 +572,23 @@ export default function Coop() {
           <p>{isOut ? '상기의 건에 대하여 아래와 같이 요청드립니다.' : '상기의 건에 대하여 아래와 같이 요청하오니 업무 협조 바랍니다.'}</p>
           <p className="coop-center">{isOut ? '-------------- 아래 ---------------' : isIn || isArr ? '--------------------------아 래----------------------------' : <>-------------- 아&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;래 ---------------</>}</p>
 
-          {isOut ? (
+          {isCancel ? (
+            <>
+              <p>
+                1. 내 용 : <Blank value={d.cancelContent ?? ''} auto={autoCancelContent} ph="매장명 점 2026년 12월 29일 1건에 대한 패킹 취소 요청" w={30} className="wide" onChange={(v) => set({ cancelContent: v })} />
+              </p>
+              <p>
+                2. 매장코드 : <Blank value={d.storeText ?? ''} auto={autoStores} ph="매장번호" w={8} onChange={(v) => set({ storeText: v })} />
+              </p>
+              <p>
+                3. 주문일자 : <Blank value={d.dateText ?? ''} auto={autoDates} ph="2026.12.29" w={10} onChange={(v) => set({ dateText: v })} />
+              </p>
+              <p>
+                4. 제외 제품 정보: <Blank value={d.exclude ?? ''} auto={EXCLUDE} ph={EXCLUDE} w={14} onChange={(v) => set({ exclude: v })} />
+              </p>
+              {!linked.length && <p className="muted small">위에서 📥 주문을 불러오면 매장명 · 매장코드 · 주문일자 · 건수가 채워져요</p>}
+            </>
+          ) : isOut ? (
             <>
               <p>
                 1. 내 용 : <Blank value={d.outContent ?? ''} auto={autoOutContent} ph="매장명 매장번호 출고 요청." w={24} className="wide" onChange={(v) => set({ outContent: v })} />
@@ -764,7 +825,7 @@ export default function Coop() {
             </>
           )}
           <p className="coop-gap2">
-            {isArr || isOut ? '기타 문의사항은 글로벌 사업부' : '해당 업무협조전 관련 사항은 글로벌사업부'}{' '}
+            {isCancel ? '5. 위와 관련한 사항은 글로벌사업부' : isArr || isOut ? '기타 문의사항은 글로벌 사업부' : '해당 업무협조전 관련 사항은 글로벌사업부'}{' '}
             <select
               className="coop-person"
               value={personEmail}
@@ -780,7 +841,7 @@ export default function Coop() {
               ))}
             </select>{' '}
             <Blank value={d.personName} auto={autoName} ph="이름" w={6} onChange={(v) => set({ personName: v })} /> <Blank value={d.personPhone} auto={autoPhone} ph="회사번호" w={12} onChange={(v) => set({ personPhone: v })} />{' '}
-            {isArr || isOut ? '에게 문의바랍니다. 끝.' : isIn ? '에게 연락 바랍니다. 끝.' : ' 에게 연락 바랍니다. 끝.'}
+            {isCancel ? '에게 연락바랍니다. 끝.' : isArr || isOut ? '에게 문의바랍니다. 끝.' : isIn ? '에게 연락 바랍니다. 끝.' : ' 에게 연락 바랍니다. 끝.'}
           </p>
         </div>
         {missing.length > 0 && <p className="warn small">아직 빈 칸: {missing.join(' · ')}</p>}
