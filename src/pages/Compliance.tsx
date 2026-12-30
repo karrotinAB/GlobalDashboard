@@ -1,6 +1,6 @@
 // Compliance (#/compliance) — 대시보드와 같은 사이트지만 따로 된 사이트처럼 (상단 메뉴 · 커버 없음)
 //  미승인 작업지시서(최근 1달)의 제품코드마다: 수정 필요 없음 / 수정 필요함(+항목 · 내용) · 매대별로 예시가 쌓임 · 넘기기
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { DATA_MODE } from '../data/store';
 import { logout, useAccess } from '../components/AuthGate';
 import { usePeople } from '../components/AddressBook';
@@ -197,7 +197,7 @@ export default function Compliance() {
         )}
 
         {tab === 'shelf' && <ShelfList shelves={shelves ?? []} items={items ?? []} nameOf={nameOf} q={ql} />}
-        {tab === 'set' && canSet && cfg && <CmpSettings key={JSON.stringify(cfg)} people={people} cfg={cfg} apiDepts={apiDepts} />}
+        {tab === 'set' && canSet && cfg && <CmpSettings people={people} cfg={cfg} apiDepts={apiDepts} />}
       </main>
     </div>
   );
@@ -539,20 +539,22 @@ function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConf
   const [pick, setPick] = useState('');
   const [newDept, setNewDept] = useState('');
   const [ren, setRen] = useState<{ from: string; to: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-  const dirty = JSON.stringify(d) !== JSON.stringify(cfg);
+  const [st, setSt] = useState<'' | 'saving' | 'saved' | 'error'>('');
+  const cfgSig = JSON.stringify(cfg);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setD(cfg), [cfgSig]); // 다른 사람이 바꾼 것 · 서버에 저장된 것으로 맞춤
   const nameOf = (e: string) => people.find((p) => p.email === e)?.name ?? e.split('@')[0];
   const members = d.members.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'ko'));
   const others = people.filter((p) => !d.members.includes(p.email));
   const missing = apiDepts.filter((x) => !d.depts.includes(x)); // 작업지시서에는 있는데 목록에 없는 기획실
   const toggle = (e: string, dept: string) => {
     const cur = d.map[e] ?? [];
-    setD({ ...d, map: { ...d.map, [e]: cur.includes(dept) ? cur.filter((x) => x !== dept) : [...cur, dept] } });
+    commit({ ...d, map: { ...d.map, [e]: cur.includes(dept) ? cur.filter((x) => x !== dept) : [...cur, dept] } });
   };
   const addDept = (name: string) => {
     const n = name.trim();
     if (!n || d.depts.includes(n)) return;
-    setD({ ...d, depts: [...d.depts, n] });
+    commit({ ...d, depts: [...d.depts, n] });
     setNewDept('');
   };
   const renameDept = (from: string, to: string) => {
@@ -560,29 +562,29 @@ function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConf
     setRen(null);
     if (!n || n === from) return;
     if (d.depts.includes(n)) return alert('이미 있는 이름이에요.');
-    setD({ ...d, depts: d.depts.map((x) => (x === from ? n : x)), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.map((x) => (x === from ? n : x))])) });
+    commit({ ...d, depts: d.depts.map((x) => (x === from ? n : x)), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.map((x) => (x === from ? n : x))])) });
   };
   const delDept = (x: string) => {
     if (!confirm(`'${x}' 기획실을 목록에서 뺄까요? 맡은 사람 설정에서도 빠져요.`)) return;
-    setD({ ...d, depts: d.depts.filter((y) => y !== x), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.filter((y) => y !== x)])) });
+    commit({ ...d, depts: d.depts.filter((y) => y !== x), map: Object.fromEntries(Object.entries(d.map).map(([k, v]) => [k, v.filter((y) => y !== x)])) });
   };
   const removeMember = (e: string) => {
     const { [e]: _drop, ...rest } = d.map;
     void _drop;
-    setD({ ...d, members: d.members.filter((x) => x !== e), map: rest });
+    commit({ ...d, members: d.members.filter((x) => x !== e), map: rest });
   };
-  const save = async () => {
-    setBusy(true);
-    try {
-      const map = Object.fromEntries(Object.entries(d.map).filter(([k, v]) => d.members.includes(k) && v.length).map(([k, v]) => [k, v.filter((x) => d.depts.includes(x))]));
-      await saveCmpConfig({ ...d, map });
-      alert('저장했어요.');
-    } catch (e) {
-      alert(`저장하지 못했어요: ${(e as Error).message}`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // 바꿀 때마다 바로 저장 (저장 버튼 누르는 걸 잊어서 날아가지 않게)
+  function commit(next: CmpConfig) {
+    setD(next);
+    setSt('saving');
+    const map = Object.fromEntries(Object.entries(next.map).filter(([k, v]) => next.members.includes(k) && v.length).map(([k, v]) => [k, v.filter((x) => next.depts.includes(x))]));
+    saveCmpConfig({ ...next, map })
+      .then(() => setSt('saved'))
+      .catch((e) => {
+        setSt('error');
+        alert(`저장하지 못했어요: ${(e as Error).message}`);
+      });
+  }
 
   return (
     <>
@@ -609,7 +611,14 @@ function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConf
             )}
           </div>
           <div className="cmp-inline">
-            <select value={pick} onChange={(e) => setPick(e.target.value)}>
+            <select
+              value={pick}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v) commit({ ...d, members: [...d.members, v] });
+                setPick('');
+              }}
+            >
               <option value="">+ 사람 추가</option>
               {others.map((p) => (
                 <option key={p.email} value={p.email}>
@@ -617,9 +626,6 @@ function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConf
                 </option>
               ))}
             </select>
-            <button className="cmp-btn" disabled={!pick} onClick={() => (setD({ ...d, members: [...d.members, pick] }), setPick(''))}>
-              추가
-            </button>
           </div>
         </div>
       </section>
@@ -716,15 +722,7 @@ function CmpSettings({ people, cfg, apiDepts }: { people: Person[]; cfg: CmpConf
       </section>
 
       <div className="cmp-savebar">
-        {dirty && <span className="cmp-warn small">저장 안 한 변경이 있어요</span>}
-        {dirty && (
-          <button className="cmp-btn ghost" onClick={() => setD(cfg)}>
-            되돌리기
-          </button>
-        )}
-        <button className="cmp-btn primary" disabled={!dirty || busy} onClick={() => void save()}>
-          저장
-        </button>
+        <span className={st === 'error' ? 'cmp-warn small' : 'cmp-muted small'}>{st === 'saving' ? '저장 중…' : st === 'saved' ? '✓ 저장됨' : st === 'error' ? '⚠ 저장 못 함' : '바꾸면 바로 저장돼요'}</span>
       </div>
     </>
   );
