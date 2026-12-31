@@ -50,7 +50,10 @@ async function whoIs(db, getAuth, uid) {
 export async function logOrderWrite(db, getAuth, FieldValue, team, e) {
   const b = e.data?.before?.exists ? e.data.before.data() : null;
   const a = e.data?.after?.exists ? e.data.after.data() : null;
-  const system = e.authType !== 'app_user';
+  // 사람이 바꿈 = 로그인한 사용자 (authId = uid). 서버(관리자 SDK)는 service_account · system 이거나 authId 가 이메일(서비스 계정)
+  //   예전엔 authType === 'app_user' 만 사람으로 봤는데, 실제로는 사용자 쓰기도 'unknown' 으로 와서 전부 🤖 자동(서버)로 찍혔음
+  const aid = String(e.authId ?? '');
+  const system = !(e.authType === 'app_user' || (aid && !aid.includes('@') && !['service_account', 'system', 'api_key'].includes(e.authType)));
   let what;
   if (!b && a) what = system ? [] : ['주문 만듦'];
   else if (b && !a) what = [system ? '🤖 주문 지워짐' : '🗑 주문 삭제'];
@@ -71,6 +74,7 @@ export async function logOrderWrite(db, getAuth, FieldValue, team, e) {
       bundle: o.bundle?.name || null,
       orders: FieldValue.arrayUnion(o.name || '(이름 없음)'),
       ids: FieldValue.arrayUnion(e.params.id),
+      authType: e.authType ?? null, // 확인용
       exp: new Date(Date.now() + 180 * 86400000).toISOString(), // 180일 뒤 지움
     },
     { merge: true },
