@@ -1118,8 +1118,8 @@ function KpopFinder({ kp, onClose }: { kp?: KpopStore; onClose: () => void }) {
                 <button type="button" className="ct-ghost" onClick={() => void copyCells(lines.map((q, k) => (q ? [chosen(k)?.r[2] ?? ''] : [''])))}>
                   📋 바코드만 복사
                 </button>
-                <button type="button" className="ct-ghost" onClick={() => void copyCells([['찾은 이름', '제품명', '제품코드', '바코드'], ...lines.map((q, k) => [q, chosen(k)?.r[1] ?? '', chosen(k)?.r[0] ?? '', chosen(k)?.r[2] ?? ''])])}>
-                  📋 표로 복사
+                <button type="button" className="ct-ghost" onClick={() => void copyCells(lines.map((q, k) => (q ? [chosen(k)?.r[0] ?? ''] : [''])))}>
+                  📋 제품코드만 복사
                 </button>
               </div>
               <table className="ct-t ct-kp-t">
