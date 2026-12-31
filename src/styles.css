@@ -12502,3 +12502,11 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }
 .cmp-note.cmp-err { background: var(--red-soft); border-color: #f0c4bd; color: var(--red); }
 .ct-vname { margin-left: 6px; font-size: 12.5px; color: var(--olive); font-weight: 600; }
+/* 코드따기 설정: 공식 · 업체 번호 · 08 코드 · 관리자를 칸마다 따로 (색 띠) */
+.ct-set .ct-box { border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line)); border-radius: 12px; padding: 12px 14px 14px; margin-bottom: 14px; background: color-mix(in srgb, var(--c, #fff) 5%, var(--surface)); }
+.ct-set .ct-box h3 { margin: 0 0 8px; font-size: 15px; color: var(--ink); }
+.ct-set .ct-box-f { --c: #8c2f3c; }
+.ct-set .ct-box-v { --c: #5f7f3e; }
+.ct-set .ct-box-c { --c: #3f6fb8; }
+.ct-set .ct-box-a { --c: #9c8480; background: var(--surface-2); }
+.ct-set .ct-box .ct-ftab { background: #fff; border-radius: 8px; }

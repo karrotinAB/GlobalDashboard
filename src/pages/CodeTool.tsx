@@ -824,7 +824,8 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   return (
     <Modal title="⚙️ 코드따기 설정" onClose={onClose} wide>
       <div className="ct-set">
-        <h3>공식 <span className="muted small">— 모두에게 보여요 · x = 공급가 단가</span></h3>
+        <section className="ct-box ct-box-f">
+        <h3>🧮 공식 <span className="muted small">— 모두에게 보여요 · x = 공급가 단가</span></h3>
         <p className="muted small">
           예: <code>x * 1.3</code> · <code>ROUNDUP(x / 0.7, -1)</code> (10원 단위 올림) · <code>ROUND(x * 1.1 * 1.25, 0)</code>
         </p>
@@ -884,12 +885,15 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
             + 공식 추가
           </button>
         )}
+        </section>
 
-        <VendorSet vendors={vendors} vx={vx} by={by} />
+        <section className="ct-box ct-box-v">
+          <VendorSet vendors={vendors} vx={vx} by={by} />
+        </section>
 
         {(store.list?.length ?? 0) > 0 && (
-          <>
-            <h3 className="ct-adm">올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
+          <section className="ct-box ct-box-c">
+            <h3>🔎 올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
             <input className="ct-find" placeholder="제품코드 또는 이름 (예: 08003174, 각파이프)" value={q} onChange={(e) => setQ(e.target.value)} />
             {q.trim() && (
               <table className="ct-t ct-ftab">
@@ -919,12 +923,12 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
                 </tbody>
               </table>
             )}
-          </>
+          </section>
         )}
 
         {admin && (
-          <>
-            <h3 className="ct-adm">관리자 <span className="muted small">— 다른 사람에게는 안 보여요</span></h3>
+          <section className="ct-box ct-box-a">
+            <h3>🔒 관리자 <span className="muted small">— 다른 사람에게는 안 보여요</span></h3>
             <div className="ct-up">
               <div>
                 <b>형식 엑셀</b>
@@ -947,7 +951,7 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
               </button>
               <input ref={codesIn} type="file" accept=".xlsx" hidden onChange={(e) => void up('codes', e.target.files?.[0])} />
             </div>
-          </>
+          </section>
         )}
       </div>
     </Modal>
@@ -974,8 +978,8 @@ function VendorSet({ vendors, vx, by }: { vendors: Vendor[]; vx: ReturnType<type
   };
   return (
     <>
-      <h3 className="ct-adm">
-        업체 번호 <span className="muted small">— 모두에게 보여요 · ① 의 매입처코드 칸에서 업체 이름으로 찾을 수 있어요 · {vendors.length}곳</span>
+      <h3>
+        🏢 업체 번호 <span className="muted small">— 모두에게 보여요 · ① 의 매입처코드 칸에서 업체 이름으로 찾을 수 있어요 · {vendors.length}곳</span>
       </h3>
       {vendors.length > 6 && <input className="ct-find" placeholder="업체명 또는 번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />}
       <table className="ct-t ct-ftab">
