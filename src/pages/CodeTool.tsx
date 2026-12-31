@@ -38,6 +38,7 @@ interface Item {
   spec?: string;
   price?: number; // 공급가 단가
   sale?: number; // 판매가 (대분류 46 에서 적음 · 공식의 y)
+  buyer?: number; // 바이어 단가 직접 (공식 '✍ 자유설정' 일 때)
   qty?: number;
   code?: string; // 연결한 기존 제품코드
   mat?: string; // 제품재질 (AT)
@@ -61,6 +62,7 @@ const MASTER_HEAD = ['원가번호', '[F9]제품코드', '제품명', '생산제
 const MASTER_SET = new Set(['B', 'C', 'D', 'E', 'F', 'G', 'I', 'K', 'L', 'N', 'R', 'T', 'V'].map(colIdx));
 const dot = (iso?: string) => (iso ? iso.replace(/-/g, '.') : '');
 const LS = 'gd:codeTool:draft';
+const FREE = '__free'; // 바이어 견적서 '✍ 자유설정'
 const uid = () => Math.random().toString(36).slice(2, 9);
 const blank = (): Item => ({ id: uid(), name: '' });
 const won = (n?: number | null) => (n === undefined || n === null || !isFinite(n) ? '' : Math.round(n * 100) / 100 === Math.round(n) ? Math.round(n).toLocaleString('en-US') : n.toLocaleString('en-US', { maximumFractionDigits: 2 }));
@@ -205,8 +207,11 @@ export default function CodeTool() {
     setTimeout(() => setCopied((c) => (c === k ? '' : c)), 1400);
   };
 
-  const formula: Formula | undefined = formulas.find((f) => f.id === d.formulaId) ?? formulas[0];
+  // ✍ 자유설정: 공식 없이 바이어 단가를 직접 씀 (08 · 46 상관없이)
+  const free = d.formulaId === FREE;
+  const formula: Formula | undefined = free ? undefined : formulas.find((f) => f.id === d.formulaId) ?? formulas[0];
   const buyerOf = (i: Item): { v?: number; err?: string } => {
+    if (free) return { v: i.buyer };
     if (i.price === undefined) return {};
     if (!formula) return { err: '공식 없음' };
     try {
@@ -378,7 +383,7 @@ export default function CodeTool() {
   if (!first) codeGaps.push('첫 제품코드 (A~F)');
   if (!d.vendor.trim()) codeGaps.push('매입처코드 (AX) — ① 위에서');
   for (const i of need) {
-    const miss = [!i.mat?.trim() && '제품재질 (AT)', (is46 ? i.sale === undefined && '판매가 (W) — ① 판매가(y) 칸' : buyerOf(i).v === undefined && '판매가 (W) — 단가 · 공식 확인')].filter(Boolean);
+    const miss = [!i.mat?.trim() && '제품재질 (AT)', (is46 ? i.sale === undefined && '판매가 (W) — ① 판매가(y) 칸' : buyerOf(i).v === undefined && (free ? '판매가 (W) — 바이어 견적서에 단가 쓰기' : '판매가 (W) — 단가 · 공식 확인'))].filter(Boolean);
     if (miss.length) codeGaps.push(`${nmOf(i)}: ${miss.join(', ')}`);
   }
   const masterGaps: string[] = [];
@@ -546,13 +551,14 @@ export default function CodeTool() {
           <div className="ct-q ct-buyer">
             <div className="ct-q-head">
               <h3>바이어 견적서</h3>
-              <select value={formula?.id ?? ''} onChange={(e) => setD((x) => ({ ...x, formulaId: e.target.value }))}>
-                {!formulas.length && <option value="">공식을 먼저 만들어 주세요 (⚙️ 설정)</option>}
+              <select value={free ? FREE : formula?.id ?? ''} onChange={(e) => setD((x) => ({ ...x, formulaId: e.target.value }))}>
+                {!formulas.length && !free && <option value="">공식을 먼저 만들어 주세요 (⚙️ 설정)</option>}
                 {formulas.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.name}
                   </option>
                 ))}
+                <option value={FREE}>✍ 자유설정 (직접 쓰기)</option>
               </select>
               <button
                 type="button"
@@ -565,7 +571,11 @@ export default function CodeTool() {
                 {copied === 'buyer' ? '✓ 복사됨' : '📋 복사'}
               </button>
             </div>
-            {formula && <p className="muted small ct-fx">공식: <code>{formula.expr}</code> (x = 공급가 단가)</p>}
+            {free ? (
+              <p className="muted small ct-fx">✍ 자유설정: 바이어 단가를 칸에 직접 써요 (공식 계산 없음)</p>
+            ) : (
+              formula && <p className="muted small ct-fx">공식: <code>{formula.expr}</code> (x = 공급가 단가)</p>
+            )}
             <table className="ct-t">
               <thead>
                 <tr>
@@ -583,7 +593,15 @@ export default function CodeTool() {
                         {i.name}
                         {i.spec ? <span className="muted"> {i.spec}</span> : null}
                       </td>
-                      <td className="r">{b.err ? <span className="ct-err" title={b.err}>⚠</span> : won(b.v)}</td>
+                      <td className="r">
+                        {free ? (
+                          <input className="r ct-buy-in" inputMode="decimal" value={i.buyer ?? ''} placeholder="단가" onChange={(e) => setItem(i.id, { buyer: numIn(e.target.value) })} />
+                        ) : b.err ? (
+                          <span className="ct-err" title={b.err}>⚠</span>
+                        ) : (
+                          won(b.v)
+                        )}
+                      </td>
                       <td className="r ct-amt">{amtOf(b.v, i.qty)}</td>
                     </tr>
                   );

@@ -12541,3 +12541,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .pc-rc.pc-rc-many { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
 .pc-rc-one { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
 .pc-rc-btn.pc-rc-add { padding: 0 7px; min-width: 0; font-weight: 700; }
+.ct-buy-in { width: 100%; max-width: 120px; box-sizing: border-box; }
