@@ -118,8 +118,17 @@ const FIELD: Record<string, [string, number, number]> = {
   AT: ['제품재질', 0, 0],
   AU: ['패키지규격', 0, 0],
   AX: ['매입처', 0, 0],
+  BH: ['기획팀', -1, 0],
+  BI: ['기획팀', -1, 1],
+  BJ: ['중량', -1, 0],
+  BK: ['팀구분NEW', -1, 0],
+  BL: ['팀구분NEW', -1, 1],
   BM: ['대분류', 1, 0],
   BN: ['대분류', 1, 1],
+  BO: ['중분류', -1, 0],
+  BP: ['중분류', -1, 1],
+  BQ: ['소분류', -1, 0],
+  BR: ['소분류', -1, 1],
   CI: ['비품대분류', 0, 0],
   CJ: ['비품대분류', 0, 1],
   CK: ['비품세부분류', 0, 0],
@@ -141,7 +150,12 @@ const colResolver = (headers: string[]) => {
     if (letter in memo) return memo[letter];
     const f = FIELD[letter];
     let at = colIdx(letter);
-    if (f && headers.length) {
+    if (f && headers.length && f[1] < 0) {
+      // 같은 제목이 여러 번이면 원래 자리에서 가장 가까운 것
+      let best = -1;
+      for (let k = 0; k < headers.length; k++) if (normH(headers[k]) === f[0] && (best < 0 || Math.abs(k - at) < Math.abs(best - at))) best = k;
+      if (best >= 0) at = best + f[2];
+    } else if (f && headers.length) {
       let n = 0;
       for (let k = 0; k < headers.length; k++)
         if (normH(headers[k]) === f[0] && n++ === f[1]) {
@@ -285,8 +299,18 @@ export default function CodeTool() {
     set('AT', i.mat?.trim());
     set('AU', i.spec?.trim());
     set('AX', d.vendor.trim());
-    set('BM', '01');
-    set('BN', '비매품(해외사업부)');
+    // 기획4팀 · 디지털(03) › 음향기기(02) › 특정매입(99) › 케이팝굿즈(02) · 중량은 비움
+    set('BH', '04');
+    set('BI', '기획4팀');
+    set('BJ', '');
+    set('BK', '03');
+    set('BL', '디지털');
+    set('BM', '02');
+    set('BN', '음향기기');
+    set('BO', '99');
+    set('BP', '특정매입');
+    set('BQ', '02');
+    set('BR', '케이팝굿즈');
     for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
     // 매대구분 041 (V)케이팝
     set('CE', '041');
