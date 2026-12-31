@@ -285,7 +285,7 @@ export default function CodeTool() {
     const nm = is46 ? i.name.trim() : `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
     set('A', kind);
     set('B', kind);
-    set('C', 'A0');
+    set('C', is46 ? 'B0' : 'A0'); // 중분류 (중분류명 D 는 ERP 가 채움)
     set('D', '');
     set('E', nm);
     set('F', nm);
