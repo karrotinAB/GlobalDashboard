@@ -288,7 +288,7 @@ export default function Plaza() {
   const weather = useWeather();
   const realWx = weatherFxOf(weather);
   const wx: { mode: 'rain' | 'snow'; level: 1 | 2 | 3 } | null =
-    wxPv === 'clear' ? null : wxPv === 'rain' ? { mode: 'rain', level: 2 } : wxPv === 'snow' ? { mode: 'snow', level: 2 } : realWx && realWx.mode !== 'frost' ? (realWx as { mode: 'rain' | 'snow'; level: 1 | 2 | 3 }) : null;
+    wxPv === 'clear' ? null : wxPv === 'rain' ? { mode: 'rain', level: 2 } : wxPv === 'snow' ? { mode: 'snow', level: 2 } : realWx && realWx.mode !== 'frost' ? ({ ...realWx, mode: realWx.mode === 'sleet' ? 'snow' : realWx.mode } as { mode: 'rain' | 'snow'; level: 1 | 2 | 3 }) : null;
   const cloudy = !!wx || weather?.sky === 4;
   // 관리부: 평일 8:30 ~ 18:00 에만 창문 불 (미리보기 '밤' 이면 꺼짐)
   const weekday = now.getDay() >= 1 && now.getDay() <= 5;

@@ -2,7 +2,7 @@
 //   지금은 실험용 (관리자가 설정 > 헤더 날씨 효과에서 켜면 그 브라우저에서만 보임)
 import { useEffect, useRef, useState } from 'react';
 
-export type FxMode = 'off' | 'rain' | 'snow' | 'frost';
+export type FxMode = 'off' | 'rain' | 'snow' | 'sleet' | 'frost'; // sleet = 비/눈 (촉촉한 진눈깨비)
 export type FxLevel = 1 | 2 | 3; // 약 · 보통 · 강
 
 // ---------- 실험 설정 (이 브라우저에만 저장) ----------
@@ -11,7 +11,7 @@ const EVT = 'gd-wxfx';
 export function readFx(): { mode: FxMode; level: FxLevel } {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as { mode?: FxMode; level?: FxLevel };
-    return { mode: v.mode === 'rain' || v.mode === 'snow' || v.mode === 'frost' ? v.mode : 'off', level: v.level ?? 2 };
+    return { mode: v.mode === 'rain' || v.mode === 'snow' || v.mode === 'sleet' || v.mode === 'frost' ? v.mode : 'off', level: v.level ?? 2 };
   } catch {
     return { mode: 'off', level: 2 };
   }
@@ -65,26 +65,29 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
     ro.observe(cv);
 
     const k = level * (small ? 0.5 : 1); // 세기 (휴대폰은 반)
-    const rain = mode === 'rain';
-    const snow = mode === 'snow';
+    // 비/눈 (sleet): 촉촉한 눈 — 무겁게 빨리 떨어지는 반투명 눈송이 + 옅은 빗줄기 · 유리에 닿으면 녹아 물방울
+    const sleet = mode === 'sleet';
+    const rain = mode === 'rain' || sleet;
+    const snow = mode === 'snow' || sleet;
 
     // 빗방울
     const drops: Drop[] = [];
     const bigs: Big[] = [];
     // 세기별 차이: 약하게 = 물방울 + 아주 살짝 빗줄기 · 보통 = 물방울 + 뒤로 빗줄기 · 강하게 = 타닥타닥 물방울 + 쏴쏴 빗줄기
-    const P = (
+    const P0 = (
       {
         1: { spawn: 14, dens: 3400, big: 0.5, bigMax: 6, splash: 0.35, pop: 3, streak: 1 / 30 },
         2: { spawn: 20, dens: 3000, big: 0.7, bigMax: 7, splash: 0.5, pop: 4, streak: 1 / 9 },
         3: { spawn: 55, dens: 2000, big: 1.3, bigMax: 12, splash: 1, pop: 9, streak: 1 / 2.6 },
       } as const
     )[level];
+    const P = sleet ? { ...P0, spawn: P0.spawn * 0.35, big: P0.big * 0.4, splash: P0.splash * 0.5, streak: P0.streak * 0.45 } : P0;
     const m = small ? 0.5 : 1;
     const maxDrops = () => Math.round(((W * H) / P.dens) * m);
     const splashes: { x: number; y: number; r: number; t: number }[] = [];
     const addDrop = (x = rnd(0, W), y = rnd(0, H), r = rnd(1.2, 3.8), a = 0) => drops.push({ x, y, r, a });
     const addBig = () => bigs.push({ x: rnd(10, W - 10), y: rnd(-10, H * 0.55), r: rnd(5, 8), seed: rnd(0, 1000), hold: rnd(0.3, 1.5), move: 0, vy: 0, lastTrail: 0 });
-    if (rain) for (let i = 0; i < maxDrops() * 0.6; i++) addDrop(undefined, undefined, undefined, 1);
+    if (rain) for (let i = 0; i < maxDrops() * (sleet ? 0.25 : 0.6); i++) addDrop(undefined, undefined, undefined, 1);
     // 뒤로 떨어지는 빗줄기 (보통 · 강하게): 비스듬한 가는 선
     type Streak = { x: number; y: number; len: number; v: number; al: number; w: number };
     const streaks: Streak[] = [];
@@ -98,15 +101,16 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
 
     // 눈
     const flakes: Flake[] = [];
-    const nFlakes = () => Math.round((W / 14) * k);
+    const nFlakes = () => Math.round((W / 14) * k * (sleet ? 0.7 : 1));
     const addFlake = (y = rnd(-H, H)) => {
-      const r = rnd(0.8, 3.6);
-      flakes.push({ x: rnd(0, W), y, r, vy: 8 + r * 6 * rnd(0.8, 1.2), ph: rnd(0, Math.PI * 2), amp: rnd(4, 14), al: rnd(0.5, 0.9) });
+      const r = sleet ? rnd(1.4, 4.2) : rnd(0.8, 3.6);
+      // 촉촉한 눈: 물을 먹어 무겁게 (더 빨리 · 덜 흔들림)
+      flakes.push(sleet ? { x: rnd(0, W), y, r, vy: 30 + r * 12 * rnd(0.8, 1.2), ph: rnd(0, Math.PI * 2), amp: rnd(1.5, 5), al: rnd(0.45, 0.75) } : { x: rnd(0, W), y, r, vy: 8 + r * 6 * rnd(0.8, 1.2), ph: rnd(0, Math.PI * 2), amp: rnd(4, 14), al: rnd(0.5, 0.9) });
     };
     if (snow) for (let i = 0; i < nFlakes(); i++) addFlake();
     // 눈 쌓임 (보통 조금 · 강하게 더): 헤더 아래 끝에 칸마다 높이를 쌓음
     const COL = 4;
-    const pileMax = level === 3 ? (small ? 10 : 16) : level === 2 ? (small ? 3 : 5) : 0;
+    const pileMax = sleet ? 0 : level === 3 ? (small ? 10 : 16) : level === 2 ? (small ? 3 : 5) : 0;
     // 35초 동안 천천히 쌓이고 그 뒤엔 그대로 (내리는 눈은 그냥 지나감). 모양은 처음에 한 번 정해 둠
     const PILE_MS = 35000;
     const pileStart = performance.now();
@@ -261,6 +265,25 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
           }
           if (f.x < -5) f.x = W + 5;
           if (f.x > W + 5) f.x = -5;
+          if (sleet) {
+            // 가끔 유리창에 붙어 녹음 → 작은 물방울 (위에서 다시)
+            if (f.y > 4 && Math.random() < dt * 0.12) {
+              if (drops.length < maxDrops()) addDrop(f.x, f.y, Math.max(1, f.r * 0.8), 0.2);
+              f.y = -f.r - rnd(0, 20);
+              f.x = rnd(0, W);
+              continue;
+            }
+            // 젖은 눈송이: 살짝 푸르스름 · 가장자리 흐릿 · 아래로 조금 늘어짐
+            const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r * 1.6);
+            g.addColorStop(0, `rgba(250, 252, 255, ${f.al})`);
+            g.addColorStop(0.55, `rgba(232, 240, 252, ${f.al * 0.7})`);
+            g.addColorStop(1, 'rgba(225, 235, 250, 0)');
+            ctx.beginPath();
+            ctx.ellipse(f.x, f.y, f.r * 1.5, f.r * 1.75, 0, 0, Math.PI * 2);
+            ctx.fillStyle = g;
+            ctx.fill();
+            continue;
+          }
           ctx.beginPath();
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(255, 255, 255, ${f.al})`;

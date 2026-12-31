@@ -1126,7 +1126,7 @@ function WeatherNowBox() {
   const hm = (iso: string) => `${Number(iso.slice(11, 13))}시`;
   const fresh = isFresh(w);
   const fx = fresh ? weatherFxOf(w) : null;
-  const FXW: Record<string, string> = { rain: '☔ 비', snow: '❄️ 눈', frost: '🧊 서리' };
+  const FXW: Record<string, string> = { rain: '☔ 비', snow: '❄️ 눈', sleet: '🌨 비/눈', frost: '🧊 서리' };
   const LV = ['', '약하게', '보통', '강하게'];
   const refresh = async () => {
     setBusy(true);
@@ -1204,6 +1204,7 @@ function WeatherFxSection() {
               ['off', '끔'],
               ['rain', '☔ 비'],
               ['snow', '❄️ 눈'],
+              ['sleet', '🌨 비/눈'],
               ['frost', '🧊 서리'],
             ] as [FxMode, string][]
           ).map(([k, l]) => (
