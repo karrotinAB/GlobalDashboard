@@ -299,32 +299,40 @@ export default function CodeTool() {
     set('AT', i.mat?.trim());
     set('AU', i.spec?.trim());
     set('AX', d.vendor.trim());
-    // 기획4팀 · 디지털(03) › 음향기기(02) › 특정매입(99) › 케이팝굿즈(02) · 중량은 비움
-    set('BH', '04');
-    set('BI', '기획4팀');
-    set('BJ', '');
-    set('BK', '03');
-    set('BL', '디지털');
-    set('BM', '02');
-    set('BN', '음향기기');
-    set('BO', '99');
-    set('BP', '특정매입');
-    set('BQ', '02');
-    set('BR', '케이팝굿즈');
+    if (is46) {
+      // 46 (케이팝): 기획4팀 · 디지털(03) › 음향기기(02) › 특정매입(99) › 케이팝굿즈(02) · 중량은 비움
+      set('BH', '04');
+      set('BI', '기획4팀');
+      set('BJ', '');
+      set('BK', '03');
+      set('BL', '디지털');
+      set('BM', '02');
+      set('BN', '음향기기');
+      set('BO', '99');
+      set('BP', '특정매입');
+      set('BQ', '02');
+      set('BR', '케이팝굿즈');
+    } else {
+      set('BM', '01');
+      set('BN', '비매품(해외사업부)');
+    }
     for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
-    // 매대구분 041 (V)케이팝
-    set('CE', '041');
-    set('CF', '(V)케이팝');
-    // 수출 대분류 12 케이팝 (K-POP) · 수출 중분류 02 굿즈 (GOODS)
-    set('CV', '12');
-    set('CW', '케이팝');
-    set('CX', 'K-POP');
-    set('CY', '02');
-    set('CZ', '굿즈');
-    set('DA', 'GOODS');
+    if (is46) {
+      // 매대구분 041 (V)케이팝
+      set('CE', '041');
+      set('CF', '(V)케이팝');
+      // 수출 대분류 12 케이팝 (K-POP) · 수출 중분류 02 굿즈 (GOODS)
+      set('CV', '12');
+      set('CW', '케이팝');
+      set('CX', 'K-POP');
+      set('CY', '02');
+      set('CZ', '굿즈');
+      set('DA', 'GOODS');
+    }
     return r;
   };
-  const CHANGED = new Set(Object.keys(FIELD).map(col));
+  const ONLY46 = ['BH', 'BI', 'BJ', 'BK', 'BL', 'BO', 'BP', 'BQ', 'BR', 'CE', 'CF', 'CV', 'CW', 'CX', 'CY', 'CZ', 'DA'];
+  const CHANGED = new Set(Object.keys(FIELD).filter((c) => is46 || !ONLY46.includes(c)).map(col));
   const first = (d.first ?? '').trim();
   const codeRows = need.map((i, k) => ({ i, code: first ? nextCode(first, k) : '' }));
   // 담당자 사번: 대체휴가 신청서 (도구함 › 출장신청서) 에 저장한 내 사번 — 없으면 여기서 적기 (이 컴퓨터에 기억)
