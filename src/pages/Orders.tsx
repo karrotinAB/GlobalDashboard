@@ -465,9 +465,18 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const bundleMates = flat.filter((o) => o.bundle && selBundleIds.has(o.bundle.id));
   const selectWholeBundles = () => setSelected(new Set([...selected, ...bundleMates.map((o) => o.id)]));
   const markSelected = (done: boolean) => {
-    // 잘못 눌러 묶음 전체가 완료로 넘어가는 일이 있어서 확인 (출고 체크가 아니라 '수동 완료')
-    if (done && !confirm(`선택한 주문 ${selectedOrders.length}건을 수동 완료로 할까요?\n출고 체크가 아니라 '끝낸 걸로' 표시예요 (진행중으로 되돌릴 수 있어요).`)) return;
-    saveMany('orders', selectedOrders.map((o) => ({ ...o, closed: done || undefined, ...(done ? {} : { shipped: false }) })));
+    // 완료 = 출고 체크된 주문만 → '✓ 출고 체크' 는 출고를 켜요 (관리부출고 날짜가 없으면 오늘) · 수동 완료(끝낸 걸로)는 안 씀
+    if (done && !confirm(`선택한 주문 ${selectedOrders.length}건을 출고 체크할까요?\n관리부출고 날짜가 비어 있으면 오늘로 들어가요.`)) return;
+    const t = new Date();
+    const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+    saveMany(
+      'orders',
+      selectedOrders.map((o) =>
+        done
+          ? { ...o, shipped: true, ...(o.bundle ? { bundle: { ...o.bundle, shipDate: o.bundle.shipDate || today } } : { shipDate: o.shipDate || today }) }
+          : { ...o, closed: undefined, shipped: false },
+      ),
+    );
     setSelected(new Set());
   };
   const unbundleSelected = () => {
@@ -882,8 +891,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
               묶음 전체 선택 ({bundleMates.length}건)
             </button>
           )}
-          <button className="primary" onClick={() => markSelected(true)}>
-            ✓ 완료로
+          <button className="primary" onClick={() => markSelected(true)} title="선택한 주문을 출고 체크 (출고 체크된 주문만 완료로 넘어가요)">
+            ✓ 출고 체크
           </button>
           {selectedOrders.some(isOrderDone) && <button onClick={() => markSelected(false)}>진행중으로</button>}
           <button onClick={bundleSelected}>
