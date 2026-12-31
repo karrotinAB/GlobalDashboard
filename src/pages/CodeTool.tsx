@@ -40,12 +40,15 @@ interface Draft {
   formulaId?: string;
   items: Item[];
   first?: string; // 새 제품코드 시작
+  latestChecked?: boolean; // ② 🔍 최신 코드 확인하기를 눌렀나 (③ 신규제품코드설정 전에 꼭)
   due?: string; // 생산마스터 납기일자 (YYYY-MM-DD)
   poDate?: string; // 발주일자
   dues?: Record<string, string>; // 제품별 납기일자 (다르면)
 }
 const LS_EMP = 'gd:codeTool:emp'; // 담당자 사번 (사람마다 · 이 컴퓨터)
 /** 생산마스터 형식 (A~AG) — 노란 칸 · 자동 칸은 비움 */
+// 생산마스터는 V열(자재코드)까지만 복사 — 뒤 칸까지 붙이면 빈칸이 ERP 에 강제로 들어감
+const MASTER_COPY_COLS = 22; // A ~ V
 const MASTER_HEAD = ['원가번호', '[F9]제품코드', '제품명', '생산제품종수', '생산수량', '납기일자', '[F9]발주처', '', '최종납품처', '', '생산구분', '발주일자', '발주금액', '발주단가', '예정제작단가', '예정판매단가', '원가율', '담당자', '담당자명', '[F9]공정코드', '공정명', '[F9]자재코드', '자재명', '자재수량', '자재LOSS율', '자재단가', '자재금액', '[F9]제작거래처', '제작거래처명', '[F9]납품거래처', '납품거래처명', '납품예정일', '대금결재조건'];
 const MASTER_SET = new Set(['B', 'C', 'D', 'E', 'F', 'G', 'I', 'K', 'L', 'N', 'R', 'T', 'V'].map(colIdx));
 const dot = (iso?: string) => (iso ? iso.replace(/-/g, '.') : '');
@@ -324,19 +327,20 @@ export default function CodeTool() {
   const okCopy = (gaps: string[]) => !gaps.length || confirm(`아직 비어 있는 칸이 있어요:\n· ${gaps.join('\n· ')}\n\n그래도 복사할까요?`);
   const lastKnown = store.codes08?.last;
   const [checking, setChecking] = useState('');
-  const checkNew = async () => {
+  const checkNew = async (from: 'latest' | 'new' = 'latest') => {
     if (!lastKnown) return alert('관리자가 08 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.');
+    if (from === 'new' && !d.latestChecked) return alert('먼저 ② 코드 연결의 🔍 최신 코드 확인하기를 눌러 주세요.');
     setChecking('회사에 물어보는 중…');
     try {
       const r = await askNextFree(lastKnown, Math.max(1, need.length));
-      setD((x) => ({ ...x, first: r.next }));
+      setD((x) => ({ ...x, first: r.next, latestChecked: true }));
       setChecking(
         r.found.length
           ? `${r.found.map((f) => f[0]).join(', ')} 은 이미 있어서 건너뛰었어요${r.done ? '' : ' — 더 있을 수 있어요, 한 번 더 눌러 주세요'}`
           : `${r.next}${need.length > 1 ? ` ~ ${nextCode(r.next, need.length - 1)}` : ''} 은 아직 없는 코드예요`,
       );
     } catch (e) {
-      setD((x) => ({ ...x, first: x.first || nextCode(lastKnown) }));
+      setD((x) => ({ ...x, first: x.first || nextCode(lastKnown), latestChecked: true })); // 눌렀으면 됨 (API 못 불러도 안내 보고 직접 확인)
       const code = (e as { code?: string }).code ?? '';
       const why = /internal|not-found|unavailable/.test(code) ? '서버 함수가 아직 안 올라갔어요 — deploy.bat 을 돌려 주세요' : (e as Error).message;
       setChecking(`⚠ 회사 API 를 못 불렀어요 (${why}) — 마지막 코드 +1 을 넣었어요. 확인 후 써 주세요`);
@@ -566,9 +570,10 @@ export default function CodeTool() {
         <section className="card ct-sec">
           <div className="ct-sec-head">
             <h2>③ 제품코드 따기</h2>
-            <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title="회사에 최신 코드를 한 번 더 물어보고, 비어 있는 코드로 첫 제품코드를 넣어요">
+            <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew('new')} title={d.latestChecked ? '회사에 최신 코드를 한 번 더 물어보고, 비어 있는 코드로 첫 제품코드를 넣어요' : '먼저 ② 의 🔍 최신 코드 확인하기를 눌러 주세요'}>
               🔢 신규제품코드설정
             </button>
+            {lastKnown && !d.latestChecked && <span className="warn small">먼저 ② 🔍 최신 코드 확인하기</span>}
             <label className="ct-vendor">
               첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
             </label>
@@ -578,6 +583,7 @@ export default function CodeTool() {
               className="ct-copy"
               disabled={!first}
               onClick={() => {
+                if (lastKnown && !d.latestChecked) return alert('제품코드를 만들기 전에 먼저 ② 코드 연결의 🔍 최신 코드 확인하기를 눌러 주세요.');
                 if (!okCopy(codeGaps)) return;
                 void copyCells(codeRows.map((x) => codeRow(x.i, x.code)));
                 flash('all');
@@ -590,6 +596,7 @@ export default function CodeTool() {
               className="ct-ghost"
               disabled={!first}
               onClick={() => {
+                if (lastKnown && !d.latestChecked) return alert('제품코드를 만들기 전에 먼저 ② 코드 연결의 🔍 최신 코드 확인하기를 눌러 주세요.');
                 if (!okCopy(codeGaps)) return;
                 void copyCells([headers.length ? headers : Array.from({ length: width }, (_, k) => colName(k)), ...codeRows.map((x) => codeRow(x.i, x.code))]);
                 flash('allh');
@@ -690,7 +697,7 @@ export default function CodeTool() {
                 disabled={!first}
                 onClick={() => {
                   if (!okCopy(masterGaps)) return;
-                  void copyCells(codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')]))));
+                  void copyCells(codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')])).slice(0, MASTER_COPY_COLS)));
                   flash('mall');
                 }}
               >
@@ -702,7 +709,7 @@ export default function CodeTool() {
                 disabled={!first}
                 onClick={() => {
                   if (!okCopy(masterGaps)) return;
-                  void copyCells([MASTER_HEAD, ...codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')])))]);
+                  void copyCells([MASTER_HEAD.slice(0, MASTER_COPY_COLS), ...codeRows.map((x) => masterRow(x.i, x.code, String(codeRow(x.i, x.code)[col('E')])).slice(0, MASTER_COPY_COLS))]);
                   flash('mallh');
                 }}
               >
