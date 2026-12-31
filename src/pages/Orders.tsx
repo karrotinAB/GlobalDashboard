@@ -465,6 +465,8 @@ function OrdersList({ tabs }: { tabs: ReactNode }) {
   const bundleMates = flat.filter((o) => o.bundle && selBundleIds.has(o.bundle.id));
   const selectWholeBundles = () => setSelected(new Set([...selected, ...bundleMates.map((o) => o.id)]));
   const markSelected = (done: boolean) => {
+    // 잘못 눌러 묶음 전체가 완료로 넘어가는 일이 있어서 확인 (출고 체크가 아니라 '수동 완료')
+    if (done && !confirm(`선택한 주문 ${selectedOrders.length}건을 수동 완료로 할까요?\n출고 체크가 아니라 '끝낸 걸로' 표시예요 (진행중으로 되돌릴 수 있어요).`)) return;
     saveMany('orders', selectedOrders.map((o) => ({ ...o, closed: done || undefined, ...(done ? {} : { shipped: false }) })));
     setSelected(new Set());
   };
