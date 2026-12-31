@@ -118,6 +118,29 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
     const ph2 = rnd(0, 6.3);
     const shapeAt = (q: number) => 0.72 + 0.18 * Math.sin(q * 0.23 + ph1) + 0.1 * Math.sin(q * 0.071 + ph2);
     let pile: number[] = [];
+    // 쌓인 눈 치우기: 마우스를 쌓인 눈에 대면 그 자리가 치워지고 (눈가루가 튀고) 눈이 계속 와서 천천히 다시 쌓임
+    let dug: number[] = []; // 칸마다 치운 정도 0~1
+    type Puff = { x: number; y: number; vx: number; vy: number; r: number; t: number };
+    const puffs: Puff[] = [];
+    const onMove = (ev: PointerEvent) => {
+      if (!pileMax || !pile.length) return;
+      const rc = cv.getBoundingClientRect();
+      const sx = rc.width ? W / rc.width : 1; // 화면 배율
+      const x = (ev.clientX - rc.left) * sx;
+      const y = (ev.clientY - rc.top) * sx;
+      if (y < H - pileMax * 1.3 - 14 || y > H + 4 || x < 0 || x > W) return;
+      const R = 22;
+      for (let i = Math.max(0, Math.floor((x - R) / COL)); i <= Math.min(pile.length - 1, Math.ceil((x + R) / COL)); i++) {
+        const d = Math.abs(i * COL - x) / R;
+        if (d > 1) continue;
+        const before = dug[i] ?? 0;
+        dug[i] = Math.min(1, before + (1 - d * d) * 0.6);
+        // 많이 치운 자리에서 눈가루
+        if (dug[i] - before > 0.15 && Math.random() < 0.5 && puffs.length < 120)
+          puffs.push({ x: i * COL, y: H - (pile[i] - 2) * (1 - before), vx: rnd(-60, 60) + (ev.movementX || 0) * 4, vy: rnd(-120, -40), r: rnd(0.8, 2), t: 0 });
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: true }); // 헤더 아래 끝은 다른 칸이 덮을 수 있어서 창 전체에서 받음
 
     /** 물방울 하나: 그림자 · 볼록한 몸통 (아래가 밝음) · 테두리 · 반짝임 */
     const drawDrop = (x: number, y: number, r: number, a: number, stretch = 1) => {
@@ -288,14 +311,18 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
           const n = Math.ceil(W / COL) + 1;
           if (pile.length !== n || q0 < 1 || pile[0] === undefined) pile = Array.from({ length: n }, (_, i) => 2 + pileMax * shapeAt(i) * g0);
         }
-        if (pileMax && pile.some((h) => h > 2.3)) {
+        // 치운 자리는 눈이 계속 와서 천천히 (25초쯤) 다시 쌓임
+        if (dug.length !== pile.length) dug = Array.from({ length: pile.length }, (_, i) => dug[i] ?? 0);
+        for (let i = 0; i < dug.length; i++) if (dug[i] > 0) dug[i] = Math.max(0, dug[i] - dt / 25);
+        const shown = pile.map((h, i) => 2 + (h - 2) * (1 - (dug[i] ?? 0)));
+        if (pileMax && shown.some((h) => h > 2.3)) {
           ctx.beginPath();
           ctx.moveTo(0, H);
-          ctx.lineTo(0, H - pile[0]);
-          for (let i = 1; i < pile.length; i++) {
+          ctx.lineTo(0, H - shown[0]);
+          for (let i = 1; i < shown.length; i++) {
             const x0 = (i - 1) * COL;
             const x1 = i * COL;
-            ctx.quadraticCurveTo(x0, H - pile[i - 1], (x0 + x1) / 2, H - (pile[i - 1] + pile[i]) / 2);
+            ctx.quadraticCurveTo(x0, H - shown[i - 1], (x0 + x1) / 2, H - (shown[i - 1] + shown[i]) / 2);
           }
           ctx.lineTo(W, H);
           ctx.closePath();
@@ -311,6 +338,22 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
           ctx.shadowBlur = 0;
           ctx.shadowOffsetY = 0;
         }
+        // 치울 때 튀는 눈가루
+        for (let i = puffs.length - 1; i >= 0; i--) {
+          const pf = puffs[i];
+          pf.t += dt;
+          pf.vy += 320 * dt;
+          pf.x += pf.vx * dt;
+          pf.y += pf.vy * dt;
+          if (pf.t > 0.9 || pf.y > H + 4) {
+            puffs.splice(i, 1);
+            continue;
+          }
+          ctx.beginPath();
+          ctx.arc(pf.x, pf.y, pf.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${0.9 * (1 - pf.t / 0.9)})`;
+          ctx.fill();
+        }
       }
 
       if (!reduce) raf = requestAnimationFrame(step);
@@ -319,6 +362,7 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener('pointermove', onMove);
     };
   }, [mode, level]);
   if (mode === 'off' || mode === 'frost') return null;
