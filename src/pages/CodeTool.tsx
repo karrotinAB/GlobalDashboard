@@ -124,6 +124,8 @@ const FIELD: Record<string, [string, number, number]> = {
   CJ: ['비품대분류', 0, 1],
   CK: ['비품세부분류', 0, 0],
   CL: ['비품세부분류', 0, 1],
+  CE: ['매대구분', 0, 0],
+  CF: ['매대구분', 0, 1],
   CV: ['수출대분류', 0, 0],
   CW: ['수출대분류명', 0, 0],
   CX: ['수출대분류영문명', 0, 0],
@@ -286,6 +288,9 @@ export default function CodeTool() {
     set('BM', '01');
     set('BN', '비매품(해외사업부)');
     for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
+    // 매대구분 041 (V)케이팝
+    set('CE', '041');
+    set('CF', '(V)케이팝');
     // 수출 대분류 12 케이팝 (K-POP) · 수출 중분류 02 굿즈 (GOODS)
     set('CV', '12');
     set('CW', '케이팝');
