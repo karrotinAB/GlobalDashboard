@@ -265,8 +265,8 @@ export default function CodeTool() {
     set('H', i.spec?.trim());
     set('U', '');
     set('V', '');
-    // 판매가 (W): 08 = 바이어 단가 · 46 = 적은 판매가 (없으면 바이어 단가)
-    const w = is46 && i.sale !== undefined ? i.sale : buyerOf(i).v;
+    // 판매가 (W): 08 = 바이어 단가 · 46 = ① 에 적은 판매가(y)
+    const w = is46 ? i.sale : buyerOf(i).v;
     set('W', w !== undefined ? Math.round(w * 100) / 100 : '');
     set('AT', i.mat?.trim());
     set('AU', i.spec?.trim());
@@ -322,7 +322,7 @@ export default function CodeTool() {
   if (!first) codeGaps.push('첫 제품코드 (A~F)');
   if (!d.vendor.trim()) codeGaps.push('매입처코드 (AX) — ① 위에서');
   for (const i of need) {
-    const miss = [!i.mat?.trim() && '제품재질 (AT)', buyerOf(i).v === undefined && '판매가 (W) — 단가 · 공식 확인'].filter(Boolean);
+    const miss = [!i.mat?.trim() && '제품재질 (AT)', (is46 ? i.sale === undefined && '판매가 (W) — ① 판매가(y) 칸' : buyerOf(i).v === undefined && '판매가 (W) — 단가 · 공식 확인')].filter(Boolean);
     if (miss.length) codeGaps.push(`${nmOf(i)}: ${miss.join(', ')}`);
   }
   const masterGaps: string[] = [];
