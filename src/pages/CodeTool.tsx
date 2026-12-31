@@ -254,7 +254,8 @@ export default function CodeTool() {
   const codeRow = (i: Item, code: string): (string | number)[] => {
     const r: (string | number)[] = Array.from({ length: width }, (_, k) => tpl?.row[k] ?? '');
     const set = (c: string, v: string | number | undefined) => (r[col(c)] = v ?? '');
-    const nm = `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
+    // 제품명: 08 = '(코드) 이름 규격' · 46 = 이름만
+    const nm = is46 ? i.name.trim() : `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
     set('A', kind);
     set('B', kind);
     set('C', 'A0');
@@ -428,16 +429,16 @@ export default function CodeTool() {
         <div className="ct-quotes">
           <div className="ct-q">
             <h3>공급가 견적서</h3>
-            <table className="ct-t">
+            <table className="ct-t ct-sup">
               <thead>
                 <tr>
-                  <th>제품명</th>
+                  <th className="ct-name">제품명</th>
                   <th className="ct-spec">규격 (선택)</th>
-                  <th className="r">단가{is46 && ' (공급가)'}</th>
-                  {is46 && <th className="r" title="공식에서 y 로 써요">판매가 (y)</th>}
+                  <th className="r ct-num">단가{is46 && ' (공급가)'}</th>
+                  {is46 && <th className="r ct-num" title="공식에서 y 로 써요">판매가 (y)</th>}
                   <th className="r ct-qty">수량</th>
-                  <th className="r">금액 (단가 × 수량)</th>
-                  <th />
+                  <th className="r ct-amtc">금액 (단가 × 수량)</th>
+                  <th className="ct-xc" />
                 </tr>
               </thead>
               <tbody>
