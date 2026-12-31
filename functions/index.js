@@ -608,6 +608,28 @@ export const storeBranches = onCall({ region: REGION, timeoutSeconds: 300 }, asy
   }
   return out;
 });
+// 🏬 매장 설정 지점 정보 (지점 · 약자 · 수출 형태 · 통화 · 출고율 정책 …) 매달 1일 · 15일 새벽에 자동으로 다시 불러오기
+export const storeBranchesAuto = onScheduleM('storeBranchesAuto', { region: REGION, schedule: '40 5 1,15 * *', timeZone: 'Asia/Seoul', timeoutSeconds: 540 }, async () => {
+  const key = await apiKey();
+  let n = 0;
+  for (const code of [...(await everyStoreCode())].filter((c) => /^\d{4}$/.test(c))) {
+    try {
+      const forms = {};
+      const nicks = {};
+      const currencies = {};
+      const leads = {};
+      const policies = {};
+      const regions = {};
+      const nations = {};
+      const branches = await branchesOf(code, key, { forms, nicks, currencies, leads, policies, regions, nations });
+      await db.doc(`storeBranches/${code}`).set({ code, branches, forms, nicks, currencies, leads, policies, regions, nations, at: new Date().toISOString() });
+      n++;
+    } catch (e) {
+      logger.warn('storeBranchesAuto', code, e.message);
+    }
+  }
+  logger.info('storeBranchesAuto', n);
+});
 
 // ------------------------------------------------------------------
 // 수출매출 지난 데이터 한 번 채우기 (2026-01-01 ~ 시작한 날): ERP 에서 직접 → exportMonthly
