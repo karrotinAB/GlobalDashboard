@@ -789,6 +789,7 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   const [test, setTest] = useState('10000');
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState(''); // 올린 08 코드 찾아보기
+  const [tab, setTab] = useState<'f' | 'v' | 'a'>('f');
   const tplIn = useRef<HTMLInputElement>(null);
   const codesIn = useRef<HTMLInputElement>(null);
   const preview = (expr: string) => {
@@ -824,8 +825,56 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   return (
     <Modal title="⚙️ 코드따기 설정" onClose={onClose} wide>
       <div className="ct-set">
-        <section className="ct-box ct-box-f">
-        <h3>🧮 공식 <span className="muted small">— 모두에게 보여요 · x = 공급가 단가</span></h3>
+        {(store.list?.length ?? 0) > 0 && (
+          <section className="ct-find-top">
+            <h3>🔎 올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
+            <input className="ct-find" placeholder="제품코드 또는 이름 (예: 08003174, 각파이프)" value={q} onChange={(e) => setQ(e.target.value)} />
+            {q.trim() && (
+              <table className="ct-t ct-ftab">
+                <tbody>
+                  {(() => {
+                    const t = q.trim().toLowerCase();
+                    const hit = store.list!.filter((r) => r[0].includes(t) || r[1].toLowerCase().includes(t));
+                    return (
+                      <>
+                        {hit.slice(-30).reverse().map((r) => (
+                          <tr key={r[0]}>
+                            <td>
+                              <b>{r[0]}</b>
+                            </td>
+                            <td>{r[1]}</td>
+                            <td className="r">{r[2] === null ? <span className="muted">판매가 없음</span> : `₩${won(r[2])}`}</td>
+                          </tr>
+                        ))}
+                        <tr>
+                          <td colSpan={3} className="muted small">
+                            {hit.length ? `${hit.length}개${hit.length > 30 ? ' (최신 30개만)' : ''}` : '없어요'}
+                          </td>
+                        </tr>
+                      </>
+                    );
+                  })()}
+                </tbody>
+              </table>
+            )}
+          </section>
+        )}
+        <div className="ct-tabs" role="tablist">
+          <button type="button" className={tab === 'f' ? 'on' : ''} onClick={() => setTab('f')}>
+            🧮 공식 <i>{formulas.length}</i>
+          </button>
+          <button type="button" className={tab === 'v' ? 'on' : ''} onClick={() => setTab('v')}>
+            🏢 업체 번호 <i>{vendors.length}</i>
+          </button>
+          {admin && (
+            <button type="button" className={tab === 'a' ? 'on' : ''} onClick={() => setTab('a')}>
+              🔒 관리자
+            </button>
+          )}
+        </div>
+        {tab === 'f' && (
+        <div className="ct-tabbody">
+        <p className="muted small">모두에게 보여요 · x = 공급가 단가</p>
         <p className="muted small">
           예: <code>x * 1.3</code> · <code>ROUNDUP(x / 0.7, -1)</code> (10원 단위 올림) · <code>ROUND(x * 1.1 * 1.25, 0)</code>
         </p>
@@ -885,50 +934,16 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
             + 공식 추가
           </button>
         )}
-        </section>
-
-        <section className="ct-box ct-box-v">
-          <VendorSet vendors={vendors} vx={vx} by={by} />
-        </section>
-
-        {(store.list?.length ?? 0) > 0 && (
-          <section className="ct-box ct-box-c">
-            <h3>🔎 올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
-            <input className="ct-find" placeholder="제품코드 또는 이름 (예: 08003174, 각파이프)" value={q} onChange={(e) => setQ(e.target.value)} />
-            {q.trim() && (
-              <table className="ct-t ct-ftab">
-                <tbody>
-                  {(() => {
-                    const t = q.trim().toLowerCase();
-                    const hit = store.list!.filter((r) => r[0].includes(t) || r[1].toLowerCase().includes(t));
-                    return (
-                      <>
-                        {hit.slice(-30).reverse().map((r) => (
-                          <tr key={r[0]}>
-                            <td>
-                              <b>{r[0]}</b>
-                            </td>
-                            <td>{r[1]}</td>
-                            <td className="r">{r[2] === null ? <span className="muted">판매가 없음</span> : `₩${won(r[2])}`}</td>
-                          </tr>
-                        ))}
-                        <tr>
-                          <td colSpan={3} className="muted small">
-                            {hit.length ? `${hit.length}개${hit.length > 30 ? ' (최신 30개만)' : ''}` : '없어요'}
-                          </td>
-                        </tr>
-                      </>
-                    );
-                  })()}
-                </tbody>
-              </table>
-            )}
-          </section>
+        </div>
         )}
-
-        {admin && (
-          <section className="ct-box ct-box-a">
-            <h3>🔒 관리자 <span className="muted small">— 다른 사람에게는 안 보여요</span></h3>
+        {tab === 'v' && (
+        <div className="ct-tabbody">
+          <VendorSet vendors={vendors} vx={vx} by={by} />
+        </div>
+        )}
+        {admin && tab === 'a' && (
+          <section className="ct-tabbody">
+            <p className="muted small">다른 사람에게는 안 보여요</p>
             <div className="ct-up">
               <div>
                 <b>형식 엑셀</b>
@@ -978,9 +993,7 @@ function VendorSet({ vendors, vx, by }: { vendors: Vendor[]; vx: ReturnType<type
   };
   return (
     <>
-      <h3>
-        🏢 업체 번호 <span className="muted small">— 모두에게 보여요 · ① 의 매입처코드 칸에서 업체 이름으로 찾을 수 있어요 · {vendors.length}곳</span>
-      </h3>
+      <p className="muted small">모두에게 보여요 · ① 의 매입처코드 칸에서 업체 이름으로 찾을 수 있어요</p>
       {vendors.length > 6 && <input className="ct-find" placeholder="업체명 또는 번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />}
       <table className="ct-t ct-ftab">
         <tbody>

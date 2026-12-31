@@ -12502,11 +12502,14 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .cmp-savebar { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }
 .cmp-note.cmp-err { background: var(--red-soft); border-color: #f0c4bd; color: var(--red); }
 .ct-vname { margin-left: 6px; font-size: 12.5px; color: var(--olive); font-weight: 600; }
-/* 코드따기 설정: 공식 · 업체 번호 · 08 코드 · 관리자를 칸마다 따로 (색 띠) */
-.ct-set .ct-box { border: 1px solid var(--line); border-left: 4px solid var(--c, var(--line)); border-radius: 12px; padding: 12px 14px 14px; margin-bottom: 14px; background: color-mix(in srgb, var(--c, #fff) 5%, var(--surface)); }
-.ct-set .ct-box h3 { margin: 0 0 8px; font-size: 15px; color: var(--ink); }
-.ct-set .ct-box-f { --c: #8c2f3c; }
-.ct-set .ct-box-v { --c: #5f7f3e; }
-.ct-set .ct-box-c { --c: #3f6fb8; }
-.ct-set .ct-box-a { --c: #9c8480; background: var(--surface-2); }
-.ct-set .ct-box .ct-ftab { background: #fff; border-radius: 8px; }
+/* 코드따기 설정: 맨 위 08 코드 찾아보기 · 아래 탭 (공식 · 업체 번호 · 관리자) */
+.ct-set .ct-find-top { padding-bottom: 14px; margin-bottom: 4px; }
+.ct-set .ct-find-top h3 { margin: 0 0 8px; font-size: 15px; }
+.ct-set .ct-find-top .ct-find { width: 100%; }
+.ct-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.ct-tabs button { background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; font: inherit; font-size: 14px; color: var(--mut); cursor: pointer; margin-bottom: -1px; box-shadow: none; }
+.ct-tabs button:hover { color: var(--ink-2); }
+.ct-tabs button.on { color: var(--primary); border-bottom-color: var(--primary); font-weight: 700; }
+.ct-tabs button i { font-style: normal; font-size: 11.5px; padding: 0 6px; border-radius: 9px; background: var(--track); color: var(--ink-2); margin-left: 2px; }
+.ct-tabs button.on i { background: var(--primary-soft); color: var(--primary); }
+.ct-tabbody > p.muted { margin: 0 0 8px; }
