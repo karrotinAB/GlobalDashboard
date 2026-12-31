@@ -28,15 +28,17 @@ const EVT = 'gd-lightsfx';
 export type LightsCfg = { on: boolean; palette: LightPalette; blink: LightBlink; strands: 1 | 2 | 3 };
 export function readLights(): LightsCfg {
   try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<LightsCfg>;
-    return { on: v.on ?? isXmas(), palette: v.palette && PALETTES[v.palette] ? v.palette : 'warm', blink: v.blink && BLINKS[v.blink] ? v.blink : 'twinkle', strands: v.strands ?? 2 };
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<LightsCfg> & { preview?: boolean };
+    // 크리스마스 기간: 각자 켬 · 끔 (on) / 그 밖: 관리자 미리보기 (preview) — 기간에 켜 둔 게 26일 뒤에도 남지 않게 따로 저장
+    return { on: isXmas() ? (v.on ?? true) : !!v.preview, palette: v.palette && PALETTES[v.palette] ? v.palette : 'warm', blink: v.blink && BLINKS[v.blink] ? v.blink : 'twinkle', strands: v.strands ?? 2 };
   } catch {
     return { on: isXmas(), palette: 'warm', blink: 'twinkle', strands: 2 };
   }
 }
 export function writeLights(v: LightsCfg) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(v));
+    const prev = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<LightsCfg> & { preview?: boolean };
+    localStorage.setItem(KEY, JSON.stringify(isXmas() ? { ...prev, ...v } : { ...prev, ...v, on: prev.on, preview: v.on }));
   } catch {
     /* 무시 */
   }
