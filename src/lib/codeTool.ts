@@ -5,7 +5,7 @@ import { httpsCallable } from 'firebase/functions';
 import { db, functions } from '../firebase';
 import { DATA_MODE } from '../data/store';
 
-/* ── 공식: x(=공급가 단가) 로 쓰는 엑셀 같은 식 ─────────────
+/* ── 공식: x(=공급가 단가) · y(=판매가, 46 에서 적는 칸) 로 쓰는 엑셀 같은 식 ─────────────
  *  + - * / ^ ( ) · ROUND(v, n) · ROUNDUP(v, n) · ROUNDDOWN(v, n) · MAX · MIN  (n 이 -1 이면 10원 단위) */
 type Tok = { t: 'n'; v: number } | { t: 'id'; v: string } | { t: 'op'; v: string };
 function lex(src: string): Tok[] {
@@ -48,7 +48,7 @@ const roundTo = (v: number, n: number, mode: 'r' | 'u' | 'd') => {
   return (Math.sign(v) * r) / f;
 };
 /** 공식 계산 — 틀리면 Error */
-export function evalFormula(expr: string, x: number): number {
+export function evalFormula(expr: string, x: number, y?: number): number {
   const toks = lex(expr);
   let p = 0;
   const peek = () => toks[p];
@@ -101,7 +101,11 @@ export function evalFormula(expr: string, x: number): number {
     }
     if (t.t === 'id') {
       if (['X', '단가', '공급가'].includes(t.v)) return x;
-      if (peek()?.v !== '(') throw new Error(`'${t.v}' 를 모르겠어요 (단가는 x)`);
+      if (['Y', '판매가'].includes(t.v)) {
+        if (y === undefined) throw new Error('판매가(y)가 비어 있어요');
+        return y;
+      }
+      if (peek()?.v !== '(') throw new Error(`'${t.v}' 를 모르겠어요 (단가는 x · 판매가는 y)`);
       eat('(');
       const args: number[] = [];
       if (peek()?.v !== ')') {

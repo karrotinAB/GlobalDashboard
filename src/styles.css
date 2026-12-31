@@ -12519,3 +12519,4 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .ct-kind-seg button { border: 0; border-radius: 0; background: transparent; padding: 4px 16px; font: inherit; font-weight: 700; color: var(--mut); cursor: pointer; box-shadow: none; }
 .ct-kind-seg button.on { background: var(--primary); color: #fff; }
 .ct-kbadge { display: inline-block; padding: 0 6px; border-radius: 8px; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
+.ct-sp-s { display: inline-block; width: 12px; }

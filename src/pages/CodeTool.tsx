@@ -33,6 +33,7 @@ interface Item {
   name: string;
   spec?: string;
   price?: number; // 공급가 단가
+  sale?: number; // 판매가 (대분류 46 에서 적음 · 공식의 y)
   qty?: number;
   code?: string; // 연결한 기존 제품코드
   mat?: string; // 제품재질 (AT)
@@ -182,7 +183,7 @@ export default function CodeTool() {
     if (i.price === undefined) return {};
     if (!formula) return { err: '공식 없음' };
     try {
-      return { v: evalFormula(formula.expr, i.price) };
+      return { v: evalFormula(formula.expr, i.price, i.sale) };
     } catch (e) {
       return { err: (e as Error).message };
     }
@@ -194,12 +195,14 @@ export default function CodeTool() {
   const buyTotal = sum((i) => buyerOf(i).v);
 
   // 엑셀에서 여러 줄 붙여넣기: 제품명 · (규격) · 단가 · (수량)
+  const is46 = (d.kind ?? '08') === '46';
   const pasteRows = (at: number, text: string) => {
     const lines = text.replace(/\r/g, '').split('\n').filter((l) => l.trim());
     if (lines.length < 2 && !text.includes('\t')) return false;
     const rows: Item[] = lines.map((l) => {
       const c = l.split('\t').map((x) => x.trim());
       const nums = c.map((x) => numIn(x));
+      if (is46 && c.length >= 5) return { id: uid(), name: c[0], spec: c[1] || undefined, price: nums[2], sale: nums[3], qty: nums[4] }; // 46: 제품명 · 규격 · 단가 · 판매가 · 수량
       if (c.length >= 4) return { id: uid(), name: c[0], spec: c[1] || undefined, price: nums[2], qty: nums[3] };
       if (c.length === 3) return nums[2] !== undefined && nums[1] !== undefined ? { id: uid(), name: c[0], price: nums[1], qty: nums[2] } : { id: uid(), name: c[0], spec: c[1] || undefined, price: nums[2] };
       if (c.length === 2) return { id: uid(), name: c[0], price: nums[1] };
@@ -221,7 +224,7 @@ export default function CodeTool() {
     const m = new Map<string, { code: string; name: string; price: number | null; sim: number; same: boolean }[]>();
     if (!list.length) return m;
     for (const i of filled) {
-      const b = buyerOf(i).v;
+      const b = is46 && i.sale !== undefined ? i.sale : buyerOf(i).v; // 46 은 적은 판매가와 비교
       const full = `${i.name} ${i.spec ?? ''}`;
       const scored = list
         .map(([code, name, price]) => {
@@ -240,7 +243,7 @@ export default function CodeTool() {
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list, filled.map((i) => `${i.id}|${i.name}|${i.price}`).join(','), formula?.expr]);
+  }, [list, filled.map((i) => `${i.id}|${i.name}|${i.price}|${i.sale}`).join(','), formula?.expr, is46]);
 
   // ③ 코드가 없는 제품 → 새 제품코드 (첫 칸만 쓰면 +1 씩)
   const need = filled.filter((i) => !i.code?.trim());
@@ -262,7 +265,9 @@ export default function CodeTool() {
     set('H', i.spec?.trim());
     set('U', '');
     set('V', '');
-    set('W', buyerOf(i).v !== undefined ? Math.round(buyerOf(i).v! * 100) / 100 : '');
+    // 판매가 (W): 08 = 바이어 단가 · 46 = 적은 판매가 (없으면 바이어 단가)
+    const w = is46 && i.sale !== undefined ? i.sale : buyerOf(i).v;
+    set('W', w !== undefined ? Math.round(w * 100) / 100 : '');
     set('AT', i.mat?.trim());
     set('AU', i.spec?.trim());
     set('AX', d.vendor.trim());
@@ -428,7 +433,8 @@ export default function CodeTool() {
                 <tr>
                   <th>제품명</th>
                   <th className="ct-spec">규격 (선택)</th>
-                  <th className="r">단가</th>
+                  <th className="r">단가{is46 && ' (공급가)'}</th>
+                  {is46 && <th className="r" title="공식에서 y 로 써요">판매가 (y)</th>}
                   <th className="r ct-qty">수량</th>
                   <th className="r">금액 (단가 × 수량)</th>
                   <th />
@@ -446,6 +452,11 @@ export default function CodeTool() {
                     <td className="r">
                       <input className="r" inputMode="decimal" value={i.price ?? ''} onChange={(e) => setItem(i.id, { price: numIn(e.target.value) })} />
                     </td>
+                    {is46 && (
+                      <td className="r">
+                        <input className="r" inputMode="decimal" value={i.sale ?? ''} onChange={(e) => setItem(i.id, { sale: numIn(e.target.value) })} />
+                      </td>
+                    )}
                     <td className="r ct-qty">
                       <input className="r" inputMode="numeric" value={i.qty ?? ''} placeholder="1" onChange={(e) => setItem(i.id, { qty: numIn(e.target.value) })} />
                     </td>
@@ -460,7 +471,7 @@ export default function CodeTool() {
               </tbody>
               <tfoot>
                 <tr>
-                  <td colSpan={4}>
+                  <td colSpan={is46 ? 5 : 4}>
                     <button type="button" className="link small" onClick={() => setD((x) => ({ ...x, items: [...x.items, blank()] }))}>
                       + 줄 추가
                     </button>
@@ -814,6 +825,7 @@ export default function CodeTool() {
 function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { onClose: () => void; admin: boolean; formulas: Formula[]; fx: ReturnType<typeof useFormulas>[1]; vendors: Vendor[]; vx: ReturnType<typeof useVendors>[1]; store: ReturnType<typeof useCodeStore>; by?: string }) {
   const [edit, setEdit] = useState<Formula | null>(null);
   const [test, setTest] = useState('10000');
+  const [testY, setTestY] = useState('20000');
   const [busy, setBusy] = useState('');
   const [q, setQ] = useState(''); // 올린 08 코드 찾아보기
   const [tab, setTab] = useState<'f' | 'v' | 'a'>('f');
@@ -822,7 +834,7 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   const all = KINDS.flatMap((k) => (store.codes[k]?.list ?? []).map((r) => [k, r] as const));
   const preview = (expr: string) => {
     try {
-      return `= ${won(evalFormula(expr, numIn(test) ?? 0))}`;
+      return `= ${won(evalFormula(expr, numIn(test) ?? 0, numIn(testY)))}`;
     } catch (e) {
       return `⚠ ${(e as Error).message}`;
     }
@@ -909,12 +921,13 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
         </div>
         {tab === 'f' && (
         <div className="ct-tabbody">
-        <p className="muted small">모두에게 보여요 · x = 공급가 단가</p>
+        <p className="muted small">모두에게 보여요 · <b>x</b> = 공급가 단가 · <b>y</b> = 판매가 (대분류 46 에서 적는 칸)</p>
         <p className="muted small">
-          예: <code>x * 1.3</code> · <code>ROUNDUP(x / 0.7, -1)</code> (10원 단위 올림) · <code>ROUND(x * 1.1 * 1.25, 0)</code>
+          예: <code>x * 1.3</code> · <code>ROUNDUP(x / 0.7, -1)</code> (10원 단위 올림) · <code>ROUND(x * 1.1 * 1.25, 0)</code> · <code>ROUND(y * 0.6, -1)</code> (판매가의 60%)
         </p>
         <label className="ct-test">
-          시험 단가 <input value={test} onChange={(e) => setTest(e.target.value)} />
+          시험 단가 (x) <input value={test} onChange={(e) => setTest(e.target.value)} />
+          <span className="ct-sp-s" /> 시험 판매가 (y) <input value={testY} onChange={(e) => setTestY(e.target.value)} />
         </label>
         <table className="ct-t ct-ftab">
           <tbody>
