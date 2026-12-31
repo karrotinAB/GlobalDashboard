@@ -255,17 +255,32 @@ export interface Codes08Meta {
   file?: string;
   at?: number;
 }
+/** 대분류 (제품코드 앞 두 자리) — 한 견적서에는 한 가지만 */
+export const KINDS = ['08', '46'] as const;
+export type Kind = (typeof KINDS)[number];
+export interface KindCodes {
+  meta: Codes08Meta;
+  list: Code08[];
+}
 const LS_T = 'gd:codeTool';
-type Store = { template?: Template; codes08?: Codes08Meta; list?: Code08[] };
+type Store = { template?: Template; codes: Partial<Record<Kind, KindCodes>> };
+type LocalStore = { template?: Template; codes?: Partial<Record<Kind, KindCodes>>; codes08?: Codes08Meta; list?: Code08[] };
 const readLocal = (): Store => {
   try {
-    return JSON.parse(localStorage.getItem(LS_T) || '{}');
+    const v = JSON.parse(localStorage.getItem(LS_T) || '{}') as LocalStore;
+    const codes = { ...(v.codes ?? {}) };
+    if (!codes['08'] && v.codes08) codes['08'] = { meta: v.codes08, list: v.list ?? [] }; // 예전 모양
+    return { template: v.template, codes };
   } catch {
-    return {};
+    return { codes: {} };
   }
 };
+const writeLocal = (st: Store) => {
+  localStorage.setItem(LS_T, JSON.stringify(st));
+  window.dispatchEvent(new Event('gd:codeTool'));
+};
 export function useCodeStore(): Store {
-  const [st, setSt] = useState<Store>(() => (DATA_MODE === 'local' ? readLocal() : {}));
+  const [st, setSt] = useState<Store>(() => (DATA_MODE === 'local' ? readLocal() : { codes: {} }));
   useEffect(() => {
     if (DATA_MODE === 'local') {
       const on = () => setSt(readLocal());
@@ -275,22 +290,29 @@ export function useCodeStore(): Store {
     return onSnapshot(
       collection(db, 'codeTool'),
       (s) => {
-        const n: Store = {};
-        const parts: Record<number, Code08[]> = {};
+        const n: Store = { codes: {} };
+        const metas: Partial<Record<Kind, Codes08Meta>> = {};
+        const parts: Partial<Record<Kind, Record<number, Code08[]>>> = {};
         let found: Code08[] = [];
         s.forEach((d) => {
           const v = d.data();
+          const m = d.id.match(/^codes(\d{2})(?:-(\d+))?$/);
           if (d.id === 'template') n.template = v as Template;
-          else if (d.id === 'codes08') n.codes08 = v as Codes08Meta;
           else if (d.id === 'found') found = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
-          else if (d.id.startsWith('codes08-')) parts[Number(d.id.slice(8))] = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
+          else if (m && (KINDS as readonly string[]).includes(m[1])) {
+            const k = m[1] as Kind;
+            if (m[2] === undefined) metas[k] = v as Codes08Meta;
+            else (parts[k] ??= {})[Number(m[2])] = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
+          }
         });
-        if (n.codes08) {
-          // 새 코드 확인하기로 찾은 코드 (엑셀 뒤에 누가 딴 것) 도 같이
-          const base = Array.from({ length: n.codes08.chunks }, (_, i) => parts[i] ?? []).flat();
+        for (const k of KINDS) {
+          const meta = metas[k];
+          if (!meta) continue;
+          // 최신 코드 확인하기로 찾은 코드 (엑셀 뒤에 누가 딴 것) 도 같이 — 앞 두 자리로 나눔
+          const base = Array.from({ length: meta.chunks }, (_, i) => parts[k]?.[i] ?? []).flat();
           const have = new Set(base.map((r) => r[0]));
-          n.list = [...base, ...found.filter((r) => !have.has(r[0]))];
-          n.codes08 = { ...n.codes08, last: n.list.reduce((m, r) => (r[0] > m ? r[0] : m), n.codes08.last) };
+          const list = [...base, ...found.filter((r) => r[0].startsWith(k) && !have.has(r[0]))];
+          n.codes[k] = { meta: { ...meta, last: list.reduce((mx, r) => (r[0].startsWith(k) && r[0] > mx ? r[0] : mx), meta.last) }, list };
         }
         setSt(n);
       },
@@ -300,26 +322,22 @@ export function useCodeStore(): Store {
   return st;
 }
 export async function saveTemplate(t: Template) {
-  if (DATA_MODE === 'local') {
-    localStorage.setItem(LS_T, JSON.stringify({ ...readLocal(), template: t }));
-    window.dispatchEvent(new Event('gd:codeTool'));
-    return;
-  }
+  if (DATA_MODE === 'local') return writeLocal({ ...readLocal(), template: t });
   await setDoc(doc(db, 'codeTool', 'template'), JSON.parse(JSON.stringify(t)));
 }
-export async function saveCodes08(list: Code08[], file: string) {
-  const last = list.reduce((m, r) => (r[0] > m ? r[0] : m), '');
+export async function saveCodes(kind: Kind, list: Code08[], file: string) {
+  const mine = list.filter((r) => r[0].startsWith(kind));
+  const last = mine.reduce((m, r) => (r[0] > m ? r[0] : m), '');
   const SIZE = 2500;
   const chunks = Math.max(1, Math.ceil(list.length / SIZE));
   const meta: Codes08Meta = { last, count: list.length, chunks, file, at: Date.now() };
   if (DATA_MODE === 'local') {
-    localStorage.setItem(LS_T, JSON.stringify({ ...readLocal(), codes08: meta, list }));
-    window.dispatchEvent(new Event('gd:codeTool'));
-    return;
+    const st = readLocal();
+    return writeLocal({ ...st, codes: { ...st.codes, [kind]: { meta, list } } });
   }
   const b = writeBatch(db);
-  for (let i = 0; i < chunks; i++) b.set(doc(db, 'codeTool', `codes08-${i}`), { rows: list.slice(i * SIZE, (i + 1) * SIZE).map((r) => JSON.stringify(r)) });
-  b.set(doc(db, 'codeTool', 'codes08'), meta);
+  for (let i = 0; i < chunks; i++) b.set(doc(db, 'codeTool', `codes${kind}-${i}`), { rows: list.slice(i * SIZE, (i + 1) * SIZE).map((r) => JSON.stringify(r)) });
+  b.set(doc(db, 'codeTool', `codes${kind}`), meta);
   await b.commit();
 }
 
@@ -361,7 +379,7 @@ export async function readTemplate(file: File): Promise<Template> {
   }
   return { headers, row, file: file.name, at: Date.now() };
 }
-/** 08 코드 엑셀: '제품코드' · '제품명' · '판매가' 칸을 제목으로 찾아요 */
+/** 코드 엑셀 (08 · 46): '제품코드' · '제품명' · '판매가' 칸을 제목으로 찾아요 */
 export async function readCodes08(file: File): Promise<Code08[]> {
   const ws = await sheetOf(file);
   let hr = 0;

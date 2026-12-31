@@ -2,7 +2,7 @@
 //  ① 공급가 견적서 (제품명 · 규격 · 단가 · 수량 + 매입처코드) → 옆에 바이어 견적서 (고른 공식으로 단가)
 //  ② 코드 연결: 08 코드 목록에서 이름이 비슷하고 바이어 단가가 같은 제품을 골라 제품코드 연결 (직접 써도 됨)
 //  ③ 빈코드따기: 코드가 없는 제품만 → 제품코드 등록 형식 (형식 엑셀 그대로 + 정해진 칸만 바꿈) · 전체 / 줄별 복사
-//  설정(오른쪽 위): 공식 (모두 공유) · 관리자 — 형식 엑셀 · 08 코드 엑셀 올리기
+//  설정(오른쪽 위): 공식 · 업체 번호 (모두 공유) · 관리자 — 형식 엑셀 · 08 / 46 코드 엑셀 올리기 · 대분류는 페이지 위에서 고름
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFullName } from '../lib/fullName';
 import { useAccess } from '../components/AuthGate';
@@ -15,8 +15,10 @@ import {
   askNextFree,
   evalFormula,
   readCodes08,
+  KINDS,
+  type Kind,
   readTemplate,
-  saveCodes08,
+  saveCodes,
   saveTemplate,
   similar,
   useCodeStore,
@@ -37,6 +39,7 @@ interface Item {
 }
 interface Draft {
   vendor: string; // 매입처코드
+  kind?: Kind; // 대분류 08 · 46 (한 견적서에 한 가지만)
   formulaId?: string;
   items: Item[];
   first?: string; // 새 제품코드 시작
@@ -211,7 +214,9 @@ export default function CodeTool() {
   };
 
   // ② 비슷한 제품 (08 코드 목록) — 바이어 단가가 같은 것 먼저
-  const list = store.list ?? [];
+  const kind: Kind = d.kind ?? '08';
+  const kc = store.codes[kind];
+  const list = kc?.list ?? [];
   const sugg = useMemo(() => {
     const m = new Map<string, { code: string; name: string; price: number | null; sim: number; same: boolean }[]>();
     if (!list.length) return m;
@@ -247,8 +252,8 @@ export default function CodeTool() {
     const r: (string | number)[] = Array.from({ length: width }, (_, k) => tpl?.row[k] ?? '');
     const set = (c: string, v: string | number | undefined) => (r[col(c)] = v ?? '');
     const nm = `(${code}) ${i.name.trim()}${i.spec?.trim() ? ` ${i.spec.trim()}` : ''}`;
-    set('A', '08');
-    set('B', '08');
+    set('A', kind);
+    set('B', kind);
     set('C', 'A0');
     set('D', '');
     set('E', nm);
@@ -325,10 +330,10 @@ export default function CodeTool() {
     if (miss.length) masterGaps.push(`${nmOf(i)}: ${miss.join(', ')}`);
   }
   const okCopy = (gaps: string[]) => !gaps.length || confirm(`아직 비어 있는 칸이 있어요:\n· ${gaps.join('\n· ')}\n\n그래도 복사할까요?`);
-  const lastKnown = store.codes08?.last;
+  const lastKnown = kc?.meta.last || undefined;
   const [checking, setChecking] = useState('');
   const checkNew = async (from: 'latest' | 'new' = 'latest') => {
-    if (!lastKnown) return alert('관리자가 08 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.');
+    if (!lastKnown) return alert(`관리자가 ${kind} 코드 엑셀을 아직 안 올렸어요 — 첫 제품코드를 직접 써 주세요.`);
     if (from === 'new' && !d.latestChecked) return alert('먼저 ② 코드 연결의 🔍 최신 코드 확인하기를 눌러 주세요.');
     setChecking('회사에 물어보는 중…');
     try {
@@ -353,9 +358,31 @@ export default function CodeTool() {
         <div>
           <h1>🔨 코드따기</h1>
           <p className="muted small">공급가 견적서 → 바이어 견적서 → 기존 코드 연결 → 없는 건 새 코드 따기</p>
+          <div className="ct-kind">
+            <span>대분류</span>
+            <div className="ct-kind-seg" role="radiogroup">
+              {KINDS.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={kind === k}
+                  className={kind === k ? 'on' : ''}
+                  onClick={() => {
+                    if (k === kind) return;
+                    if (d.first && !confirm(`대분류를 ${k} 로 바꿀까요? ③ 첫 제품코드는 비워지고, 최신 코드 확인하기를 다시 눌러야 해요.`)) return;
+                    setD((x) => ({ ...x, kind: k, first: undefined, latestChecked: false }));
+                  }}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            <span className="warn small">⚠ 한 번에 한 가지 대분류만 해 주세요 (08 과 46 을 한 견적서에 섞지 않기)</span>
+          </div>
         </div>
         <div className="ct-head-act">
-          <button type="button" className="ct-ghost" onClick={() => confirm('적은 내용을 모두 지우고 새로 시작할까요?') && setD(() => ({ vendor: '', items: [blank(), blank(), blank()] }))}>
+          <button type="button" className="ct-ghost" onClick={() => confirm('적은 내용을 모두 지우고 새로 시작할까요?') && setD((x) => ({ vendor: '', kind: x.kind, items: [blank(), blank(), blank()] }))}>
             🗑 새로 시작
           </button>
           <button type="button" className="ct-ghost" onClick={() => setSetting(true)} title="공식 · 형식 엑셀">
@@ -510,10 +537,10 @@ export default function CodeTool() {
         <div className="ct-sec-head">
           <h2>② 코드 연결</h2>
           <span className="muted small">
-            {list.length ? `08 코드 ${list.length.toLocaleString()}개 (마지막 ${store.codes08?.last ?? ''})에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : '기존 제품코드가 있으면 직접 써 주세요 (관리자가 08 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)'}
+            {list.length ? `${kind} 코드 ${list.length.toLocaleString()}개 (마지막 ${lastKnown ?? ''})에서 이름이 비슷한 제품 — 바이어 단가가 같으면 ✓ · 누르면 연결` : `기존 제품코드가 있으면 직접 써 주세요 (관리자가 ${kind} 코드 엑셀을 올리면 비슷한 제품을 찾아 줘요)`}
           </span>
           <span className="ct-sp" />
-          <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `08 코드 마지막 ${lastKnown} 뒤에 새로 딴 코드를 회사에서 찾아 목록에 더하고, ③ 첫 제품코드도 넣어요` : '관리자가 08 코드 엑셀을 올리면 쓸 수 있어요'}>
+          <button type="button" className="ct-ghost" disabled={checking.endsWith('…')} onClick={() => void checkNew()} title={lastKnown ? `${kind} 코드 마지막 ${lastKnown} 뒤에 새로 딴 코드를 회사에서 찾아 목록에 더하고, ③ 첫 제품코드도 넣어요` : `관리자가 ${kind} 코드 엑셀을 올리면 쓸 수 있어요`}>
             🔍 최신 코드 확인하기
           </button>
         </div>
@@ -575,7 +602,7 @@ export default function CodeTool() {
             </button>
             {lastKnown && !d.latestChecked && <span className="warn small">먼저 ② 🔍 최신 코드 확인하기</span>}
             <label className="ct-vendor">
-              첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder="예: 08003100" />
+              첫 제품코드 <input value={d.first ?? ''} onChange={(e) => setD((x) => ({ ...x, first: e.target.value.trim() }))} placeholder={`예: ${kind}003100`} />
             </label>
             <span className="ct-sp" />
             <button
@@ -791,7 +818,8 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   const [q, setQ] = useState(''); // 올린 08 코드 찾아보기
   const [tab, setTab] = useState<'f' | 'v' | 'a'>('f');
   const tplIn = useRef<HTMLInputElement>(null);
-  const codesIn = useRef<HTMLInputElement>(null);
+  const codesIn = useRef<Partial<Record<Kind, HTMLInputElement | null>>>({});
+  const all = KINDS.flatMap((k) => (store.codes[k]?.list ?? []).map((r) => [k, r] as const));
   const preview = (expr: string) => {
     try {
       return `= ${won(evalFormula(expr, numIn(test) ?? 0))}`;
@@ -799,7 +827,7 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
       return `⚠ ${(e as Error).message}`;
     }
   };
-  const up = async (kind: 'tpl' | 'codes', f?: File) => {
+  const up = async (kind: 'tpl' | Kind, f?: File) => {
     if (!f) return;
     setBusy(kind);
     try {
@@ -810,37 +838,44 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
       } else {
         const l = await readCodes08(f);
         if (!l.length) throw new Error('제품코드 줄이 없어요');
-        await saveCodes08(l, f.name);
-        alert(`08 코드 ${l.length.toLocaleString()}개를 저장했어요`);
+        const mine = l.filter((r) => r[0].startsWith(kind)).length;
+        if (mine < l.length / 2 && !confirm(`이 엑셀은 ${kind} 로 시작하는 코드가 ${mine}개뿐이에요 (전체 ${l.length}개). ${kind} 코드 엑셀이 맞나요?`)) return;
+        await saveCodes(kind, l, f.name);
+        alert(`${kind} 코드 ${l.length.toLocaleString()}개를 저장했어요`);
       }
     } catch (e) {
       alert(`못 올렸어요: ${(e as Error).message} (deploy.bat 확인)`);
     } finally {
       setBusy('');
       if (tplIn.current) tplIn.current.value = '';
-      if (codesIn.current) codesIn.current.value = '';
+      Object.values(codesIn.current).forEach((x) => x && (x.value = ''));
     }
   };
   useEffect(() => setTest((t) => t), []);
   return (
     <Modal title="⚙️ 코드따기 설정" onClose={onClose} wide>
       <div className="ct-set">
-        {(store.list?.length ?? 0) > 0 && (
+        {all.length > 0 && (
           <section className="ct-find-top">
-            <h3>🔎 올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
+            <h3>
+              🔎 올린 코드 찾아보기{' '}
+              <span className="muted small">
+                — {KINDS.filter((k) => store.codes[k]).map((k) => `${k} ${store.codes[k]!.list.length.toLocaleString()}개 · 마지막 ${store.codes[k]!.meta.last}`).join(' / ')}
+              </span>
+            </h3>
             <input className="ct-find" placeholder="제품코드 또는 이름 (예: 08003174, 각파이프)" value={q} onChange={(e) => setQ(e.target.value)} />
             {q.trim() && (
               <table className="ct-t ct-ftab">
                 <tbody>
                   {(() => {
                     const t = q.trim().toLowerCase();
-                    const hit = store.list!.filter((r) => r[0].includes(t) || r[1].toLowerCase().includes(t));
+                    const hit = all.filter(([, r]) => r[0].includes(t) || r[1].toLowerCase().includes(t));
                     return (
                       <>
-                        {hit.slice(-30).reverse().map((r) => (
-                          <tr key={r[0]}>
+                        {hit.slice(-30).reverse().map(([k, r]) => (
+                          <tr key={k + r[0]}>
                             <td>
-                              <b>{r[0]}</b>
+                              <span className="ct-kbadge">{k}</span> <b>{r[0]}</b>
                             </td>
                             <td>{r[1]}</td>
                             <td className="r">{r[2] === null ? <span className="muted">판매가 없음</span> : `₩${won(r[2])}`}</td>
@@ -955,17 +990,22 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
               </button>
               <input ref={tplIn} type="file" accept=".xlsx" hidden onChange={(e) => void up('tpl', e.target.files?.[0])} />
             </div>
-            <div className="ct-up">
-              <div>
-                <b>08 코드 엑셀</b>
-                <p className="muted small">지금까지의 08 제품코드 목록 (제품코드 · 제품명 · 판매가) — ② 비슷한 제품 찾기와 '최신 코드 확인하기 · 신규제품코드설정' 에 써요.</p>
-                <p className="small">{store.codes08 ? `✓ ${store.codes08.file ?? ''} · ${store.codes08.count.toLocaleString()}개 · 마지막 ${store.codes08.last}` : '아직 없음'}</p>
-              </div>
-              <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => codesIn.current?.click()}>
-                {busy === 'codes' ? '읽는 중…' : '📥 올리기'}
-              </button>
-              <input ref={codesIn} type="file" accept=".xlsx" hidden onChange={(e) => void up('codes', e.target.files?.[0])} />
-            </div>
+            {KINDS.map((k) => {
+              const c = store.codes[k];
+              return (
+                <div className="ct-up" key={k}>
+                  <div>
+                    <b>{k} 코드 엑셀</b>
+                    <p className="muted small">지금까지의 {k} 제품코드 목록 (제품코드 · 제품명 · 판매가) — 대분류 {k} 일 때 ② 비슷한 제품 찾기와 &lsquo;최신 코드 확인하기 · 신규제품코드설정&rsquo; 에 써요.</p>
+                    <p className="small">{c ? `✓ ${c.meta.file ?? ''} · ${c.meta.count.toLocaleString()}개 · 마지막 ${c.meta.last}` : '아직 없음'}</p>
+                  </div>
+                  <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => codesIn.current[k]?.click()}>
+                    {busy === k ? '읽는 중…' : '📥 올리기'}
+                  </button>
+                  <input ref={(el) => void (codesIn.current[k] = el)} type="file" accept=".xlsx" hidden onChange={(e) => void up(k, e.target.files?.[0])} />
+                </div>
+              );
+            })}
           </section>
         )}
       </div>
