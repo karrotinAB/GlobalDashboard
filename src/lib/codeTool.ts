@@ -267,14 +267,30 @@ export interface KindCodes {
   list: Code08[];
 }
 const LS_T = 'gd:codeTool';
-type Store = { template?: Template; codes: Partial<Record<Kind, KindCodes>> };
-type LocalStore = { template?: Template; codes?: Partial<Record<Kind, KindCodes>>; codes08?: Codes08Meta; list?: Code08[] };
+/** KPOP 바코드: 제품코드 · 제품명 · 바코드 */
+export type KpopRow = [string, string, string];
+export interface KpopMeta {
+  last: string; // 엑셀의 마지막 36 코드 (여기서부터 이어서 찾음)
+  count: number;
+  chunks: number;
+  file?: string;
+  at?: number;
+}
+export interface KpopStore {
+  meta: KpopMeta;
+  list: KpopRow[]; // 엑셀 + 새로 찾은 것
+  added: number; // 새로 찾은 것 수
+  cursor?: string; // 마지막으로 확인한 코드
+  scanAt?: number;
+}
+type Store = { template?: Template; codes: Partial<Record<Kind, KindCodes>>; kpop?: KpopStore };
+type LocalStore = { template?: Template; codes?: Partial<Record<Kind, KindCodes>>; kpop?: KpopStore; codes08?: Codes08Meta; list?: Code08[] };
 const readLocal = (): Store => {
   try {
     const v = JSON.parse(localStorage.getItem(LS_T) || '{}') as LocalStore;
     const codes = { ...(v.codes ?? {}) };
     if (!codes['08'] && v.codes08) codes['08'] = { meta: v.codes08, list: v.list ?? [] }; // 예전 모양
-    return { template: v.template, codes };
+    return { template: v.template, codes, kpop: v.kpop };
   } catch {
     return { codes: {} };
   }
@@ -298,8 +314,14 @@ export function useCodeStore(): Store {
         const metas: Partial<Record<Kind, Codes08Meta>> = {};
         const parts: Partial<Record<Kind, Record<number, Code08[]>>> = {};
         let found: Code08[] = [];
+        let kMeta: KpopMeta | undefined;
+        const kParts: Record<number, KpopRow[]> = {};
+        let kFound: { rows: KpopRow[]; cursor?: string; at?: number } = { rows: [] };
         s.forEach((d) => {
           const v = d.data();
+          if (d.id === 'kpop') kMeta = v as KpopMeta;
+          else if (d.id.startsWith('kpop-')) kParts[Number(d.id.slice(5))] = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as KpopRow);
+          else if (d.id === 'kpopFound') kFound = { rows: ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as KpopRow), cursor: v.cursor, at: v.at };
           const m = d.id.match(/^codes(\d{2})(?:-(\d+))?$/);
           if (d.id === 'template') n.template = v as Template;
           else if (d.id === 'found') found = ((v.rows as string[]) ?? []).map((r) => JSON.parse(r) as Code08);
@@ -317,6 +339,14 @@ export function useCodeStore(): Store {
           const have = new Set(base.map((r) => r[0]));
           const list = [...base, ...found.filter((r) => r[0].startsWith(k) && !have.has(r[0]))];
           n.codes[k] = { meta: { ...meta, last: list.reduce((mx, r) => (r[0].startsWith(k) && r[0] > mx ? r[0] : mx), meta.last) }, list };
+        }
+        if (kMeta) {
+          const m = kMeta;
+          const base = Array.from({ length: m.chunks }, (_, i) => kParts[i] ?? []).flat();
+          const have = new Set(base.map((r) => r[0]).filter(Boolean));
+          // 엑셀을 다시 올리면 그 전에 찾은 것 중 엑셀 마지막 코드보다 뒤인 것만
+          const extra = kFound.rows.filter((r) => !have.has(r[0]) && (!m.last || (r[0].length === m.last.length && r[0] > m.last)));
+          n.kpop = { meta: m, list: [...base, ...extra], added: extra.length, cursor: kFound.cursor, scanAt: kFound.at };
         }
         setSt(n);
       },
@@ -449,4 +479,50 @@ export const colIdx = (name: string) => [...name].reduce((a, c) => a * 26 + (c.c
 export async function askNextFree(start: string, count: number): Promise<{ next: string; found: Code08[]; done: boolean }> {
   if (DATA_MODE === 'local') return { next: String(BigInt(start) + 1n).padStart(start.length, '0'), found: [], done: true };
   return (await httpsCallable(functions, 'codeNextFree', { timeout: 120000 })({ start, count })).data as { next: string; found: Code08[]; done: boolean };
+}
+
+/* ── KPOP 바코드 찾기 ───────────────────────── */
+/** KPOP 엑셀: '바코드' 칸 + '제품명/상품명' 칸 (+ '제품코드' 있으면 36 코드로 이어서 찾기) */
+export async function readKpop(file: File): Promise<KpopRow[]> {
+  const ws = await sheetOf(file);
+  let hr = 0;
+  let cCode = 0;
+  let cName = 0;
+  let cBar = 0;
+  for (let r = 1; r <= Math.min(10, ws.rowCount) && !hr; r++) {
+    ws.getRow(r).eachCell((cell, c) => {
+      const t = String(cellVal(cell.value)).replace(/[\s*]/g, '').toLowerCase();
+      if (!cCode && /^(제품코드|상품코드|sku|skucode|코드)$/.test(t)) cCode = c;
+      if (!cName && /^(제품명|상품명|제품명\(한글\)|상품명\(한글\)|앨범명|name)$/.test(t)) cName = c;
+      if (!cBar && /바코드|barcode/.test(t)) cBar = c;
+    });
+    if (cBar && cName) hr = r;
+  }
+  if (!cBar || !cName) throw new Error("'바코드' · '제품명(상품명)' 제목칸을 못 찾았어요");
+  const out: KpopRow[] = [];
+  for (let r = hr + 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const s = (c: number) => (c ? String(cellVal(row.getCell(c).value)).trim() : '');
+    const name = s(cName);
+    const bar = s(cBar);
+    if (!name || !bar) continue;
+    out.push([s(cCode), name, bar]);
+  }
+  return out;
+}
+export async function saveKpop(list: KpopRow[], file: string) {
+  const last = list.reduce((m, r) => (/^36\d{4,}$/.test(r[0]) && r[0] > m ? r[0] : m), '');
+  const SIZE = 2500;
+  const chunks = Math.max(1, Math.ceil(list.length / SIZE));
+  const meta: KpopMeta = { last, count: list.length, chunks, file, at: Date.now() };
+  if (DATA_MODE === 'local') return writeLocal({ ...readLocal(), kpop: { meta, list, added: 0 } });
+  const b = writeBatch(db);
+  for (let i = 0; i < chunks; i++) b.set(doc(db, 'codeTool', `kpop-${i}`), { rows: list.slice(i * SIZE, (i + 1) * SIZE).map((r) => JSON.stringify(r)) });
+  b.set(doc(db, 'codeTool', 'kpop'), meta);
+  await b.commit();
+}
+/** 새 앨범 불러오기: 엑셀 마지막 36 코드 뒤로 회사에 물어보고 케이팝앨범만 (한 번에 최대 50개 확인) */
+export async function askKpopScan(): Promise<{ found: KpopRow[]; checked: number; cursor: string; done: boolean }> {
+  if (DATA_MODE === 'local') return { found: [], checked: 0, cursor: '', done: true };
+  return (await httpsCallable(functions, 'codeKpopScan', { timeout: 180000 })({})).data as { found: KpopRow[]; checked: number; cursor: string; done: boolean };
 }

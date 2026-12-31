@@ -21,6 +21,10 @@ import {
   saveCodes,
   saveTemplate,
   similar,
+  readKpop,
+  saveKpop,
+  askKpopScan,
+  type KpopStore,
   useCodeStore,
   useFormulas,
   useVendors,
@@ -171,6 +175,7 @@ export default function CodeTool() {
   const vendorName = vendors.find((v) => v.code === d.vendor.trim())?.name;
   const setItem = (id: string, p: Partial<Item>) => setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
   const [setting, setSetting] = useState(false);
+  const [kpopOpen, setKpopOpen] = useState(false);
   const [openNew, setOpenNew] = useState(false);
   const [copied, setCopied] = useState('');
   const flash = (k: string) => {
@@ -384,6 +389,9 @@ export default function CodeTool() {
                 </button>
               ))}
             </div>
+            <button type="button" className="ct-ghost ct-kpop-btn" onClick={() => setKpopOpen(true)} title="KPOP 앨범 이름으로 바코드 찾기">
+              🎵 KPOP 바코드 찾기
+            </button>
             <span className="warn small">⚠ 한 번에 한 가지 대분류만 해 주세요 (08 과 46 을 한 견적서에 섞지 않기)</span>
           </div>
         </div>
@@ -818,6 +826,7 @@ export default function CodeTool() {
         </section>
       )}
 
+      {kpopOpen && <KpopFinder kp={store.kpop} onClose={() => setKpopOpen(false)} />}
       {setting && <Settings onClose={() => setSetting(false)} admin={admin} formulas={formulas} fx={fx} vendors={vendors} vx={vx} store={store} by={myName} />}
     </div>
   );
@@ -831,6 +840,7 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
   const [q, setQ] = useState(''); // 올린 08 코드 찾아보기
   const [tab, setTab] = useState<'f' | 'v' | 'a'>('f');
   const tplIn = useRef<HTMLInputElement>(null);
+  const kpopIn = useRef<HTMLInputElement>(null);
   const codesIn = useRef<Partial<Record<Kind, HTMLInputElement | null>>>({});
   const all = KINDS.flatMap((k) => (store.codes[k]?.list ?? []).map((r) => [k, r] as const));
   const preview = (expr: string) => {
@@ -838,6 +848,23 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
       return `= ${won(evalFormula(expr, numIn(test) ?? 0, numIn(testY)))}`;
     } catch (e) {
       return `⚠ ${(e as Error).message}`;
+    }
+  };
+  const upKpop = async (f?: File) => {
+    if (!f) return;
+    setBusy('kpop');
+    try {
+      const l = await readKpop(f);
+      if (!l.length) throw new Error('제품명 · 바코드가 있는 줄이 없어요');
+      await saveKpop(l, f.name);
+      const has36 = l.some((r) => /^36\d{4,}$/.test(r[0]));
+      alert(`KPOP ${l.length.toLocaleString()}개를 저장했어요${has36 ? ' — 이어서 새 케이팝앨범을 회사에서 찾아요 (최대 2분, 창 닫아도 돼요)' : ' (제품코드 36… 칸이 없어서 새 앨범은 못 찾아요)'}`);
+      if (has36) void askKpopScan().catch((e) => alert(`새 앨범 찾기 실패: ${(e as Error).message}`));
+    } catch (e) {
+      alert(`못 올렸어요: ${(e as Error).message} (deploy.bat 확인)`);
+    } finally {
+      setBusy('');
+      if (kpopIn.current) kpopIn.current.value = '';
     }
   };
   const up = async (kind: 'tpl' | Kind, f?: File) => {
@@ -1020,9 +1047,134 @@ function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { on
                 </div>
               );
             })}
+            <div className="ct-up">
+              <div>
+                <b>🎵 KPOP 바코드 엑셀</b>
+                <p className="muted small">제품명 · 바코드 (+ 제품코드) — &lsquo;KPOP 바코드 찾기&rsquo; 에서 이름으로 찾아요. 제품코드(36…)가 있으면 올린 뒤 그 뒤로 새 케이팝앨범을 회사에서 찾아 더해요.</p>
+                <p className="small">{store.kpop ? `✓ ${store.kpop.meta.file ?? ''} · ${store.kpop.meta.count.toLocaleString()}개${store.kpop.meta.last ? ` · 마지막 ${store.kpop.meta.last}` : ''}${store.kpop.added ? ` · 새로 찾은 ${store.kpop.added}개` : ''}` : '아직 없음'}</p>
+              </div>
+              <button type="button" className="ct-ghost" disabled={!!busy} onClick={() => kpopIn.current?.click()}>
+                {busy === 'kpop' ? '읽는 중…' : '📥 올리기'}
+              </button>
+              <input ref={kpopIn} type="file" accept=".xlsx" hidden onChange={(e) => void upKpop(e.target.files?.[0])} />
+            </div>
           </section>
         )}
       </div>
+    </Modal>
+  );
+}
+
+/** 🎵 KPOP 바코드 찾기: 앨범 이름 (여러 줄 가능) → 올린 엑셀에서 가장 비슷한 제품의 바코드 */
+function KpopFinder({ kp, onClose }: { kp?: KpopStore; onClose: () => void }) {
+  const [text, setText] = useState('');
+  const [pickIdx, setPickIdx] = useState<Record<number, number>>({});
+  const [scan, setScan] = useState('');
+  const list = kp?.list ?? [];
+  const lines = text.split('\n').map((l) => l.trim());
+  const results = useMemo(
+    () =>
+      lines.map((q) => {
+        if (!q) return [];
+        const ql = q.toLowerCase().replace(/\s+/g, '');
+        return list
+          .map((r) => {
+            const nl = r[1].toLowerCase().replace(/\s+/g, '');
+            const exact = r[2] === q || r[0] === q;
+            const sim = exact ? 2 : nl.includes(ql) ? 1 + ql.length / Math.max(nl.length, 1) / 10 : similar(q, r[1]);
+            return { r, sim };
+          })
+          .filter((x) => x.sim >= 0.2)
+          .sort((a, b) => b.sim - a.sim)
+          .slice(0, 5);
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [text, list],
+  );
+  const chosen = (k: number) => results[k]?.[pickIdx[k] ?? 0];
+  const runScan = async () => {
+    setScan('회사에서 새 케이팝앨범 찾는 중… (최대 2분)');
+    try {
+      const r = await askKpopScan();
+      setScan(`✓ ${r.checked}개 확인 · 새 케이팝앨범 ${r.found.length}개 더함${r.done ? '' : ' · 더 있을 수 있어요 (한 번 더 눌러 주세요)'}`);
+    } catch (e) {
+      setScan(`못 불러왔어요: ${(e as Error).message}`);
+    }
+  };
+  const pct = (v: number) => (v >= 1 ? '포함' : `${Math.round(v * 100)}%`);
+  return (
+    <Modal title="🎵 KPOP 바코드 찾기" onClose={onClose} wide>
+      {!list.length ? (
+        <p className="muted">아직 KPOP 바코드 엑셀이 없어요 — 관리자가 ⚙️ 설정 › 🔒 관리자에서 올리면 쓸 수 있어요.</p>
+      ) : (
+        <div className="ct-kp">
+          <p className="muted small">
+            앨범 이름을 쓰면 올린 목록 {list.length.toLocaleString()}개{kp?.added ? ` (새로 찾은 ${kp.added}개 포함)` : ''}에서 가장 비슷한 제품의 바코드를 찾아요. 여러 줄을 붙여 넣어도 돼요.
+          </p>
+          <textarea className="ct-kp-in" rows={Math.min(8, Math.max(3, lines.length))} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 아티스트 3rd Mini Album (Photobook ver.)" autoFocus />
+          {lines.some(Boolean) && (
+            <>
+              <div className="ct-kp-bar">
+                <button type="button" className="ct-ghost" onClick={() => void copyCells(lines.map((q, k) => (q ? [chosen(k)?.r[2] ?? ''] : [''])))}>
+                  📋 바코드만 복사
+                </button>
+                <button type="button" className="ct-ghost" onClick={() => void copyCells([['찾은 이름', '제품명', '제품코드', '바코드'], ...lines.map((q, k) => [q, chosen(k)?.r[1] ?? '', chosen(k)?.r[0] ?? '', chosen(k)?.r[2] ?? ''])])}>
+                  📋 표로 복사
+                </button>
+              </div>
+              <table className="ct-t ct-kp-t">
+                <thead>
+                  <tr>
+                    <th>쓴 이름</th>
+                    <th>가장 비슷한 제품</th>
+                    <th className="r">비슷함</th>
+                    <th>바코드</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((q, k) =>
+                    !q ? null : (
+                      <tr key={k}>
+                        <td className="muted">{q}</td>
+                        <td>
+                          {results[k].length ? (
+                            <select value={pickIdx[k] ?? 0} onChange={(e) => setPickIdx((x) => ({ ...x, [k]: Number(e.target.value) }))}>
+                              {results[k].map((x, j) => (
+                                <option key={x.r[2] + j} value={j}>
+                                  {x.r[1]}
+                                  {x.r[0] ? ` (${x.r[0]})` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="warn small">못 찾았어요</span>
+                          )}
+                        </td>
+                        <td className="r muted small">{chosen(k) ? pct(chosen(k)!.sim) : ''}</td>
+                        <td>
+                          {chosen(k) && (
+                            <button type="button" className="ct-kp-bc" title="눌러서 복사" onClick={() => void navigator.clipboard.writeText(chosen(k)!.r[2])}>
+                              {chosen(k)!.r[2]}
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ),
+                  )}
+                </tbody>
+              </table>
+            </>
+          )}
+        </div>
+      )}
+      {kp?.meta.last && (
+        <div className="ct-kp-scan">
+          <button type="button" className="ct-ghost" disabled={scan.startsWith('회사에서')} onClick={() => void runScan()}>
+            🔄 새 앨범 불러오기
+          </button>
+          <span className="muted small">{scan || `엑셀 마지막 ${kp.meta.last}${kp.cursor ? ` · 마지막 확인 ${kp.cursor}` : ''} 뒤로 디지털 › 음향기기 › 특정매입 › 케이팝앨범만 더해요`}</span>
+        </div>
+      )}
     </Modal>
   );
 }

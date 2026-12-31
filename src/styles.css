@@ -12529,3 +12529,11 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .ct-t.ct-sup .ct-amtc { width: 19%; }
 .ct-t.ct-sup .ct-xc { width: 26px; }
 .ct-t.ct-sup td input { width: 100%; box-sizing: border-box; min-width: 0; }
+/* 코드따기 › KPOP 바코드 찾기 */
+.ct-kpop-btn { padding: 3px 12px; font-size: 12.5px; }
+.ct-kp-in { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; }
+.ct-kp-bar { display: flex; gap: 6px; justify-content: flex-end; margin: 8px 0 4px; }
+.ct-kp-t select { width: 100%; max-width: 520px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.ct-kp-bc { font-family: ui-monospace, monospace; font-weight: 700; border: 1px dashed var(--line); background: transparent; border-radius: 8px; padding: 2px 8px; cursor: pointer; }
+.ct-kp-bc:hover { border-color: var(--primary); color: var(--primary); }
+.ct-kp-scan { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }

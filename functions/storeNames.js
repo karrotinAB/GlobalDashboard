@@ -144,3 +144,57 @@ export async function nextFreeCode(db, start0, { count: count0 = 1, fetchImpl = 
   await ref.set({ rows: [...rows, ...found.map((r) => JSON.stringify(r))], at: Date.now() });
   return { next: run, found, done: false, sample };
 }
+
+// 🎵 코드따기 › KPOP 바코드 찾기: 관리자가 올린 KPOP 엑셀의 마지막 36 코드 +1 부터 회사에 물어보고,
+//   분류가 디지털(03) › 음향기기(02) › 특정매입(99) › 케이팝앨범(01) 인 제품만 codeTool/kpopFound 에 [코드, 이름, 바코드]
+//   다른 분류 제품은 건너뛰고 cursor (마지막으로 있던 코드) 만 앞으로 · 연달아 5개 없으면 끝
+//   1분 30번 제한 → 2.1초씩 · 한 번에 최대 max 개
+const catVal = (f, part) => {
+  const k = Object.keys(f).find((x) => !/export/.test(x) && new RegExp(`categor(y)?${part}$`).test(x));
+  return k ? String(f[k] ?? '').trim() : '';
+};
+export const isKpopAlbum = (f) =>
+  /케이팝\s*앨범/.test(catVal(f, '(sml|small)(name|nm)')) ||
+  (catVal(f, 'team(code|cd)') === '03' && catVal(f, '(lrg|large)(code|cd)') === '02' && catVal(f, '(midd|mid|middle)(code|cd)') === '99' && catVal(f, '(sml|small)(code|cd)') === '01');
+export async function kpopScan(db, { fetchImpl = fetch, wait = sleep, max = 50 } = {}) {
+  const meta = (await db.doc('codeTool/kpop').get()).data() ?? {};
+  const base = String(meta.last ?? '');
+  if (!/^\d{6,12}$/.test(base)) throw new Error('KPOP 엑셀에 36 제품코드가 없어서 이어서 찾을 수 없어요');
+  const sec = (await db.doc('secrets/sku').get()).data() ?? {};
+  const cfg = await exCfg(db, sec);
+  const last = { at: 0 };
+  const ref = db.doc('codeTool/kpopFound');
+  const prev = (await ref.get()).data() ?? {};
+  const rows = Array.isArray(prev.rows) ? prev.rows : [];
+  let cursor = String(prev.cursor ?? '');
+  if (cursor.length !== base.length || cursor < base) cursor = base;
+  let code = plus(cursor);
+  let miss = 0;
+  let checked = 0;
+  let done = false;
+  let sample = '';
+  const found = [];
+  for (let i = 0; i < max; i++) {
+    const body = await call(PRODUCT, cfg, { SKU_CODE: code }, fetchImpl, wait, last);
+    checked++;
+    const item = listOf(body).map((x) => flat(x)).find((f) => Object.entries(f).some(([k, v]) => /sku|code/.test(k) && String(v ?? '').trim() === code));
+    if (!item) {
+      if (++miss >= 5) {
+        done = true;
+        break;
+      }
+      code = plus(code);
+      continue;
+    }
+    if (!sample) sample = JSON.stringify(body).slice(0, 400);
+    miss = 0;
+    cursor = code;
+    if (isKpopAlbum(item)) {
+      const pick = (re) => Object.entries(item).find(([k, v]) => re.test(k) && v !== '' && v !== null && typeof v !== 'object')?.[1];
+      found.push([code, String(pick(/skuname|productname|nickname|name/) ?? ''), String(pick(/barcode|bar_?cd|ean/) ?? '')]);
+    }
+    code = plus(code);
+  }
+  await ref.set({ rows: [...rows, ...found.map((r) => JSON.stringify(r))], cursor, at: Date.now() });
+  return { found, checked, cursor, done, sample };
+}
