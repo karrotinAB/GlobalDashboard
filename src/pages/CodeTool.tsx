@@ -124,6 +124,12 @@ const FIELD: Record<string, [string, number, number]> = {
   CJ: ['비품대분류', 0, 1],
   CK: ['비품세부분류', 0, 0],
   CL: ['비품세부분류', 0, 1],
+  CV: ['수출대분류', 0, 0],
+  CW: ['수출대분류명', 0, 0],
+  CX: ['수출대분류영문명', 0, 0],
+  CY: ['수출중분류', 0, 0],
+  CZ: ['수출중분류명', 0, 0],
+  DA: ['수출중분류영문명', 0, 0],
 };
 const normH = (h: string) => h.replace(/\[F9\]|[*\s]/g, '');
 /** 올린 형식의 제목으로 열 번호 찾기 (못 찾으면 지금 형식의 열) */
@@ -280,6 +286,13 @@ export default function CodeTool() {
     set('BM', '01');
     set('BN', '비매품(해외사업부)');
     for (const c of ['CI', 'CJ', 'CK', 'CL']) set(c, ''); // 비품대분류 · 세부분류는 늘 비움
+    // 수출 대분류 12 케이팝 (K-POP) · 수출 중분류 02 굿즈 (GOODS)
+    set('CV', '12');
+    set('CW', '케이팝');
+    set('CX', 'K-POP');
+    set('CY', '02');
+    set('CZ', '굿즈');
+    set('DA', 'GOODS');
     return r;
   };
   const CHANGED = new Set(Object.keys(FIELD).map(col));
