@@ -289,7 +289,7 @@ export default function CodeTool() {
     set('D', '');
     set('E', nm);
     set('F', nm);
-    set('G', 'DISPLAY');
+    set('G', is46 ? 'K-POP GOODS' : 'DISPLAY'); // 제품명(영문)
     set('H', i.spec?.trim());
     set('U', '');
     set('V', '');
