@@ -12537,3 +12537,7 @@ html.psh-on .site-footer { display: none; } html.psh-on .page { padding-bottom: 
 .ct-kp-bc { font-family: ui-monospace, monospace; font-weight: 700; border: 1px dashed var(--line); background: transparent; border-radius: 8px; padding: 2px 8px; cursor: pointer; }
 .ct-kp-bc:hover { border-color: var(--primary); color: var(--primary); }
 .ct-kp-scan { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+/* 전도금: 한 건에 영수증 여러 장 */
+.pc-rc.pc-rc-many { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.pc-rc-one { display: inline-flex; align-items: center; gap: 1px; white-space: nowrap; }
+.pc-rc-btn.pc-rc-add { padding: 0 7px; min-width: 0; font-weight: 700; }

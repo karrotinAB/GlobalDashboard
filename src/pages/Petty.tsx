@@ -42,6 +42,8 @@ import {
   won,
   type PettyEntry,
   type PettyFile,
+  filesOf,
+  withFiles,
 } from '../lib/petty';
 
 const toNum = (s: string) => {
@@ -333,22 +335,27 @@ function useReceiptDrop(email: string, onUp: (f: PettyFile) => void) {
       if (!e.dataTransfer.files.length) return;
       e.preventDefault();
       setOver(false);
-      void take(e.dataTransfer.files[0]);
+      const fs = [...e.dataTransfer.files];
+      void (async () => {
+        for (const f of fs) await take(f); // 여러 장 한 번에 놓아도 하나씩
+      })();
     },
     onPaste: (e: React.ClipboardEvent) => {
       // 글자 칸(내용·금액 등)에 붙여넣을 땐 글자 그대로 — 영수증으로 가로채지 않음
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
-      const f = [...e.clipboardData.files].find((x) => x.type.startsWith('image/') || x.type === 'application/pdf');
-      if (!f) return;
+      const fs = [...e.clipboardData.files].filter((x) => x.type.startsWith('image/') || x.type === 'application/pdf');
+      if (!fs.length) return;
       e.preventDefault();
-      void take(f);
+      void (async () => {
+        for (const f of fs) await take(f);
+      })();
     },
   };
   return { props, over, busy, err };
 }
 
 /** 영수증 보기: 사진은 누르면 팝업으로 크게 (PDF 는 새 창) */
-export function ReceiptLink({ file }: { file: PettyFile }) {
+export function ReceiptLink({ file, n }: { file: PettyFile; n?: number }) {
   const [zoom, setZoom] = useState(false);
   const img = !/\.pdf$/i.test(file.name) && !file.url.startsWith('data:application/pdf');
   return (
@@ -365,35 +372,50 @@ export function ReceiptLink({ file }: { file: PettyFile }) {
         }}
       >
         {img ? '🧾 사진' : '📄 PDF'}
+        {n ? ` ${n}` : ''}
       </a>
       {zoom && <ImageZoom f={file} onClose={() => setZoom(false)} />}
     </>
   );
 }
 
-/** 영수증 칸: 사진 올리기 · 종이영수증 표시 */
-function ReceiptCell({ email, file, paper, onChange }: { email: string; file?: PettyFile; paper?: boolean; onChange: (v: { receipt?: PettyFile; paper?: boolean }) => void }) {
+/** 영수증 칸: 사진 올리기 (한 건에 여러 장) · 종이영수증 표시 */
+type RcVal = { receipt?: PettyFile; more?: PettyFile[]; paper?: boolean };
+function ReceiptCell({ email, file, more, paper, onChange }: { email: string; file?: PettyFile; more?: PettyFile[]; paper?: boolean; onChange: (v: RcVal) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const up = async (f?: File) => {
-    if (!f) return;
+  const files = filesOf({ receipt: file, more });
+  const up = async (list?: FileList | null) => {
+    const fs = [...(list ?? [])];
+    if (!fs.length) return;
     setBusy(true);
     setErr('');
     try {
-      onChange({ receipt: await uploadReceipt(email, f), paper: undefined });
+      const done: PettyFile[] = [];
+      for (const f of fs) done.push(await uploadReceipt(email, f));
+      onChange({ ...withFiles([...files, ...done]), paper: undefined });
     } catch (e) {
       setErr((e as Error).message);
     } finally {
       setBusy(false);
     }
   };
-  if (file)
+  if (files.length)
     return (
-      <span className="pc-rc">
-        <ReceiptLink file={file} />
-        <button className="icon-btn" title="빼기" onClick={() => onChange({ receipt: undefined })}>
-          ✕
-        </button>
+      <span className="pc-rc pc-rc-many">
+        {files.map((f, i) => (
+          <span key={(f.path || f.url).slice(-60) + i} className="pc-rc-one">
+            <ReceiptLink file={f} n={files.length > 1 ? i + 1 : undefined} />
+            <button className="icon-btn" title="이 영수증 빼기" onClick={() => onChange(withFiles(files.filter((_, j) => j !== i)))}>
+              ✕
+            </button>
+          </span>
+        ))}
+        <label className="pc-rc-btn pc-rc-add" title="이 건에 영수증 더 올리기 (여러 장 골라도 돼요)">
+          {busy ? '…' : '＋'}
+          <input type="file" accept="image/*,.pdf" multiple hidden onChange={(e) => void up(e.target.files)} />
+        </label>
+        {err && <span className="warn small">{err}</span>}
       </span>
     );
   if (paper)
@@ -407,9 +429,9 @@ function ReceiptCell({ email, file, paper, onChange }: { email: string; file?: P
     );
   return (
     <span className="pc-rc">
-      <label className="pc-rc-btn" title="영수증 사진 올리기">
+      <label className="pc-rc-btn" title="영수증 사진 올리기 (여러 장 골라도 돼요)">
         {busy ? '올리는 중…' : '📷 사진'}
-        <input type="file" accept="image/*,.pdf" hidden onChange={(e) => void up(e.target.files?.[0])} />
+        <input type="file" accept="image/*,.pdf" multiple hidden onChange={(e) => void up(e.target.files)} />
       </label>
       <button className="pc-rc-btn" onClick={() => onChange({ paper: true })} title="종이영수증으로 따로 냄">
         📄 종이
@@ -452,7 +474,16 @@ function DateEdit({ value, onSave, min, max }: { value: string; onSave: (d: stri
 /** 이미 쓴 줄: 그 줄 위로 영수증을 끌어다 놓거나, 줄을 누르고 Ctrl+V */
 function DropRow({ e, enabled, children }: { e: PettyEntry; enabled: boolean; children: React.ReactNode }) {
   const store = useContext(EntryStoreCtx);
-  const d = useReceiptDrop(e.email, (f) => void store.save({ ...e, receipt: f, paper: undefined }));
+  // 여러 장을 한 번에 놓으면 하나씩 올라오는 동안 앞에 올린 것을 잃지 않게 (화면이 새로 받기 전에도)
+  const cur = useRef(e);
+  useEffect(() => {
+    cur.current = e;
+  }, [e]);
+  const d = useReceiptDrop(e.email, (f) => {
+    const next = { ...cur.current, ...withFiles([...filesOf(cur.current), f]), paper: undefined };
+    cur.current = next;
+    void store.save(next);
+  });
   if (!enabled) return <tr>{children}</tr>;
   return (
     <tr {...d.props} tabIndex={-1} className={d.over ? 'pc-drop' : ''} title="영수증 사진을 이 줄로 끌어다 놓거나, 줄의 빈 곳을 누르고 Ctrl+V 로 붙여넣어도 돼요">
@@ -563,10 +594,12 @@ export function EntryTable({ kind, rows, purposes, canDelete = true, purposeLabe
               </td>
               <td className="pc-rc-col">
                 {canDelete ? (
-                  <ReceiptCell email={e.email} file={e.receipt} paper={e.paper} onChange={(v) => patch(e, v)} />
+                  <ReceiptCell email={e.email} file={e.receipt} more={e.more} paper={e.paper} onChange={(v) => patch(e, v)} />
                 ) : e.receipt ? (
-                  <span className="pc-rc">
-                    <ReceiptLink file={e.receipt} />
+                  <span className="pc-rc pc-rc-many">
+                    {filesOf(e).map((f, i, all) => (
+                      <ReceiptLink key={i} file={f} n={all.length > 1 ? i + 1 : undefined} />
+                    ))}
                   </span>
                 ) : e.paper ? (
                   <span className="tag gray small">📄 종이영수증</span>
@@ -595,11 +628,11 @@ export function AddEntry({ kind, email, name, purposes, defDate, curs, fx, perio
   const range = period ? periodDateRange(period) : { min: '2000-01-01', max: '2999-12-31' };
   const blank = () => ({ date: defDate, purpose: purposes[0] ?? '', content: '', mode: '버스', modeOther: '', from: '', to: '', amount: '', cur: 'KRW' });
   const [f, setF] = useState(blank);
-  const [rc, setRc] = useState<{ receipt?: PettyFile; paper?: boolean }>({});
+  const [rc, setRc] = useState<RcVal>({});
   const [err, setErr] = useState('');
   useEffect(() => setF((x) => ({ ...x, date: defDate })), [defDate]);
   const set = (p: Partial<ReturnType<typeof blank>>) => setF((x) => ({ ...x, ...p }));
-  const drop = useReceiptDrop(email, (file) => setRc({ receipt: file }));
+  const drop = useReceiptDrop(email, (file) => setRc((x) => ({ ...withFiles([...filesOf(x), file]) })));
   const amount = toNum(f.amount);
   const dateOk = !!f.date && f.date >= range.min && f.date <= range.max;
   const ok = dateOk && amount !== undefined && (kind === 'expense' ? !!f.purpose && !!f.content.trim() : !!f.from.trim() && !!f.to.trim() && (f.mode !== '기타' || !!f.modeOther.trim()));
@@ -678,7 +711,7 @@ export function AddEntry({ kind, email, name, purposes, defDate, curs, fx, perio
           })()}
         </span>
       )}
-      <ReceiptCell email={email} file={rc.receipt} paper={rc.paper} onChange={(v) => setRc((x) => ({ ...x, ...v }))} />
+      <ReceiptCell email={email} file={rc.receipt} more={rc.more} paper={rc.paper} onChange={(v) => setRc((x) => ({ ...x, ...v }))} />
       <button className="primary" disabled={!ok} onClick={() => void add()}>
         추가
       </button>
@@ -1248,7 +1281,7 @@ function PrintSheets({ period, canEdit }: { period: Period; canEdit: boolean }) 
                           {won(e.amount)}
                           {e.cur && e.cur !== 'KRW' && e.curAmount !== undefined && <small className="fx-orig">{fmtCur(e.cur, e.curAmount)}</small>}
                         </td>
-                        <td>{e.receipt ? <ReceiptLink file={e.receipt} /> : e.paper ? <span className="tag gray small">종이</span> : <span className="muted small">없음</span>}</td>
+                        <td>{e.receipt ? filesOf(e).map((f, i, all) => <ReceiptLink key={i} file={f} n={all.length > 1 ? i + 1 : undefined} />) : e.paper ? <span className="tag gray small">종이</span> : <span className="muted small">없음</span>}</td>
                       </tr>
                     ))}
                 </tbody>

@@ -65,9 +65,9 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
     ro.observe(cv);
 
     const k = level * (small ? 0.5 : 1); // 세기 (휴대폰은 반)
-    // 비/눈 (sleet): 촉촉한 눈 — 무겁게 빨리 떨어지는 반투명 눈송이 + 옅은 빗줄기 · 유리에 닿으면 녹아 물방울
+    // 비/눈 (sleet): 작은 눈알갱이가 빠르게 흩뿌림 (빗줄기 · 물방울 없음 · 안 쌓임)
     const sleet = mode === 'sleet';
-    const rain = mode === 'rain' || sleet;
+    const rain = mode === 'rain';
     const snow = mode === 'snow' || sleet;
 
     // 빗방울
@@ -105,7 +105,7 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
     const addFlake = (y = rnd(-H, H)) => {
       const r = sleet ? rnd(0.7, 1.8) : rnd(0.8, 3.6);
       // 촉촉한 눈: 물을 먹어 무겁게 (더 빨리 · 덜 흔들림)
-      flakes.push(sleet ? { x: rnd(0, W), y, r, vy: rnd(260, 420) + r * 60, ph: rnd(0, Math.PI * 2), amp: rnd(0, 1.5), al: rnd(0.55, 0.85) } : { x: rnd(0, W), y, r, vy: 8 + r * 6 * rnd(0.8, 1.2), ph: rnd(0, Math.PI * 2), amp: rnd(4, 14), al: rnd(0.5, 0.9) });
+      flakes.push(sleet ? { x: rnd(0, W), y, r, vy: rnd(220, 380) + r * 50, ph: rnd(0, Math.PI * 2), amp: rnd(-90, 90), al: rnd(0.6, 0.9) } : { x: rnd(0, W), y, r, vy: 8 + r * 6 * rnd(0.8, 1.2), ph: rnd(0, Math.PI * 2), amp: rnd(4, 14), al: rnd(0.5, 0.9) });
     };
     if (snow) for (let i = 0; i < nFlakes(); i++) addFlake();
     // 눈 쌓임 (보통 조금 · 강하게 더): 헤더 아래 끝에 칸마다 높이를 쌓음
@@ -266,24 +266,8 @@ export default function WeatherFx({ mode, level }: { mode: FxMode; level: FxLeve
           if (f.x < -5) f.x = W + 5;
           if (f.x > W + 5) f.x = -5;
           if (sleet) {
-            // 가끔 유리창에 붙어 녹음 → 작은 물방울 (위에서 다시)
-            if (f.y > 4 && Math.random() < dt * 0.05) {
-              if (drops.length < maxDrops()) addDrop(f.x, f.y, Math.max(1, f.r * 0.8), 0.2);
-              f.y = -f.r - rnd(0, 20);
-              f.x = rnd(0, W);
-              continue;
-            }
-            // 젖은 눈송이: 살짝 푸르스름 · 가장자리 흐릿 · 아래로 조금 늘어짐
-            // 비처럼 비스듬히 빨리: 작은 눈알갱이 + 뒤로 짧은 꼬리
-            f.x += f.vy * slant * dt;
-            const tail = 4 + f.r * 3;
-            ctx.beginPath();
-            ctx.moveTo(f.x, f.y);
-            ctx.lineTo(f.x - tail * slant, f.y - tail);
-            ctx.strokeStyle = `rgba(240, 246, 255, ${f.al * 0.35})`;
-            ctx.lineWidth = f.r;
-            ctx.lineCap = 'round';
-            ctx.stroke();
+            // 흩뿌리기: 알갱이마다 옆으로 흩어지는 방향이 다르고 (amp) 바람에 살짝 흔들림
+            f.x += (f.amp + Math.sin(t * 3 + f.ph) * 25) * dt;
             ctx.beginPath();
             ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
             ctx.fillStyle = `rgba(250, 252, 255, ${f.al})`;

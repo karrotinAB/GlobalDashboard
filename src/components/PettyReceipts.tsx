@@ -8,7 +8,7 @@ import { fmtCur } from '../lib/sales';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../firebase';
 import { DATA_MODE } from '../data/store';
-import { itemOf, savePettyPeriod, type PettyEntry, type PettyPeriod, type RcptPos, type SheetRow } from '../lib/petty';
+import { filesOf, itemOf, savePettyPeriod, type PettyEntry, type PettyPeriod, type RcptPos, type SheetRow } from '../lib/petty';
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -157,7 +157,7 @@ function useLayout(entries: PettyEntry[], rows: SheetRow[], over: Record<string,
 export default function PettyReceipts({
   pk,
   per,
-  entries,
+  entries: entries0,
   rows,
   readOnly,
   onSaveRcpt,
@@ -171,6 +171,17 @@ export default function PettyReceipts({
   onSaveRcpt?: (rcpt: Record<string, RcptPos>) => void; // 출장신청서처럼 다른 곳에 저장할 때
   transportItem?: string; // 교통비 칸 내역이 들어갈 항목 이름 (기본 '교통비')
 }) {
+  // 한 건에 영수증이 여러 장이면 장마다 따로 상자 (두 번째부터 id 뒤에 ~2, ~3 … · 글자 뒤에 (1) (2) …)
+  const entries = useMemo(
+    () =>
+      entries0.flatMap((e) => {
+        const fs = filesOf(e);
+        if (fs.length < 2) return [e];
+        const what = (e.content || (e.kind === 'transport' ? '' : e.purpose) || '').trim();
+        return fs.map((f, i) => ({ ...e, id: i ? `${e.id}~${i + 1}` : e.id, receipt: f, more: undefined, content: what ? `${what} (${i + 1})` : e.content }));
+      }),
+    [entries0],
+  );
   const saved = per.rcpt ?? {};
   // 끄는 중에는 화면에서만 바꾸고, 손을 떼면 저장
   const [draft, setDraft] = useState<Record<string, RcptPos>>(saved);

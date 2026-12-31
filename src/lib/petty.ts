@@ -39,7 +39,8 @@ export interface PettyEntry {
   to?: string;
   memo?: string; // 교통비 신청서 '내역' (담당자가 고침, 없으면 '이름 + 수단')
   // 영수증: 사진(파일) 또는 종이영수증
-  receipt?: PettyFile;
+  receipt?: PettyFile; // 첫 영수증
+  more?: PettyFile[]; // 한 건에 영수증이 여러 개면 두 번째부터
   paper?: boolean;
   period?: string; // 낸 기간 (예: 2026-11-2). 영수증 날짜가 앞 기간이어도 낸 기간에 들어감. 없으면 날짜로
   createdAt: string;
@@ -57,6 +58,11 @@ export interface PettyCfg {
 export const DEFAULT_PC_CURRENCIES = ['KRW', 'USD', 'JPY'];
 const CUR_KO: Record<string, string> = { KRW: '원', USD: '달러', JPY: '엔', EUR: '유로', CNY: '위안', GBP: '파운드' };
 export const curLabel = (c: string) => CUR_KO[c] ?? c;
+
+/** 이 줄의 영수증 전부 (첫 영수증 + 더 올린 것) */
+export const filesOf = (e: { receipt?: PettyFile; more?: PettyFile[] }): PettyFile[] => [e.receipt, ...(e.more ?? [])].filter((x): x is PettyFile => !!x);
+/** 영수증 목록 → 저장할 칸 (첫 번째는 receipt · 나머지는 more) */
+export const withFiles = (fs: PettyFile[]) => ({ receipt: fs[0], more: fs.length > 1 ? fs.slice(1) : undefined });
 
 /** 날짜 → 기간 (월 + 앞/뒤 반) */
 export const periodOf = (iso: string) => ({ ym: iso.slice(0, 7), half: Number(iso.slice(8, 10)) <= 15 ? 1 : 2 });
