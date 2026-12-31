@@ -4,6 +4,7 @@
 //  ③ 빈코드따기: 코드가 없는 제품만 → 제품코드 등록 형식 (형식 엑셀 그대로 + 정해진 칸만 바꿈) · 전체 / 줄별 복사
 //  설정(오른쪽 위): 공식 (모두 공유) · 관리자 — 형식 엑셀 · 08 코드 엑셀 올리기
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFullName } from '../lib/fullName';
 import { useAccess } from '../components/AuthGate';
 import { isToolAdmin } from '../components/ToolsMenu';
 import { useLeaveReqs } from '../lib/leaveReq';
@@ -20,6 +21,8 @@ import {
   similar,
   useCodeStore,
   useFormulas,
+  useVendors,
+  type Vendor,
   type Formula,
 } from '../lib/codeTool';
 
@@ -136,6 +139,8 @@ export default function CodeTool() {
   const access = useAccess();
   const admin = isToolAdmin(access);
   const [formulas, fx] = useFormulas();
+  const [vendors, vx] = useVendors();
+  const myName = useFullName(access.email) || access.email.split('@')[0]; // 주소록 · 대시보드 사용자 이름 (없으면 이메일 앞부분)
   const store = useCodeStore();
   const [d, setD0] = useState<Draft>(() => {
     try {
@@ -156,6 +161,7 @@ export default function CodeTool() {
       }
       return n;
     });
+  const vendorName = vendors.find((v) => v.code === d.vendor.trim())?.name;
   const setItem = (id: string, p: Partial<Item>) => setD((x) => ({ ...x, items: x.items.map((i) => (i.id === id ? { ...i, ...p } : i)) }));
   const [setting, setSetting] = useState(false);
   const [openNew, setOpenNew] = useState(false);
@@ -359,8 +365,29 @@ export default function CodeTool() {
         <div className="ct-sec-head">
           <h2>① 견적서</h2>
           <label className="ct-vendor">
-            매입처코드 <input value={d.vendor} onChange={(e) => setD((x) => ({ ...x, vendor: e.target.value }))} placeholder="업체코드" />
+            매입처코드{' '}
+            <input
+              list="ct-vendors"
+              value={d.vendor}
+              onChange={(e) => setD((x) => ({ ...x, vendor: e.target.value }))}
+              onBlur={(e) => {
+                // 업체 이름을 그대로 적었으면 → 번호로
+                const t = e.target.value.trim().toLowerCase();
+                const v = t && !vendors.some((x) => x.code === e.target.value.trim()) ? vendors.filter((x) => x.name.toLowerCase().includes(t)) : [];
+                if (v.length === 1) setD((x) => ({ ...x, vendor: v[0].code }));
+              }}
+              placeholder="업체명 또는 코드"
+              title="업체 이름이나 번호를 쓰면 ⚙️ 설정의 업체 번호에서 찾아요"
+            />
+            {vendorName && <span className="ct-vname">{vendorName}</span>}
           </label>
+          <datalist id="ct-vendors">
+            {vendors.map((v) => (
+              <option key={v.id} value={v.code}>
+                {v.name}
+              </option>
+            ))}
+          </datalist>
         </div>
         <div className="ct-quotes">
           <div className="ct-q">
@@ -745,12 +772,12 @@ export default function CodeTool() {
         </section>
       )}
 
-      {setting && <Settings onClose={() => setSetting(false)} admin={admin} formulas={formulas} fx={fx} store={store} by={access.accountName || access.email.split('@')[0]} />}
+      {setting && <Settings onClose={() => setSetting(false)} admin={admin} formulas={formulas} fx={fx} vendors={vendors} vx={vx} store={store} by={myName} />}
     </div>
   );
 }
 
-function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => void; admin: boolean; formulas: Formula[]; fx: ReturnType<typeof useFormulas>[1]; store: ReturnType<typeof useCodeStore>; by?: string }) {
+function Settings({ onClose, admin, formulas, fx, vendors, vx, store, by }: { onClose: () => void; admin: boolean; formulas: Formula[]; fx: ReturnType<typeof useFormulas>[1]; vendors: Vendor[]; vx: ReturnType<typeof useVendors>[1]; store: ReturnType<typeof useCodeStore>; by?: string }) {
   const [edit, setEdit] = useState<Formula | null>(null);
   const [test, setTest] = useState('10000');
   const [busy, setBusy] = useState('');
@@ -851,6 +878,8 @@ function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => 
           </button>
         )}
 
+        <VendorSet vendors={vendors} vx={vx} by={by} />
+
         {(store.list?.length ?? 0) > 0 && (
           <>
             <h3 className="ct-adm">올린 08 코드 찾아보기 <span className="muted small">— {store.list!.length.toLocaleString()}개 · 마지막 {store.codes08?.last}</span></h3>
@@ -915,5 +944,79 @@ function Settings({ onClose, admin, formulas, fx, store, by }: { onClose: () => 
         )}
       </div>
     </Modal>
+  );
+}
+
+/** ⚙️ 설정 › 업체 번호: 업체명 ↔ 매입처코드 (모두 공유) — ① 매입처코드 칸에서 이름으로 찾음 */
+function VendorSet({ vendors, vx, by }: { vendors: Vendor[]; vx: ReturnType<typeof useVendors>[1]; by?: string }) {
+  const [q, setQ] = useState('');
+  const [edit, setEdit] = useState<Vendor | null>(null);
+  const t = q.trim().toLowerCase();
+  const shown = t ? vendors.filter((v) => v.name.toLowerCase().includes(t) || v.code.toLowerCase().includes(t)) : vendors;
+  const dup = edit && vendors.find((v) => v.id !== edit.id && v.code.trim() === edit.code.trim());
+  const save = async () => {
+    if (!edit) return;
+    const v = { ...edit, name: edit.name.trim(), code: edit.code.trim(), by, at: edit.at ?? Date.now() };
+    try {
+      if (v.id) await vx.save(v);
+      else await vx.add({ name: v.name, code: v.code, by: v.by, at: v.at });
+      setEdit(null);
+    } catch (e) {
+      alert(`저장하지 못했어요: ${(e as Error).message} (deploy.bat 확인)`);
+    }
+  };
+  return (
+    <>
+      <h3 className="ct-adm">
+        업체 번호 <span className="muted small">— 모두에게 보여요 · ① 의 매입처코드 칸에서 업체 이름으로 찾을 수 있어요 · {vendors.length}곳</span>
+      </h3>
+      {vendors.length > 6 && <input className="ct-find" placeholder="업체명 또는 번호로 찾기" value={q} onChange={(e) => setQ(e.target.value)} />}
+      <table className="ct-t ct-ftab">
+        <tbody>
+          {shown.map((v) =>
+            edit?.id === v.id ? null : (
+              <tr key={v.id}>
+                <td>
+                  <b>{v.name}</b>
+                </td>
+                <td>
+                  <code>{v.code}</code>
+                </td>
+                <td className="r">
+                  <button type="button" className="link small" onClick={() => setEdit(v)}>
+                    고치기
+                  </button>{' '}
+                  <button type="button" className="link small danger" onClick={() => confirm(`'${v.name}' 업체 번호를 지울까요? (모두에게서 지워져요)`) && void vx.del(v.id)}>
+                    지우기
+                  </button>
+                </td>
+              </tr>
+            ),
+          )}
+          {t && !shown.length && (
+            <tr>
+              <td className="muted small">찾는 업체가 없어요</td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+      {edit ? (
+        <div className="ct-fedit">
+          <input placeholder="업체명" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} autoFocus />
+          <input placeholder="매입처코드 (업체 번호)" value={edit.code} onChange={(e) => setEdit({ ...edit, code: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && edit.name.trim() && edit.code.trim() && !dup && void save()} />
+          {dup && <span className="warn small">이미 &lsquo;{dup.name}&rsquo; 번호예요</span>}
+          <button type="button" className="primary" disabled={!edit.name.trim() || !edit.code.trim() || !!dup} onClick={() => void save()}>
+            저장
+          </button>
+          <button type="button" onClick={() => setEdit(null)}>
+            취소
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="ct-ghost" onClick={() => setEdit({ id: '', name: '', code: '' })}>
+          + 업체 번호 추가
+        </button>
+      )}
+    </>
   );
 }

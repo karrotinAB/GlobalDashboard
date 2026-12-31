@@ -189,6 +189,57 @@ export function useFormulas(): [Formula[], { add: (f: Omit<Formula, 'id'>) => Pr
   ];
 }
 
+/* ── 업체 번호 (매입처코드 · 모두 공유) ───────────────────────── */
+export interface Vendor {
+  id: string;
+  name: string; // 업체명
+  code: string; // 매입처코드
+  by?: string;
+  at?: number;
+}
+const LS_V = 'gd:codeVendors';
+export function useVendors(): [Vendor[], { add: (v: Omit<Vendor, 'id'>) => Promise<void>; save: (v: Vendor) => Promise<void>; del: (id: string) => Promise<void> }] {
+  const [list, setList] = useState<Vendor[]>(() => {
+    if (DATA_MODE !== 'local') return [];
+    try {
+      return JSON.parse(localStorage.getItem(LS_V) || '[]');
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    if (DATA_MODE === 'local') return;
+    return onSnapshot(
+      collection(db, 'codeVendors'),
+      (s) => setList(s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Vendor, 'id'>) })).sort((a, b) => a.name.localeCompare(b.name, 'ko'))),
+      () => {},
+    );
+  }, []);
+  const local = (n: Vendor[]) => {
+    const sorted = [...n].sort((a, b) => a.name.localeCompare(b.name, 'ko'));
+    setList(sorted);
+    localStorage.setItem(LS_V, JSON.stringify(sorted));
+  };
+  return [
+    list,
+    {
+      add: async (v) => {
+        if (DATA_MODE === 'local') return local([...list, { ...v, id: Math.random().toString(36).slice(2, 9) }]);
+        await addDoc(collection(db, 'codeVendors'), JSON.parse(JSON.stringify(v)));
+      },
+      save: async (v) => {
+        if (DATA_MODE === 'local') return local(list.map((x) => (x.id === v.id ? v : x)));
+        const { id, ...rest } = v;
+        await setDoc(doc(db, 'codeVendors', id), JSON.parse(JSON.stringify(rest)));
+      },
+      del: async (id) => {
+        if (DATA_MODE === 'local') return local(list.filter((x) => x.id !== id));
+        await deleteDoc(doc(db, 'codeVendors', id));
+      },
+    },
+  ];
+}
+
 /* ── 형식 엑셀 · 08 코드 목록 (관리자가 올림 · 모두 읽기) ───────── */
 export interface Template {
   headers: string[]; // A열부터 제목

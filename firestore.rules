@@ -344,6 +344,7 @@ service cloud.firestore {
     // 이사님 발표용 페이지 메모 (관리자만)
     // 도구함 › 코드따기: 공식은 모두 쓰기 · 형식 엑셀 / 08 코드 목록은 관리자만 올림
     match /codeFormulas/{id} { allow read, write: if isAny(); }
+    match /codeVendors/{id} { allow read, write: if isAny(); } // 코드따기 업체 번호 (매입처코드)
     match /codeTool/{id} { allow read: if isAny(); allow write: if isAdmin(); }
     // 패킹스케줄: 엑셀로 올린 옛날 줄 (연도별 문서) — 보기는 모두, 고치기는 관리자
     match /packArchive/{y} {
